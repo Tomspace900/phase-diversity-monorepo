@@ -4,22 +4,25 @@ FastAPI Backend for Phase Diversity Web Application
 Stateless compute gateway - all state managed by frontend
 """
 
+import asyncio
+import datetime
 import io
 import sys
-import base64
 import logging
 import time
-from typing import List, Optional, Dict, Any, Tuple
-from contextlib import asynccontextmanager, redirect_stdout
+from typing import List, Literal, Optional, Dict, Any, Tuple
+from contextlib import asynccontextmanager
 
 import numpy as np
 from astropy.io import fits
-from PIL import Image
-from fastapi import FastAPI, File, UploadFile, WebSocket, HTTPException
+from fastapi import FastAPI, File, UploadFile, WebSocket, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
-from app.core_loader import div
+from app import compute
+from app.jobs import JOB_ID_PATTERN, jobs
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,43 +33,27 @@ logger = logging.getLogger(__name__)
 
 active_websockets: List[WebSocket] = []
 
-
-class StdoutToLogger:
-    """
-    Captures stdout prints and forwards them to logging system.
-    This allows us to capture print() statements from diversity.py.
-    """
-
-    def __init__(self, logger_instance, log_level=logging.INFO, source="CORE"):
-        self.logger = logger_instance
-        self.log_level = log_level
-        self.source = source
-        self.linebuf = ""
-
-    def write(self, buf):
-        for line in buf.rstrip().splitlines():
-            # Add source prefix to distinguish core logs
-            self.logger.log(self.log_level, f"[{self.source}] {line.rstrip()}")
-
-    def flush(self):
-        sys.stdout.flush()
-
-
 class OpticalConfigRequest(BaseModel):
+    # Bounds below only mirror what the core itself rejects or asks about
+    # (wavelength > 1 cm and pixel > 1 mm are treated by the core as unit errors).
     xc: Optional[int] = Field(
         None, description="Center x coordinate (auto-detect if None)"
     )
     yc: Optional[int] = Field(
         None, description="Center y coordinate (auto-detect if None)"
     )
-    N: Optional[int] = Field(None, description="Computation size (auto-detect if None)")
+    N: Optional[int] = Field(
+        None, ge=8, description="Computation size (auto-detect if None)"
+    )
     defoc_z: List[float] = Field(..., description="Defocus values in meters")
-    pupilType: int = Field(0, description="0: disk, 1: polygon, 2: ELT")
-    flattening: float = Field(1.0, description="Pupil flattening (ellipticity)")
-    obscuration: float = Field(0.0, description="Central obscuration ratio")
-    angle: float = Field(0.0, description="Pupil rotation angle in degrees")
-    nedges: int = Field(0, description="Number of polygon edges (if pupilType=1)")
-    spiderAngle: float = Field(0.0, description="Spider rotation angle in degrees")
+    pupilType: int = Field(0, ge=0, le=2, description="0: disk, 1: polygon, 2: ELT")
+    flattening: float = Field(1.0, gt=0, description="Pupil flattening (ellipticity)")
+    obscuration: float = Field(
+        0.0, ge=0, lt=1, description="Central obscuration ratio, in [0, 1["
+    )
+    angle: float = Field(0.0, description="Pupil rotation angle in radians")
+    nedges: int = Field(0, ge=0, description="Number of polygon edges (if pupilType=1)")
+    spiderAngle: float = Field(0.0, description="Spider rotation angle in radians")
     spiderArms: List[float] = Field(
         default_factory=list, description="Spider arm widths"
     )
@@ -76,20 +63,26 @@ class OpticalConfigRequest(BaseModel):
     illum: List[float] = Field(
         default_factory=lambda: [1.0], description="Illumination per image"
     )
-    wvl: float = Field(550e-9, description="Wavelength in meters")
-    fratio: float = Field(18.0, description="Focal ratio (f-number)")
-    pixelSize: float = Field(7.4e-6, description="Pixel size in meters")
-    edgeblur_percent: float = Field(3.0, description="Edge blur percentage")
+    wvl: float = Field(
+        550e-9, gt=0, lt=1e-2, description="Wavelength in meters (e.g. 550e-9)"
+    )
+    fratio: float = Field(18.0, gt=0, description="Focal ratio (f-number)")
+    pixelSize: float = Field(
+        7.4e-6, gt=0, lt=1e-3, description="Pixel size in meters (e.g. 7.4e-6)"
+    )
+    edgeblur_percent: float = Field(3.0, ge=0, description="Edge blur percentage")
     object_fwhm_pix: float = Field(
-        0.0, description="Object FWHM in pixels (0 = point source)"
+        0.0, ge=0, description="Object FWHM in pixels (0 = point source)"
     )
-    object_shape: str = Field(
-        "gaussian", description="Object shape: gaussian, airy, etc."
+    object_shape: Literal["gaussian", "disk", "square"] = Field(
+        "gaussian", description="Object shape: gaussian, disk or square"
     )
-    basis: str = Field(
+    basis: Literal["eigen", "eigenfull", "zernike", "zonal"] = Field(
         "eigen", description="Phase basis: eigen, eigenfull, zernike, or zonal"
     )
-    Jmax: int = Field(55, description="Maximum number of phase modes")
+    Jmax: int = Field(
+        55, ge=4, description="Size of the modal basis (eigen/zernike), not the fitted modes"
+    )
 
     # Initial values for continuation from previous run
     initial_phase: Optional[List[float]] = Field(
@@ -112,7 +105,8 @@ class OpticalConfigRequest(BaseModel):
         None, description="Initial object FWHM"
     )
     initial_amplitude: Optional[List[float]] = Field(
-        None, description="Initial amplitude values"
+        None,
+        description="Initial amplitude values (currently recomputed by the core's search_phase)",
     )
     initial_background: Optional[List[float]] = Field(
         None, description="Initial background values"
@@ -122,11 +116,21 @@ class OpticalConfigRequest(BaseModel):
 class PreviewConfigRequest(BaseModel):
     images: List[List[List[float]]] = Field(..., description="3D image array [N, H, W]")
     config: OpticalConfigRequest
+    job_id: Optional[str] = Field(
+        None,
+        pattern=JOB_ID_PATTERN.pattern,
+        description="Client-chosen id, to cancel the job with POST /api/jobs/{job_id}/cancel",
+    )
 
 
 class SearchPhaseRequest(BaseModel):
     images: List[List[List[float]]] = Field(..., description="3D image array [N, H, W]")
     config: OpticalConfigRequest
+    job_id: Optional[str] = Field(
+        None,
+        pattern=JOB_ID_PATTERN.pattern,
+        description="Client-chosen id, to cancel the job with POST /api/jobs/{job_id}/cancel",
+    )
     defoc_z_flag: bool = Field(False, description="Fit defocus distances")
     focscale_flag: bool = Field(False, description="Fit focal scale")
     optax_flag: bool = Field(False, description="Fit optical axis shifts")
@@ -136,14 +140,89 @@ class SearchPhaseRequest(BaseModel):
     illum_flag: bool = Field(False, description="Fit illumination")
     objsize_flag: bool = Field(False, description="Fit object size")
     estimate_snr: bool = Field(False, description="Estimate SNR for optimal weighting")
-    verbose: bool = Field(True, description="Verbose output")
-    tolerance: float = Field(1e-5, description="Convergence tolerance")
+    saturation_limit: Optional[float] = Field(
+        None,
+        gt=0,
+        allow_inf_nan=False,
+        description=(
+            "Pixel value (raw ADU, same units as the uploaded images) above which "
+            "pixels are excluded from the fit (weight=0). None = no limit."
+        ),
+    )
+    nb_modes: Optional[int] = Field(
+        None,
+        ge=3,
+        description=(
+            "Number of phase modes fitted (length of the core's phase vector). "
+            "None = core default (10 for eigen/eigenfull/zernike, all points for zonal). "
+            "Must not exceed the basis size (Jmax for eigen, Jmax-1 for zernike, nphi "
+            "for eigenfull). The first 3 modes are tip, tilt and defocus. Ignored by "
+            "the zonal basis (400 if given). Mutually exclusive with a different-length "
+            "config.initial_phase."
+        ),
+    )
+    force: bool = Field(
+        False,
+        description=(
+            "Answer 'yes' to the core's confirmation prompts (e.g. Shannon sampling "
+            "violated, many phase points). Without it such a request returns 409 "
+            "with the core's message in 'warnings'. The server memory cap "
+            "(PD_MAX_MEMORY_GB) applies in any case."
+        ),
+    )
+    verbose: bool = Field(True, description="Verbose output (the core always logs)")
+    tolerance: float = Field(1e-5, gt=0, description="Convergence tolerance")
+
+
+
+def log_timestamp(t: float) -> str:
+    """Same format as the logging module's asctime (parsed by the frontend)."""
+    dt = datetime.datetime.fromtimestamp(t)
+    return dt.strftime("%Y-%m-%d %H:%M:%S,") + f"{dt.microsecond // 1000:03d}"
+
+
+class LogBroadcaster:
+    """Sends log lines to every connected /ws/logs client, in order.
+
+    ``publish`` is called on the event loop (the job pump threads go through
+    ``loop.call_soon_threadsafe``); a single task drains the queue so that a
+    slow client never reorders messages.
+    """
+
+    def __init__(self) -> None:
+        self.queue: "asyncio.Queue[str]" = asyncio.Queue()
+        self.task: Optional["asyncio.Task[None]"] = None
+
+    def publish(self, t: float, line: str) -> None:
+        self.queue.put_nowait(f"{log_timestamp(t)}|{line}")
+
+    async def run(self) -> None:
+        while True:
+            msg = await self.queue.get()
+            for ws in list(active_websockets):
+                try:
+                    await ws.send_text(msg)
+                except Exception:
+                    if ws in active_websockets:
+                        active_websockets.remove(ws)
+
+
+broadcaster = LogBroadcaster()
+
+
+def core_log(t: float, line: str) -> None:
+    """One line printed by the core in a job process: server log + WebSocket."""
+    logger.info(f"[CORE] {line}")
+    broadcaster.publish(t, line)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("🚀 Phase Diversity API starting up...")
+    broadcaster.task = asyncio.create_task(broadcaster.run())
     yield
+    jobs.shutdown()
+    broadcaster.task.cancel()
     logger.info("👋 Phase Diversity API shutting down...")
 
 
@@ -154,6 +233,43 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+class JSONErrorMiddleware:
+    """Unhandled errors (e.g. a response that cannot be serialised) become JSON 500s.
+
+    Added before CORSMiddleware so that it runs inside it: the 500 still carries
+    the CORS headers, instead of a bare "Failed to fetch" in the browser.
+    Pure ASGI (not @app.middleware("http")): BaseHTTPMiddleware hides client
+    disconnects from Request.is_disconnected(), which job cancellation uses.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        response_started = False
+
+        async def send_tracking(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking)
+        except Exception as e:
+            logger.exception(f"❌ Unhandled error on {scope.get('path')}")
+            if response_started:
+                raise
+            response = JSONResponse(
+                status_code=500, content={"detail": f"Internal server error: {e}"}
+            )
+            await response(scope, receive, send)
+
+
+app.add_middleware(JSONErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -161,61 +277,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-class WebSocketHandler(logging.Handler):
-    def emit(self, record):
-        if not active_websockets:
-            return
-
-        # Only send logs that come from CORE (stdout redirects)
-        msg = record.getMessage()
-
-        if "[CORE]" not in msg:
-            # Skip API logs, only broadcast CORE logs
-            return
-
-        # Remove the [CORE] prefix as frontend doesn't need it
-        clean_msg = msg.replace("[CORE]", "").strip()
-
-        # Skip empty messages
-        if not clean_msg:
-            return
-
-        # Format: timestamp|message (simple pipe-separated format)
-        timestamp = self.format(record)
-        formatted_msg = f"{timestamp}|{clean_msg}"
-
-        import asyncio
-
-        try:
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                # Create task and immediately schedule it
-                asyncio.create_task(self.emit_async(formatted_msg))
-        except RuntimeError:
-            pass
-
-    async def emit_async(self, msg: str):
-        disconnected = []
-        for ws in active_websockets:
-            try:
-                await ws.send_text(msg)
-            except Exception:
-                disconnected.append(ws)
-
-        for ws in disconnected:
-            if ws in active_websockets:
-                active_websockets.remove(ws)
-
-
-ws_handler = WebSocketHandler()
-ws_handler.setFormatter(logging.Formatter("%(asctime)s"))
-
-# Attach to root logger ONLY to capture ALL logs (including from core modules)
-# Don't add to logger directly as it propagates to root, causing duplicates
-root_logger = logging.getLogger()
-root_logger.addHandler(ws_handler)
 
 
 def serialize_header(header: fits.Header) -> Dict[str, Any]:
@@ -231,11 +292,32 @@ def serialize_header(header: fits.Header) -> Dict[str, Any]:
     return header_dict
 
 
+SUPPORTED_IMAGE_EXTENSIONS = (".fits", ".fit", ".npy")
+
+
+def read_image_arrays(
+    filename: str, content: bytes
+) -> List[Tuple[int, np.ndarray, Dict[str, Any]]]:
+    """Image arrays of a FITS or .npy file, as (hdu_index, data, header) tuples."""
+    if filename.lower().endswith(".npy"):
+        data = np.load(io.BytesIO(content), allow_pickle=False)
+        if data.dtype.kind not in "biuf":
+            raise ValueError(f"unsupported .npy dtype {data.dtype}")
+        return [(0, data, {})]
+
+    arrays = []
+    with fits.open(io.BytesIO(content)) as hdul:
+        for hdu_index, hdu in enumerate(hdul):
+            if hdu.is_image and hdu.data is not None:
+                arrays.append((hdu_index, hdu.data, serialize_header(hdu.header)))
+    return arrays
+
+
 async def load_flexible_image_collection(
     files: List[UploadFile],
 ) -> Tuple[List[np.ndarray], List[Dict[str, Any]], Optional[str]]:
     """
-    Charge les images FITS de manière flexible.
+    Charge les images FITS / .npy de manière flexible.
 
     Tente de charger entre 2 et 10 images 2D à partir de n'importe quelle
     combinaison de fichiers, HDUs, ou cubes 3D.
@@ -250,190 +332,93 @@ async def load_flexible_image_collection(
     # Limites
     MIN_IMAGES = 2
     MAX_IMAGES = 10
+    MIN_IMAGE_SIZE = 16
 
     # 1. Boucler sur chaque fichier envoyé
     for file in files:
-        if not file.filename.endswith((".fits", ".fit")):
-            logger.warning(f"Fichier ignoré (non-FITS): {file.filename}")
+        filename = file.filename or ""
+        if not filename.lower().endswith(SUPPORTED_IMAGE_EXTENSIONS):
+            logger.warning(f"Fichier ignoré (extension non supportée): {filename}")
             continue
 
         content = await file.read()
 
         try:
-            with fits.open(io.BytesIO(content)) as hdul:
-                # 2. Boucler sur chaque HDU dans ce fichier
-                for hdu_index, hdu in enumerate(hdul):
-
-                    if not hdu.is_image or hdu.data is None:
-                        continue  # Ignorer les HDUs non-image ou vides
-
-                    data = hdu.data
-                    header = hdu.header
-
-                    # 3. Gérer les données (Cube 3D ou Image 2D)
-
-                    # Cas A: C'est un cube 3D (N, H, W)
-                    if data.ndim == 3:
-                        logger.info(
-                            f"Fichier {file.filename} [HDU {hdu_index}]: Détection d'un cube 3D {data.shape}"
-                        )
-                        for i in range(data.shape[0]):
-                            if len(images_list) >= MAX_IMAGES:
-                                warning = f"Limite de {MAX_IMAGES} images atteinte. Les images suivantes ont été ignorées."
-                                break
-
-                            images_list.append(data[i])
-                            info_list.append(
-                                {
-                                    "source_file": file.filename,
-                                    "source_hdu_index": hdu_index,
-                                    "header": serialize_header(
-                                        header
-                                    ),  # Utilise le header principal du cube
-                                }
-                            )
-
-                    # Cas B: C'est une image 2D (H, W)
-                    elif data.ndim == 2:
-                        logger.info(
-                            f"Fichier {file.filename} [HDU {hdu_index}]: Détection d'une image 2D {data.shape}"
-                        )
-                        if len(images_list) >= MAX_IMAGES:
-                            warning = f"Limite de {MAX_IMAGES} images atteinte. Les images suivantes ont été ignorées."
-                            break
-
-                        images_list.append(data)
-                        info_list.append(
-                            {
-                                "source_file": file.filename,
-                                "source_hdu_index": hdu_index,
-                                "header": serialize_header(
-                                    header
-                                ),  # Header spécifique à cette image
-                            }
-                        )
-
-                    if warning:
-                        break  # Sortir de la boucle des HDUs
-            if warning:
-                break  # Sortir de la boucle des Fichiers
-
+            arrays = read_image_arrays(filename, content)
         except Exception as e:
-            logger.error(f"Erreur à la lecture de {file.filename}: {e}")
+            logger.error(f"Erreur à la lecture de {filename}: {e}")
             # On continue avec les autres fichiers
-            pass
+            continue
 
-    # 4. Validation finale des contraintes
+        # 2. Boucler sur chaque HDU (un seul pour .npy) : cube 3D (N, H, W) ou image 2D (H, W)
+        for hdu_index, data, header in arrays:
+            if data.ndim == 3:
+                # Same rule as the core (check_image_format): the image index is
+                # the first and smallest axis. A (H, W, n) cube would otherwise be
+                # read as H images of W x n pixels.
+                if data.shape[0] != min(data.shape):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"{filename} [HDU {hdu_index}]: cube of shape {data.shape} "
+                            "(numpy order). The image index must be the first and "
+                            "smallest axis, i.e. (n_images, H, W); this cube looks "
+                            "like (H, W, n_images). Reorder its axes before uploading."
+                        ),
+                    )
+                frames = list(data)
+            elif data.ndim == 2:
+                frames = [data]
+            else:
+                logger.warning(
+                    f"{filename} [HDU {hdu_index}] ignored: {data.ndim}D data {data.shape}"
+                )
+                continue
+            if min(data.shape[-2:]) < MIN_IMAGE_SIZE:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"{filename} [HDU {hdu_index}]: images of {data.shape[-2]}x"
+                        f"{data.shape[-1]} pixels are too small (minimum "
+                        f"{MIN_IMAGE_SIZE}x{MIN_IMAGE_SIZE})."
+                    ),
+                )
+            logger.info(
+                f"Fichier {filename} [HDU {hdu_index}]: {len(frames)} image(s) {data.shape}"
+            )
+
+            for frame in frames:
+                if len(images_list) >= MAX_IMAGES:
+                    warning = f"Limit of {MAX_IMAGES} images reached: the following images were ignored."
+                    break
+
+                images_list.append(frame)
+                info_list.append(
+                    {
+                        "source_file": filename,
+                        "source_hdu_index": hdu_index,
+                        "header": header,
+                    }
+                )
+
+            if warning:
+                break  # Sortir de la boucle des HDUs
+        if warning:
+            break  # Sortir de la boucle des Fichiers
+
+    # 3. Validation finale des contraintes
     if len(images_list) < MIN_IMAGES:
         raise HTTPException(
             status_code=400,
-            detail=f"Au moins {MIN_IMAGES} images sont requises. {len(images_list)} seulement ont été trouvées.",
+            detail=(
+                f"At least {MIN_IMAGES} images are required, only {len(images_list)} found "
+                f"(supported files: {', '.join(SUPPORTED_IMAGE_EXTENSIONS)})."
+            ),
         )
 
     logger.info(f"Chargement terminé. {len(images_list)} images collectées.")
     return images_list, info_list, warning
 
-
-def generate_thumbnail(image_2d: np.ndarray, size: int = 128) -> str:
-    """Generate base64 PNG thumbnail from 2D numpy array
-
-    Core algorithm uses [x, y] convention, but PIL expects [height, width] = [y, x].
-    We transpose to match PIL's expected format and flip vertically to get origin='lower' effect.
-    """
-    if image_2d.size == 0:
-        raise ValueError("Cannot generate thumbnail from empty array")
-
-    img_min, img_max = image_2d.min(), image_2d.max()
-    if img_max > img_min:
-        img_normalized = ((image_2d - img_min) / (img_max - img_min) * 255).astype(
-            np.uint8
-        )
-    else:
-        img_normalized = np.full_like(image_2d, 128, dtype=np.uint8)
-
-    # Transpose from [x, y] to [y, x] and flip vertically to match origin='lower'
-    img_normalized = np.flipud(img_normalized.T)
-
-    img_pil = Image.fromarray(img_normalized)
-    img_pil.thumbnail((size, size), Image.Resampling.LANCZOS)
-
-    buffer = io.BytesIO()
-    img_pil.save(buffer, format="PNG")
-    img_base64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
-
-    return f"data:image/png;base64,{img_base64}"
-
-
-def generate_opticsetup_thumbnails(opticsetup):
-    """Generate both pupil and illumination thumbnails from an Opticsetup instance"""
-    pupil_image = generate_thumbnail(opticsetup.pupilmap, size=256)
-    illumination_map = opticsetup.mappy(opticsetup.pupillum)
-    illumination_image = generate_thumbnail(illumination_map, size=256)
-    return pupil_image, illumination_image
-
-
-def calculate_config_info(opticsetup, config):
-    """Calculate configuration information from an Opticsetup instance"""
-    sampling_factor = config.wvl * config.fratio / config.pixelSize
-    nphi = opticsetup.idx[0].size
-
-    if opticsetup.basis_type in ["eigen", "zernike"]:
-        phase_modes = opticsetup.phase_basis.shape[1]
-    elif opticsetup.basis_type == "eigenfull":
-        phase_modes = opticsetup.phase_basis.shape[1]
-    else:  # zonal
-        phase_modes = nphi
-
-    return {
-        "pdiam": float(opticsetup.pdiam),
-        "nphi": int(nphi),
-        "sampling_factor": float(sampling_factor),
-        "computation_format": f"{opticsetup.N}x{opticsetup.N}",
-        "data_format": f"{opticsetup.Ncrop}x{opticsetup.Ncrop}",
-        "basis_type": opticsetup.basis_type,
-        "phase_modes": int(phase_modes),
-    }
-
-
-def create_opticsetup_with_mocked_io(img_array: np.ndarray, config, logger):
-    """Create Opticsetup with stdin mocked and stdout redirected to logger"""
-    from io import StringIO
-
-    old_stdin = sys.stdin
-    old_stdout = sys.stdout
-
-    try:
-        sys.stdin = StringIO("y\n" * 100)
-        sys.stdout = StdoutToLogger(logger)
-
-        opticsetup = div.Opticsetup(
-            img_collection=img_array,
-            xc=config.xc,
-            yc=config.yc,
-            N=config.N,
-            defoc_z=config.defoc_z,
-            pupilType=config.pupilType,
-            flattening=config.flattening,
-            obscuration=config.obscuration,
-            angle=config.angle,
-            nedges=config.nedges,
-            spiderAngle=config.spiderAngle,
-            spiderArms=config.spiderArms,
-            spiderOffset=config.spiderOffset,
-            illum=config.illum,
-            wvl=config.wvl,
-            fratio=config.fratio,
-            pixelSize=config.pixelSize,
-            edgeblur_percent=config.edgeblur_percent,
-            object_fwhm_pix=config.object_fwhm_pix,
-            object_shape=config.object_shape,
-            basis=config.basis,
-            Jmax=config.Jmax,
-        )
-        return opticsetup
-    finally:
-        sys.stdin = old_stdin
-        sys.stdout = old_stdout
 
 
 @app.get("/")
@@ -446,7 +431,7 @@ async def root():
 )  # response_model=None pour flexibilité
 async def parse_images(files: List[UploadFile] = File(...)):
     """
-    Charge une collection d'images FITS (min 2, max 10) pour la diversité de phase.
+    Charge une collection d'images FITS ou .npy (min 2, max 10) pour la diversité de phase.
     Retourne la pile d'images 3D, les statistiques globales, et les métadonnées
     (source_file, source_hdu_index, header) pour chaque image.
     """
@@ -474,10 +459,21 @@ async def parse_images(files: List[UploadFile] = File(...)):
             # Cette erreur se produit si les formes ne sont vraiment pas compatibles
             raise HTTPException(
                 status_code=400,
-                detail=f"Impossible d'empiler les images (dimensions incohérentes) : {e}",
+                detail=f"Cannot stack the images (inconsistent dimensions): {e}",
             )
 
         original_dtype = str(img_collection.dtype)
+
+        # NaN / inf pixels cannot be fitted (nor serialised to JSON)
+        if img_collection.dtype.kind == "f":
+            names = [
+                f"{info['source_file']} [HDU {info['source_hdu_index']}]"
+                for info in info_list
+            ]
+            try:
+                compute.check_finite(img_collection, names)
+            except compute.ComputeError as e:
+                raise HTTPException(status_code=e.status, detail=e.detail)
 
         # 4. Conversion et Traitement
         img_collection_float = img_collection.astype(np.float64)
@@ -490,10 +486,10 @@ async def parse_images(files: List[UploadFile] = File(...)):
         # 5a. Statistiques Globales
         stats = {
             "shape": list(img_collection_float.shape),
-            "global_min": float(img_collection_float.min()),
-            "global_max": float(img_collection_float.max()),
-            "global_mean": float(img_collection_float.mean()),
-            "global_std": float(img_collection_float.std()),
+            "min": float(img_collection_float.min()),
+            "max": float(img_collection_float.max()),
+            "mean": float(img_collection_float.mean()),
+            "std": float(img_collection_float.std()),
             "original_dtype": original_dtype,
             "shape_consistent": shape_consistent,
         }
@@ -521,314 +517,87 @@ async def parse_images(files: List[UploadFile] = File(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/preview-config")
-async def preview_config(request: PreviewConfigRequest):
+async def run_job(kind: str, payload: Dict[str, Any], http_request: Request) -> JSONResponse:
+    """Run a computation in a worker process and build the JSON response off the loop."""
+    status, body = await jobs.run(
+        kind,
+        payload,
+        on_log=core_log,
+        job_id=payload.get("job_id"),
+        is_disconnected=http_request.is_disconnected,
+    )
+    if status != 200:
+        logger.warning(f"⚠️  {kind} {status}: {body.get('detail')}")
+    elif payload.get("job_id"):
+        body["job_id"] = payload["job_id"]
+    # Serialising large result arrays takes time: keep it off the event loop
+    return await run_in_threadpool(JSONResponse, status_code=status, content=body)
+
+
+def request_payload(request: BaseModel) -> Dict[str, Any]:
+    """Plain-dict payload for a worker process (images as an ndarray: faster to pickle)."""
+    payload = request.model_dump()
+    payload["images"] = np.asarray(payload["images"], dtype=np.float64)
+    return payload
+
+
+JOB_RESPONSES = {
+    400: {"description": "Invalid input, inconsistent request or memory cap exceeded"},
+    409: {
+        "description": (
+            "code='confirmation_required': the core asks for a confirmation (its message "
+            "in 'warnings'), resend with force=true to run anyway; code='cancelled': the "
+            "job was cancelled (POST /api/jobs/{job_id}/cancel or client disconnected)"
+        )
+    },
+}
+
+
+@app.post("/api/preview-config", responses=JOB_RESPONSES)
+async def preview_config(request: PreviewConfigRequest, http_request: Request):
     """
     Preview optical configuration - stateless endpoint.
 
     Creates Opticsetup instance with images + config and returns pupil previews,
-    validation info, and warnings WITHOUT running search_phase.
-
-    This is for real-time preview in the configuration UI with debouncing.
+    validation info, and warnings WITHOUT running search_phase. The core's
+    confirmation prompts are auto-accepted and returned in ``warnings``;
+    the server memory cap still applies (400). Runs in a worker process.
     """
-    try:
-        logger.info(f"🔍 Previewing optical configuration...")
-
-        # Convert images from nested lists to numpy array
-        img_array = np.array(request.images, dtype=np.float64)
-        logger.info(f"📊 Image array shape: {img_array.shape}")
-
-        # Create Opticsetup instance
-        logger.info(f"⚙️  Creating Opticsetup for preview...")
-        config = request.config
-        opticsetup = create_opticsetup_with_mocked_io(img_array, config, logger)
-        logger.info("✅ Opticsetup created for preview")
-
-        # Generate thumbnails
-        pupil_image, illumination_image = generate_opticsetup_thumbnails(opticsetup)
-
-        # Calculate configuration info
-        config_info = calculate_config_info(opticsetup, config)
-
-        logger.info(
-            f"✅ Preview complete: pdiam={config_info['pdiam']:.1f}, nphi={config_info['nphi']}, sampling={config_info['sampling_factor']:.2f}"
-        )
-
-        return {
-            "success": True,
-            "config_info": config_info,
-            "pupil_image": pupil_image,
-            "illumination_image": illumination_image,
-        }
-
-    except Exception as e:
-        logger.error(f"❌ Preview error: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+    logger.info("🔍 Previewing optical configuration...")
+    payload = await run_in_threadpool(request_payload, request)
+    return await run_job("preview", payload, http_request)
 
 
-@app.post("/api/search-phase")
-async def search_phase(request: SearchPhaseRequest):
+@app.post("/api/search-phase", responses=JOB_RESPONSES)
+async def search_phase(request: SearchPhaseRequest, http_request: Request):
     """
     Complete phase diversity search - stateless endpoint.
 
     Receives images + optical config + search flags, creates Opticsetup instance,
-    runs search_phase, and returns all results in one response.
+    runs search_phase, and returns all results in one response, with
+    non-blocking warnings from the core in ``warnings``. Runs in a worker
+    process (the server stays responsive, the core's output is streamed to
+    /ws/logs in real time); cancel it with POST /api/jobs/{job_id}/cancel.
 
     This endpoint does NOT store anything - it's a pure compute function.
     Frontend is responsible for storing the results.
     """
-    try:
-        start_time = time.time()
-        logger.info(f"🔬 Starting phase diversity search...")
-
-        # Convert images from nested lists to numpy array
-        img_array = np.array(request.images, dtype=np.float64)
-        logger.info(
-            f"📊 Image array shape: {img_array.shape}, dtype: {img_array.dtype}"
-        )
-
-        # Create Opticsetup instance
-        logger.info(f"⚙️  Creating Opticsetup instance...")
-        config = request.config
-        opticsetup = create_opticsetup_with_mocked_io(img_array, config, logger)
-        logger.info("✅ Opticsetup created successfully")
-
-        # Inject initial values if provided (for continuation from previous run)
-        if config.initial_phase is not None:
-            opticsetup.phase = np.array(config.initial_phase)
-            logger.info(
-                f"   ↻ Continuing with initial phase ({len(config.initial_phase)} coefficients)"
-            )
-
-        if config.initial_illum is not None:
-            # Core stores illum as ndarray since upstream 0f0ce79
-            opticsetup.illum = np.array(config.initial_illum)
-            logger.info(f"   ↻ Continuing with initial illumination")
-
-        if config.initial_defoc_z is not None:
-            opticsetup.defoc_z = np.array(config.initial_defoc_z)
-            logger.info(f"   ↻ Continuing with initial defoc_z")
-
-        if config.initial_optax_x is not None:
-            opticsetup.optax_x = np.array(config.initial_optax_x)
-            logger.info(f"   ↻ Continuing with initial optax_x")
-
-        if config.initial_optax_y is not None:
-            opticsetup.optax_y = np.array(config.initial_optax_y)
-            logger.info(f"   ↻ Continuing with initial optax_y")
-
-        if config.initial_focscale is not None:
-            opticsetup.focscale = config.initial_focscale
-            logger.info(
-                f"   ↻ Continuing with initial focscale={config.initial_focscale}"
-            )
-
-        if config.initial_object_fwhm_pix is not None:
-            opticsetup.object_fwhm_pix = config.initial_object_fwhm_pix
-            logger.info(
-                f"   ↻ Continuing with initial object_fwhm_pix={config.initial_object_fwhm_pix}"
-            )
-
-        if config.initial_amplitude is not None:
-            opticsetup.amplitude = np.array(config.initial_amplitude)
-            logger.info(f"   ↻ Continuing with initial amplitude")
-
-        if config.initial_background is not None:
-            opticsetup.background = np.array(config.initial_background)
-            logger.info(f"   ↻ Continuing with initial background")
-
-        # Generate thumbnails
-        pupil_image, illumination_image = generate_opticsetup_thumbnails(opticsetup)
-
-        # Calculate configuration info
-        config_info = calculate_config_info(opticsetup, config)
-
-        logger.info(
-            f"   pdiam={config_info['pdiam']:.1f}, nphi={config_info['nphi']}, sampling={config_info['sampling_factor']:.2f}"
-        )
-
-        # Run phase search with stdout redirected to capture print() statements
-        logger.info(f"🔍 Starting phase search...")
-        old_stdout_search = sys.stdout
-        try:
-            sys.stdout = StdoutToLogger(logger)
-            opticsetup.search_phase(
-                defoc_z_flag=request.defoc_z_flag,
-                focscale_flag=request.focscale_flag,
-                optax_flag=request.optax_flag,
-                amplitude_flag=request.amplitude_flag,
-                background_flag=request.background_flag,
-                phase_flag=request.phase_flag,
-                illum_flag=request.illum_flag,
-                objsize_flag=request.objsize_flag,
-                estimate_snr=request.estimate_snr,
-                verbose=True,
-                tolerance=request.tolerance,
-            )
-        finally:
-            sys.stdout = old_stdout_search
-        logger.info(f"✅ Phase search completed")
-
-        # Extract all results
-        phase_map = opticsetup.mappy(opticsetup.phase_generator(opticsetup.phase))
-
-        # Phase statistics calculations (matching diversity.py lines 1164-1184)
-        phi_pupil_nm = (
-            opticsetup.phase_generator(opticsetup.phase)
-            * opticsetup.wvl
-            / (2 * np.pi)
-            * 1e9
-        )
-        phi_pupil_nm_notilt = (
-            opticsetup.phase_generator(opticsetup.phase, tiptilt=False)
-            * opticsetup.wvl
-            / (2 * np.pi)
-            * 1e9
-        )
-        phi_pupil_nm_notiltdef = (
-            opticsetup.phase_generator(opticsetup.phase, tiptilt=False, defoc=False)
-            * opticsetup.wvl
-            / (2 * np.pi)
-            * 1e9
-        )
-
-        # RMS statistics
-        rms_value = float(np.std(phi_pupil_nm))
-        wrms_value = float(
-            np.sqrt(
-                np.sum(phi_pupil_nm**2 * opticsetup.pupillum)
-                / np.sum(opticsetup.pupillum)
-            )
-        )
-        rms_value_notilt = float(np.std(phi_pupil_nm_notilt))
-        wrms_value_notilt = float(
-            np.sqrt(
-                np.sum(phi_pupil_nm_notilt**2 * opticsetup.pupillum)
-                / np.sum(opticsetup.pupillum)
-            )
-        )
-        rms_value_notiltdef = float(np.std(phi_pupil_nm_notiltdef))
-        wrms_value_notiltdef = float(
-            np.sqrt(
-                np.sum(phi_pupil_nm_notiltdef**2 * opticsetup.pupillum)
-                / np.sum(opticsetup.pupillum)
-            )
-        )
-
-        # Phase maps (matching diversity.py lines 1212, 1221)
-        phase_map_notilt = opticsetup.mappy(phi_pupil_nm_notilt)
-        phase_map_notiltdef = opticsetup.mappy(phi_pupil_nm_notiltdef)
-
-        # Pupil illumination (matching diversity.py line 1230)
-        pupillum_map = opticsetup.mappy(opticsetup.pupillum)
-
-        # Tip/Tilt/Defocus statistics (matching diversity.py lines 1186-1203)
-        ttf = opticsetup.convert * opticsetup.phase[0:3]
-        a2_nmrms = float(ttf[0] * opticsetup.wvl / (2 * np.pi) * 1e9)
-        a2_lD = float(ttf[0] * 4 / (2 * np.pi))
-        a2_pix = float(ttf[0] * opticsetup.rad2pix)
-        a2_m = float(ttf[0] * opticsetup.rad2dist)
-        a3_nmrms = float(ttf[1] * opticsetup.wvl / (2 * np.pi) * 1e9)
-        a3_lD = float(ttf[1] * 4 / (2 * np.pi))
-        a3_pix = float(ttf[1] * opticsetup.rad2pix)
-        a3_m = float(ttf[1] * opticsetup.rad2dist)
-        a4_nmrms = float(ttf[2] * opticsetup.wvl / (2 * np.pi) * 1e9)
-        a4_pix = float(
-            ttf[2] * opticsetup.rad2z / opticsetup.fratio / opticsetup.pixelSize
-        )
-        a4_m = float(ttf[2] * opticsetup.rad2z)
-
-        # Compute model images and differences (matching visualize_images lines 1310-1316)
-        coeffs = opticsetup.encode_coefficients(
-            opticsetup.defoc_z,
-            opticsetup.focscale,
-            opticsetup.optax_x,
-            opticsetup.optax_y,
-            opticsetup.amplitude,
-            opticsetup.background,
-            opticsetup.phase,
-            opticsetup.illum,
-            opticsetup.object_fwhm_pix,
-        )
-        psfs = div.compute_psfs(opticsetup, coeffs)
-        model_images = np.reshape(psfs, opticsetup.img.shape)
-        image_differences = opticsetup.img - model_images
-
-        # Optical axis position in pixels (matching visualize_images lines 1318-1320)
-        cc = opticsetup.img.shape[1] / 2
-        k = (
-            4
-            * opticsetup.fratio
-            * (1 * opticsetup.wvl / 2 / np.pi)
-            / opticsetup.pixelSize
-        )
-        optax_x_pix = [float(cc - k * x) for x in opticsetup.optax_x]
-        optax_y_pix = [float(cc - k * y) for y in opticsetup.optax_y]
-
-        results = {
-            "phase": opticsetup.phase.tolist(),
-            "phase_map": phase_map.tolist(),
-            "phase_map_notilt": phase_map_notilt.tolist(),
-            "phase_map_notiltdef": phase_map_notiltdef.tolist(),
-            "pupilmap": opticsetup.pupilmap.tolist(),
-            "pupillum": pupillum_map.tolist(),
-            "defoc_z": opticsetup.defoc_z.tolist(),
-            "focscale": float(opticsetup.focscale),
-            "optax_x": opticsetup.optax_x.tolist(),
-            "optax_y": opticsetup.optax_y.tolist(),
-            "optax_pixels": {"x": optax_x_pix, "y": optax_y_pix},
-            "amplitude": opticsetup.amplitude.tolist(),
-            "background": opticsetup.background.tolist(),
-            # np.asarray: core returns an ndarray (list before upstream 0f0ce79)
-            "illum": np.asarray(opticsetup.illum).tolist(),
-            "object_fwhm_pix": float(opticsetup.object_fwhm_pix),
-            "origin_images": opticsetup.img.tolist(),
-            "model_images": model_images.tolist(),
-            "image_differences": image_differences.tolist(),
-            "rms_stats": {
-                "raw": rms_value,
-                "weighted": wrms_value,
-                "raw_notilt": rms_value_notilt,
-                "weighted_notilt": wrms_value_notilt,
-                "raw_notiltdef": rms_value_notiltdef,
-                "weighted_notiltdef": wrms_value_notiltdef,
-            },
-            "tiptilt_defocus_stats": {
-                "tip": {
-                    "nm_rms": a2_nmrms,
-                    "lambda_D": a2_lD,
-                    "pixels": a2_pix,
-                    "mm": a2_m * 1e3,
-                },
-                "tilt": {
-                    "nm_rms": a3_nmrms,
-                    "lambda_D": a3_lD,
-                    "pixels": a3_pix,
-                    "mm": a3_m * 1e3,
-                },
-                "defocus": {"nm_rms": a4_nmrms, "pixels": a4_pix, "mm": a4_m * 1e3},
-            },
-        }
-
-        duration_ms = int((time.time() - start_time) * 1000)
-        logger.info(f"✅ Search complete in {duration_ms}ms")
-
-        return {
-            "success": True,
-            "config_info": config_info,
-            "pupil_image": pupil_image,
-            "illumination_image": illumination_image,
-            "results": results,
-            "duration_ms": duration_ms,
-        }
-
-    except Exception as e:
-        logger.error(f"❌ Search error: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+    payload = await run_in_threadpool(request_payload, request)
+    return await run_job("search", payload, http_request)
 
 
-# All old session-based endpoints removed - backend is now fully stateless
-# Frontend manages all state in localStorage
+@app.get("/api/jobs")
+async def list_jobs():
+    """Computations currently queued or running."""
+    return {"max_jobs": jobs.max_jobs, "jobs": [job.info() for job in jobs.jobs.values()]}
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str):
+    """Cancel a queued or running computation (its request then returns 409 'cancelled')."""
+    if not jobs.cancel(job_id):
+        raise HTTPException(status_code=404, detail=f"No running job {job_id}")
+    return {"job_id": job_id, "cancelled": True}
 
 
 @app.websocket("/ws/logs")
@@ -841,11 +610,8 @@ async def websocket_logs(websocket: WebSocket):
     logger.info(f"🔌 WebSocket connected. Active connections: {len(active_websockets)}")
 
     # Send a welcome message - this is a SYSTEM message, not CORE
-    import datetime
-
-    welcome_timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
     await websocket.send_text(
-        f"{welcome_timestamp}|✅ Connected to Phase Diversity Backend"
+        f"{log_timestamp(time.time())}|✅ Connected to Phase Diversity Backend"
     )
 
     try:
@@ -857,9 +623,6 @@ async def websocket_logs(websocket: WebSocket):
     finally:
         if websocket in active_websockets:
             active_websockets.remove(websocket)
-
-
-# Helper functions defined above for Opticsetup creation and data processing
 
 
 if __name__ == "__main__":

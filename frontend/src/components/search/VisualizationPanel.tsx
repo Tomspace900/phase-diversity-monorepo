@@ -15,6 +15,7 @@ import { IlluminationPlot } from "./IlluminationPlot";
 import { ImageComparisonGrid } from "./ImageComparisonGrid";
 import { PhaseMapPlot } from "./PhaseMapPlot";
 import { ZernikeBarChart } from "./ZernikeBarChart";
+import { useLogs } from "../../contexts/LogsContext";
 
 interface VisualizationPanelProps {
   run: AnalysisRun | null;
@@ -22,10 +23,31 @@ interface VisualizationPanelProps {
 
 export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) => {
   const { isAnalysisLoading } = useSession();
+  const { logs } = useLogs();
   const [showCoeffTable, setShowCoeffTable] = useState(false);
 
-  if (isAnalysisLoading)
-    return <LoadingState message="Analysis running..." className="h-full justify-center" />;
+  if (isAnalysisLoading) {
+    // Surface the optimiser progress (iterations / chi2) streamed over the logs websocket
+    const recent = logs.slice(-6);
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-8">
+        <LoadingState message="Analysis running…" className="p-0" />
+        {recent.length > 0 && (
+          <div
+            className="bg-muted/40 text-muted-foreground w-full max-w-xl rounded-md border p-3 font-mono text-xs"
+            aria-live="polite"
+            data-testid="live-logs"
+          >
+            {recent.map((log) => (
+              <div key={log.id} className="truncate">
+                {log.message}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (!run) {
     return (
@@ -40,6 +62,10 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
     );
   }
 
+  const saturation = run.response.results.saturation;
+  const warnings = run.response.warnings ?? [];
+  const saturationLimit = saturation?.limit ?? null;
+
   return (
     <div className="flex h-full flex-col">
       <CardContent className="flex-1 overflow-hidden p-6">
@@ -50,6 +76,23 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
             <TabsTrigger value="images">Images</TabsTrigger>
             <TabsTrigger value="params">Parameters</TabsTrigger>
           </TabsList>
+
+          {warnings.length > 0 && (
+            <Alert
+              variant="warning"
+              title={`Algorithm warnings (${warnings.length})`}
+              size="sm"
+              className="mt-3"
+            >
+              <ul className="max-h-24 space-y-1 overflow-y-auto">
+                {warnings.map((warning, idx) => (
+                  <li key={idx} className="text-xs whitespace-pre-wrap">
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          )}
 
           <ScrollArea className="mt-4 flex-1">
             <TabsContent value="phase" className="space-y-4 pr-4">
@@ -150,9 +193,10 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
                     value: run.response.config_info.basis_type,
                   },
                   {
-                    label: "Phase modes",
-                    value: run.response.config_info.phase_modes,
-                    precision: 0,
+                    label: "Fitted modes / basis size",
+                    value: `${run.response.results.phase.length} / ${
+                      run.response.config_info.basis_size ?? run.response.config_info.phase_modes
+                    }`,
                   },
                 ]}
                 columns={2}
@@ -234,11 +278,22 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
                       type: "number",
                       precision: 3,
                     },
+                    ...(saturationLimit !== null
+                      ? [
+                          {
+                            key: "saturated",
+                            label: "Excluded px",
+                            type: "number" as const,
+                            precision: 0,
+                          },
+                        ]
+                      : []),
                   ]}
                   data={run.response.results.amplitude.map((a, idx) => ({
                     index: idx + 1,
                     amplitude: a,
                     background: run.response.results.background[idx],
+                    saturated: saturation?.saturated_pixels[idx],
                   }))}
                   compact
                 />
@@ -252,6 +307,12 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
                     value: run.response.duration_ms / 1000,
                     unit: "s",
                     precision: 2,
+                  },
+                  {
+                    label: "Saturation limit",
+                    value: saturationLimit ?? "none",
+                    unit: saturationLimit !== null ? "ADU" : undefined,
+                    precision: 0,
                   },
                 ]}
                 columns={2}
@@ -271,16 +332,6 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
                     ))}
                 </div>
               </div>
-
-              {run.response.warnings && run.response.warnings.length > 0 && (
-                <Alert variant="warning" title="Warnings" size="sm">
-                  <ul className="space-y-1">
-                    {run.response.warnings.map((warning, idx) => (
-                      <li key={idx}>{warning}</li>
-                    ))}
-                  </ul>
-                </Alert>
-              )}
             </TabsContent>
           </ScrollArea>
         </Tabs>

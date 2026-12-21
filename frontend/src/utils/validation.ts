@@ -386,10 +386,10 @@ export const validateJmax = (value: number, basis: string): ValidationResult => 
     };
   }
 
-  if (value < 1) {
+  if (value < 4) {
     return {
       isValid: false,
-      error: "Jmax must be ≥1",
+      error: "Jmax must be ≥4",
       helperText: "Number of phase modes to compute",
     };
   }
@@ -535,4 +535,102 @@ export const checkShannonSampling = (
     isValid: true,
     helperText: `Well sampled: ${samplingFactor.toFixed(2)}×`,
   };
+};
+
+/**
+ * Validate the saturation limit (raw ADU) passed to search_phase.
+ * Pixels above the limit get a zero weight in the fit (core >= 0f0ce79).
+ * `pixelsAbove` / `totalPixels` are counted on the uploaded images (before cropping).
+ */
+export const validateSaturationLimit = (
+  value: number | null,
+  dataMax?: number,
+  pixelsAbove?: number,
+  totalPixels?: number
+): ValidationResult => {
+  const maxText = dataMax !== undefined ? ` (image max: ${dataMax.toPrecision(6)} ADU)` : "";
+
+  if (value === null) {
+    return {
+      isValid: true,
+      helperText: `Empty = no limit. Pixels above this value are excluded from the fit${maxText}`,
+    };
+  }
+
+  if (typeof value !== "number" || isNaN(value) || !isFinite(value)) {
+    return {
+      isValid: false,
+      error: "Saturation limit must be a number",
+      helperText: "Raw pixel value in ADU, e.g. 65000 for a 16-bit camera",
+    };
+  }
+
+  if (value <= 0) {
+    return {
+      isValid: false,
+      error: "Saturation limit must be positive",
+      helperText: "Raw pixel value in ADU, e.g. 65000 for a 16-bit camera",
+    };
+  }
+
+  if (pixelsAbove === undefined || !totalPixels) {
+    return { isValid: true, helperText: "Pixels above this value are excluded from the fit" };
+  }
+
+  const fraction = pixelsAbove / totalPixels;
+  const countText = `${pixelsAbove} px (${(fraction * 100).toFixed(2)}%) above limit will be excluded${maxText}`;
+
+  if (fraction > 0.05) {
+    return {
+      isValid: true,
+      warning: "More than 5% of pixels excluded: check the limit is in raw ADU",
+      helperText: countText,
+    };
+  }
+
+  return { isValid: true, helperText: countText };
+};
+
+/**
+ * Validate the number of fitted phase modes (length of the core's phase vector).
+ * null = core default (10). Must be an integer in [3, basis size].
+ */
+export const validateNbModes = (
+  value: number | null,
+  basisSize?: number,
+  basis?: string
+): ValidationResult => {
+  const sizeText = basisSize !== undefined ? ` (basis size: ${basisSize})` : "";
+  if (value === null) {
+    return {
+      isValid: true,
+      helperText:
+        basis === "zonal"
+          ? "Zonal basis: every pupil point is fitted"
+          : `Empty = core default (10 modes)${sizeText}`,
+    };
+  }
+  if (basis === "zonal") {
+    return {
+      isValid: false,
+      error: "Not applicable to the zonal basis (leave empty)",
+    };
+  }
+  if (!Number.isInteger(value)) {
+    return { isValid: false, error: "Number of modes must be an integer" };
+  }
+  if (value < 3) {
+    return {
+      isValid: false,
+      error: "At least 3 modes (tip, tilt, defocus)",
+      helperText: `Empty = core default (10 modes)${sizeText}`,
+    };
+  }
+  if (basisSize !== undefined && value > basisSize) {
+    return {
+      isValid: false,
+      error: `Cannot exceed the basis size (${basisSize}); increase Jmax in the setup`,
+    };
+  }
+  return { isValid: true, helperText: `${value} modes fitted${sizeText}` };
 };

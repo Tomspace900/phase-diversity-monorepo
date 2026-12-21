@@ -95,8 +95,8 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
           color: previewData.config_info.sampling_factor >= 2 ? "green" : "orange",
         },
         {
-          label: "Phase Modes",
-          value: previewData.config_info.phase_modes,
+          label: "Basis Size",
+          value: previewData.config_info.basis_size ?? previewData.config_info.phase_modes,
           precision: 0,
           color: "purple",
         },
@@ -167,6 +167,19 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
         <>
           {/* Technical Info */}
           {showPreview && <StatsGrid title="Configuration Info" stats={previewStats} columns={2} />}
+
+          {/* Algorithm warnings (Shannon sampling, many phase points, Zernike basis...) */}
+          {showPreview && previewData.warnings && previewData.warnings.length > 0 && (
+            <Alert variant="warning" title="Algorithm warnings" size="sm">
+              <ul className="max-h-48 space-y-2 overflow-y-auto">
+                {previewData.warnings.map((warning, idx) => (
+                  <li key={idx} className="text-xs whitespace-pre-wrap">
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          )}
 
           {/* Errors */}
           {error && (
