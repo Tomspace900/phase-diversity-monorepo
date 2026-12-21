@@ -58,10 +58,11 @@ def run_with_lmfit_probe(images, **overrides):
             evals[np.asarray(a, float).tobytes()] = float(np.sum(ww * (y - m) ** 2))
             return m
 
-        a = real_lmfit(recording_model, x, coeffs, data, w=w, fit=fit, **kw)
+        out = real_lmfit(recording_model, x, coeffs, data, w=w, fit=fit, **kw)
+        a = out[0] if kw.get("full_output") else out  # full_output: (a, chi2, nfree)
         probe.update(chi2=evals[np.asarray(a, float).tobytes()],
                      nfree=int(np.sum(ww != 0)) - len(fit), nfit=len(fit))
-        return a
+        return out
 
     div.lmfit = wrapped
     try:
