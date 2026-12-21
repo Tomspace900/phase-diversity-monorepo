@@ -1,7 +1,14 @@
 import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { StatsGrid, DataTable, SquarePlot, ColorbarLegend } from "../common";
-import { transpose, createPhaseMapLayout, scientificPlotConfig } from "../../lib/plotUtils";
+import {
+  toDisplay,
+  createPhaseMapLayout,
+  scientificPlotConfig,
+  DIVERGING_COLORSCALE,
+  maskOutsidePupil,
+  symmetricRange,
+} from "../../lib/plotUtils";
 import type { PhaseResults, ConfigInfo } from "../../types/session";
 
 interface PhaseMapPlotProps {
@@ -13,12 +20,12 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo 
   const hasData = results.phase_map_notilt && results.phase_map_notilt.length > 0;
 
   const phaseNotiltT = useMemo(
-    () => (hasData ? transpose(results.phase_map_notilt) : []),
+    () => (hasData ? toDisplay(results.phase_map_notilt) : []),
     [hasData, results.phase_map_notilt]
   );
 
   const phaseNotiltdefT = useMemo(
-    () => (hasData ? transpose(results.phase_map_notiltdef) : []),
+    () => (hasData ? toDisplay(results.phase_map_notiltdef) : []),
     [hasData, results.phase_map_notiltdef]
   );
 
@@ -29,34 +36,28 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo 
 
   const pdiam = configInfo.pdiam;
 
-  const notiltValues = useMemo(() => {
-    if (!hasData) return [];
-    return phaseNotiltT.flat().filter((v) => !isNaN(v) && isFinite(v));
-  }, [hasData, phaseNotiltT]);
-
-  const notiltdefValues = useMemo(() => {
-    if (!hasData) return [];
-    return phaseNotiltdefT.flat().filter((v) => !isNaN(v) && isFinite(v));
-  }, [hasData, phaseNotiltdefT]);
-
-  const minValNotilt = useMemo(
-    () => (notiltValues.length > 0 ? Math.min(...notiltValues) : 0),
-    [notiltValues]
+  // Mask outside the pupil (transparent) so the aperture & obscuration are visible
+  const pupilMaskT = useMemo(
+    () => (hasData && results.pupilmap ? toDisplay(results.pupilmap) : undefined),
+    [hasData, results.pupilmap]
   );
 
-  const maxValNotilt = useMemo(
-    () => (notiltValues.length > 0 ? Math.max(...notiltValues) : 0),
-    [notiltValues]
+  const notiltMasked = useMemo(
+    () => maskOutsidePupil(phaseNotiltT, pupilMaskT),
+    [phaseNotiltT, pupilMaskT]
   );
 
-  const minValNotiltdef = useMemo(
-    () => (notiltdefValues.length > 0 ? Math.min(...notiltdefValues) : 0),
-    [notiltdefValues]
+  const notiltdefMasked = useMemo(
+    () => maskOutsidePupil(phaseNotiltdefT, pupilMaskT),
+    [phaseNotiltdefT, pupilMaskT]
   );
 
-  const maxValNotiltdef = useMemo(
-    () => (notiltdefValues.length > 0 ? Math.max(...notiltdefValues) : 0),
-    [notiltdefValues]
+  // Symmetric range around 0 so that white = 0 nm (diverging colormap)
+  const [minValNotilt, maxValNotilt] = useMemo(() => symmetricRange(notiltMasked), [notiltMasked]);
+
+  const [minValNotiltdef, maxValNotiltdef] = useMemo(
+    () => symmetricRange(notiltdefMasked),
+    [notiltdefMasked]
   );
 
   const phaseCardLayout = useMemo(
@@ -75,12 +76,14 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo 
     []
   );
 
-  const heatmapData = (z: number[][]) => ({
+  const heatmapData = (z: (number | null)[][], zmin: number, zmax: number) => ({
     z,
     type: "heatmap" as const,
-    colorscale: "RdBu",
-    reversescale: true,
+    colorscale: DIVERGING_COLORSCALE,
+    zmin,
+    zmax,
     showscale: false,
+    hoverongaps: false,
     hovertemplate: "x: %{x}<br>y: %{y}<br>Phase: %{z:.2f} nm<extra></extra>",
   });
 
@@ -105,13 +108,12 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo 
             </CardHeader>
             <CardContent className="flex flex-col gap-4 p-4">
               <SquarePlot
-                data={[heatmapData(phaseNotiltT)]}
+                data={[heatmapData(notiltMasked, minValNotilt, maxValNotilt)]}
                 layout={phaseCardLayout}
                 config={cleanPlotConfig}
               />
               <ColorbarLegend
-                colorscale="RdBu"
-                reversescale={true}
+                colorscale={DIVERGING_COLORSCALE}
                 min={minValNotilt}
                 max={maxValNotilt}
                 title="Phase (nm)"
@@ -131,13 +133,12 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo 
             </CardHeader>
             <CardContent className="flex flex-col gap-4 p-4">
               <SquarePlot
-                data={[heatmapData(phaseNotiltdefT)]}
+                data={[heatmapData(notiltdefMasked, minValNotiltdef, maxValNotiltdef)]}
                 layout={phaseCardLayout}
                 config={cleanPlotConfig}
               />
               <ColorbarLegend
-                colorscale="RdBu"
-                reversescale={true}
+                colorscale={DIVERGING_COLORSCALE}
                 min={minValNotiltdef}
                 max={maxValNotiltdef}
                 title="Phase (nm)"

@@ -88,6 +88,16 @@ class OpticalConfigRequest(BaseModel):
     initial_phase: Optional[List[float]] = Field(
         None, description="Initial phase coefficients (from previous run)"
     )
+    initial_basis_fingerprint: Optional[str] = Field(
+        None,
+        max_length=64,
+        description=(
+            "config_info.basis_fingerprint of the run whose initial_phase is given. "
+            "If it differs from the current setup's basis, the request is refused "
+            "(409, code basis_mismatch) instead of injecting the coefficients into "
+            "another basis."
+        ),
+    )
     initial_illum: Optional[List[float]] = Field(
         None, description="Initial illumination coefficients"
     )
@@ -547,7 +557,9 @@ JOB_RESPONSES = {
         "description": (
             "code='confirmation_required': the core asks for a confirmation (its message "
             "in 'warnings'), resend with force=true to run anyway; code='cancelled': the "
-            "job was cancelled (POST /api/jobs/{job_id}/cancel or client disconnected)"
+            "job was cancelled (POST /api/jobs/{job_id}/cancel or client disconnected); "
+            "code='basis_mismatch': config.initial_basis_fingerprint differs from the "
+            "current setup's modal basis (\"Continue from run\" with a changed setup)"
         )
     },
 }

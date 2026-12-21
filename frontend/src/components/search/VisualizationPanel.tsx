@@ -14,7 +14,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { IlluminationPlot } from "./IlluminationPlot";
 import { ImageComparisonGrid } from "./ImageComparisonGrid";
 import { PhaseMapPlot } from "./PhaseMapPlot";
-import { ZernikeBarChart } from "./ZernikeBarChart";
+import { ModalCoefficientsChart } from "./ModalCoefficientsChart";
+import {
+  CHI2_TOOLTIP,
+  CORE_NORMALISED_MODES,
+  formatChi2,
+  modeName,
+  modeNmRms,
+} from "../../lib/runMetrics";
 import { useLogs } from "../../contexts/LogsContext";
 
 interface VisualizationPanelProps {
@@ -63,6 +70,8 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
   }
 
   const saturation = run.response.results.saturation;
+  const nmPerMode = modeNmRms(run.response.results);
+  const fitCriterion = run.response.results.fit_criterion;
   const warnings = run.response.warnings ?? [];
   const saturationLimit = saturation?.limit ?? null;
 
@@ -98,15 +107,15 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
             <TabsContent value="phase" className="space-y-4 pr-4">
               <PhaseMapPlot results={run.response.results} configInfo={run.response.config_info} />
 
-              <ZernikeBarChart
-                coefficients={run.response.results.phase}
+              <ModalCoefficientsChart
+                results={run.response.results}
                 basis={run.response.config_info.basis_type}
               />
 
               <Collapsible open={showCoeffTable} onOpenChange={setShowCoeffTable}>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm" className="w-full justify-between">
-                    Show Coefficient Table
+                    Coefficient table (nm rms per mode and raw basis coefficients)
                     <HugeiconsIcon
                       icon={ArrowDown01Icon}
                       className={`h-4 w-4 transition-transform ${showCoeffTable ? "rotate-180" : ""}`}
@@ -114,28 +123,58 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="mt-2">
-                  <DataTable
-                    columns={[
-                      {
-                        key: "mode",
-                        label: "Mode",
-                        type: "number",
-                        precision: 0,
-                      },
-                      {
-                        key: "coefficient",
-                        label: "Coefficient",
-                        type: "scientific",
-                        precision: 3,
-                        unit: "rad",
-                      },
-                    ]}
-                    data={run.response.results.phase.map((coef, idx) => ({
-                      mode: idx + 1,
-                      coefficient: coef,
-                    }))}
-                    compact
-                  />
+                  <div>
+                    <DataTable
+                      columns={[
+                        {
+                          key: "mode",
+                          label: "Mode",
+                          type: "number",
+                          precision: 0,
+                        },
+                        { key: "name", label: "", type: "text" },
+                        {
+                          // Signed nm rms per mode (modeNmRms: core values for modes 1-3)
+                          key: "nm_rms",
+                          label: "RMS",
+                          type: "number",
+                          precision: 1,
+                          unit: "nm",
+                        },
+                        { key: "normalisation", label: "Normalisation", type: "text" },
+                        {
+                          // Raw coefficient of the modal basis (what "Continue" re-injects)
+                          key: "coefficient",
+                          label: "Coefficient",
+                          type: "scientific",
+                          precision: 3,
+                          unit: "basis units",
+                        },
+                      ]}
+                      data={run.response.results.phase.map((coef, idx) => ({
+                        mode: idx + 1,
+                        name: modeName(idx + 1, run.response.config_info.basis_type),
+                        nm_rms: nmPerMode?.[idx],
+                        normalisation: nmPerMode
+                          ? idx < CORE_NORMALISED_MODES
+                            ? "core (Zernike)"
+                            : "weighted"
+                          : "",
+                        coefficient: coef,
+                      }))}
+                      compact
+                    />
+                    <p className="text-muted-foreground mt-2 text-xs">
+                      Modes 1-3 (tip, tilt, defocus): the core&apos;s own values, with its Zernike
+                      normalisation (same as the tip/tilt/defocus table above). Modes ≥ 4: RMS over
+                      the pupil of each mode&apos;s phase, weighted by the pupil illumination (the
+                      core&apos;s &quot;Weighted&quot; RMS, as the total RMS above), signed like the
+                      coefficient; for orthogonal modes their quadratic sum gives the RMS without
+                      tip-tilt-defocus.
+                      {nmPerMode === null &&
+                        " Not available for this run (zonal basis or computed before nm rms per mode)."}
+                    </p>
+                  </div>
                 </CollapsibleContent>
               </Collapsible>
             </TabsContent>
@@ -208,6 +247,42 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
             </TabsContent>
 
             <TabsContent value="params" className="space-y-4 pr-4">
+              <div title={CHI2_TOOLTIP} data-testid="fit-criterion">
+                <StatsGrid
+                  title="Fit criterion (minimised by search_phase)"
+                  stats={
+                    fitCriterion
+                      ? [
+                          {
+                            label: "χ² / nfree (reduced χ²)",
+                            value:
+                              fitCriterion.reduced_chi2 !== null
+                                ? formatChi2(fitCriterion.reduced_chi2)
+                                : "n/a",
+                          },
+                          {
+                            label: "χ² = Σ w·(observed − model)²",
+                            value: formatChi2(fitCriterion.chi2),
+                          },
+                          {
+                            label: "nfree = valid pixels − fitted parameters",
+                            value: `${fitCriterion.nfree} (${fitCriterion.nfit} fitted)`,
+                          },
+                          {
+                            label: "Weights",
+                            value: `${fitCriterion.uniform_weights ? "uniform (w = 1)" : "1/variance (SNR estimate)"}${
+                              fitCriterion.zero_weight_pixels > 0
+                                ? `, ${fitCriterion.zero_weight_pixels} pixels excluded`
+                                : ""
+                            }`,
+                          },
+                        ]
+                      : [{ label: "χ²", value: "n/a (run computed before it was available)" }]
+                  }
+                  columns={2}
+                />
+              </div>
+
               <StatsGrid
                 title="Fitted Parameters"
                 stats={[

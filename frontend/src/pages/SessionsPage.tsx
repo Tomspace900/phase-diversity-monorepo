@@ -13,6 +13,7 @@ import {
   getCurrentSessionStatus,
 } from "../components/common";
 import type { Session } from "../types/session";
+import { runWfeNm } from "../lib/runMetrics";
 import type { SessionStatus } from "@/components/common/StatusBadge";
 import { cn, getPupilTypeLabel, getBasisLabel } from "@/lib/utils";
 import {
@@ -147,6 +148,7 @@ const SessionsPage: React.FC = () => {
             const { status, label } = getSessionStatus(session);
             const config = session.currentConfig;
             const lastRun = session.runs.length > 0 ? session.runs[session.runs.length - 1] : null;
+            const lastRunWfe = lastRun ? runWfeNm(lastRun) : null;
 
             // Config labels
             const pupilTypeLabel = config ? getPupilTypeLabel(config.pupilType) : "Not configured";
@@ -226,7 +228,7 @@ const SessionsPage: React.FC = () => {
                           </Badge>
                           <Badge variant="outline" className="text-xs">
                             <HugeiconsIcon icon={Layers01Icon} className="mr-1 h-3 w-3" />
-                            {basisLabel} ({config.Jmax} modes)
+                            {basisLabel} (Jmax {config.Jmax})
                           </Badge>
                           {config.defoc_z && config.defoc_z.length > 0 && (
                             <Badge variant="outline" className="text-xs">
@@ -263,15 +265,14 @@ const SessionsPage: React.FC = () => {
                               </p>
                             </div>
                             <div>
-                              <span className="text-muted-foreground">Phase RMS</span>
+                              <span
+                                className="text-muted-foreground"
+                                title="Weighted RMS wavefront error without tip, tilt and defocus"
+                              >
+                                WFE
+                              </span>
                               <p className="text-foreground font-mono font-medium">
-                                {lastRun.response.results.phase
-                                  ? `${Math.sqrt(
-                                      lastRun.response.results.phase
-                                        .slice(3)
-                                        .reduce((sum, c) => sum + c * c, 0)
-                                    ).toFixed(2)} rad`
-                                  : "N/A"}
+                                {lastRunWfe !== null ? `${lastRunWfe.toFixed(1)} nm` : "N/A"}
                               </p>
                             </div>
                             <div>

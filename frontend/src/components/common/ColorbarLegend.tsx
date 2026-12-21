@@ -54,9 +54,13 @@ function getNiceNumber(value: number, round: boolean): number {
   return niceFraction * Math.pow(10, exponent);
 }
 
-function generateNiceTicks(min: number, max: number, maxTicks: number = 5): string[] {
+function generateNiceTicks(
+  min: number,
+  max: number,
+  maxTicks: number = 5
+): { value: number; label: string }[] {
   const range = max - min;
-  if (range === 0) return [min.toString()];
+  if (range === 0) return [{ value: min, label: min.toString() }];
 
   const roughStep = range / (maxTicks - 1);
   const niceStep = getNiceNumber(roughStep, true);
@@ -72,7 +76,7 @@ function generateNiceTicks(min: number, max: number, maxTicks: number = 5): stri
   }
 
   const decimals = Math.max(0, -Math.floor(Math.log10(niceStep)));
-  return ticks.map((t) => t.toFixed(decimals));
+  return ticks.map((t) => ({ value: t, label: t.toFixed(decimals) }));
 }
 
 const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
@@ -97,7 +101,8 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
       colors = [...colors].reverse();
     }
 
-    const direction = isHorizontal ? "to right" : "to bottom";
+    // Vertical bars grow upwards (min at the bottom), matching tick placement
+    const direction = isHorizontal ? "to right" : "to top";
     return `linear-gradient(${direction}, ${colors.join(", ")})`;
   }, [colorscale, reversescale, isHorizontal]);
 
@@ -107,9 +112,16 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
     return (
       <div className="flex w-full flex-col gap-1">
         <div className="h-3 w-full rounded-sm" style={{ background: gradient }} />
-        <div className="text-foreground flex justify-between px-1 text-xs">
+        {/* Ticks positioned at their true value (not evenly spread) */}
+        <div className="text-foreground relative h-4 text-xs">
           {ticks.map((tick, i) => (
-            <span key={i}>{tick}</span>
+            <span
+              key={i}
+              className="absolute -translate-x-1/2 tabular-nums"
+              style={{ left: `${((tick.value - min) / (max - min || 1)) * 100}%` }}
+            >
+              {tick.label}
+            </span>
           ))}
         </div>
         <div className="text-muted-foreground text-center text-xs">{title}</div>
@@ -120,10 +132,14 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
   return (
     <div className="flex h-full items-stretch gap-2">
       <div className="w-3 shrink-0 rounded-sm" style={{ background: gradient }} />
-      <div className="text-foreground flex shrink-0 flex-col justify-between text-xs">
-        {[...ticks].reverse().map((tick, i) => (
-          <span key={i} className="leading-none">
-            {tick}
+      <div className="text-foreground relative w-8 shrink-0 text-xs">
+        {ticks.map((tick, i) => (
+          <span
+            key={i}
+            className="absolute -translate-y-1/2 leading-none tabular-nums"
+            style={{ top: `${(1 - (tick.value - min) / (max - min || 1)) * 100}%` }}
+          >
+            {tick.label}
           </span>
         ))}
       </div>

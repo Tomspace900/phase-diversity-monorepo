@@ -65,6 +65,9 @@ export interface OpticalConfig {
   // becomes the parent_run_id of the next runs, until "Reset to initial setup"
   continued_from_run_id?: string;
   initial_phase?: number[];
+  // config_info.basis_fingerprint of the continued run: the backend refuses (409 basis_mismatch)
+  // to inject initial_phase into a different modal basis
+  initial_basis_fingerprint?: string;
   initial_illum?: number[];
   initial_defoc_z?: number[];
   initial_optax_x?: number[];
@@ -101,6 +104,7 @@ export interface ConfigInfo {
   phase_modes: number; // size of the modal basis (same as basis_size)
   basis_size?: number; // absent in runs stored before Lot 2
   fitted_modes?: number; // modes actually fitted (core default 10); absent before Lot 2
+  basis_fingerprint?: string; // identifies the modal basis ("Continue" needs the same); absent before Lot 3
 }
 
 export interface PreviewConfigResponse {
@@ -112,7 +116,25 @@ export interface PreviewConfigResponse {
 }
 
 export interface PhaseResults {
-  phase: number[]; // modal coefficients
+  phase: number[]; // modal coefficients (basis units, reused by "Continue from run")
+  // Signed RMS (nm) of each fitted mode's phase over the pupil (sign = sign of the coefficient):
+  // weighted = core's "Weighted" RMS (pupil-illumination weighted), raw = np.std; per_mode =
+  // what the UI shows: modes 1-3 = core's Zernike-normalised tip/tilt/defocus
+  // (tiptilt_defocus_stats), modes >= 4 = weighted (use modeNmRms(), absent before 2026-12-21).
+  // Null for the zonal basis, absent in runs computed before Lot 3.
+  phase_nm_rms?: { weighted: number[]; raw: number[]; per_mode?: number[] } | null;
+  // Criterion minimised by search_phase (lmfit): chi2 = Σ w·(observed − model)² over all pixels,
+  // w = fit weights (1, or 1/variance with estimate_snr; 0 above the saturation limit);
+  // reduced_chi2 = chi2 / nfree, nfree = count(w ≠ 0) − nfit (the value lmfit prints).
+  // Absent in runs computed before 2026-12-21 (no other metric is substituted).
+  fit_criterion?: {
+    chi2: number;
+    nfree: number;
+    nfit: number;
+    reduced_chi2: number | null;
+    zero_weight_pixels: number;
+    uniform_weights: boolean;
+  } | null;
   phase_map: number[][]; // 2D phase map (full, with tip-tilt-defocus)
   phase_map_notilt: number[][]; // 2D phase map without tip-tilt
   phase_map_notiltdef: number[][]; // 2D phase map without tip-tilt-defocus
