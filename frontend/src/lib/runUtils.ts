@@ -1,320 +1,205 @@
 import type { AnalysisRun } from "../types/session";
+import { chi2Weighting, runChi2, runWfeNm } from "./runMetrics";
 
-// ================================================================================
-// TYPE DEFINITIONS
-// ================================================================================
+export type RunStatus = "improved" | "degraded" | "neutral";
 
 export interface RunNode {
   run: AnalysisRun;
   children: RunNode[];
   parent: RunNode | null;
   depth: number;
-  borderColor: "green" | "yellow" | "red" | "default";
-  chiSquaredDelta: number | null; // % change from parent
+  runNumber: number; // 1-based, chronological (order of session.runs)
+  chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same weighting only)
+  wfeDeltaNm: number | null; // WFE change vs the parent run (nm)
+  status: RunStatus | null; // from chi2DeltaPct, null for root runs and non-comparable runs
 }
 
 export interface RunFilters {
   searchTerm: string;
-  status: "all" | "improved" | "degraded" | "neutral";
-  minChiSquared: number | null;
-  maxChiSquared: number | null;
+  status: "all" | RunStatus;
   minRMS: number | null;
   maxRMS: number | null;
-  minDuration: number | null;
-  maxDuration: number | null;
-  activeFlags: string[];
 }
 
-export type RunSortKey = "time" | "chi_squared" | "rms" | "duration";
+export const EMPTY_RUN_FILTERS: RunFilters = {
+  searchTerm: "",
+  status: "all",
+  minRMS: null,
+  maxRMS: null,
+};
+
+export type RunSortKey = "time" | "chi2" | "rms" | "duration";
 export type RunSortOrder = "asc" | "desc";
 
 export interface SessionStats {
   totalRuns: number;
-  bestChiSquared: { value: number; runId: string } | null;
-  bestRMS: { value: number; runId: string } | null;
-  convergenceRate: number; // % of runs that improved from parent
+  bestChi2: { value: number; runId: string } | null;
+  bestWfe: { value: number; runId: string } | null;
+  continuedRuns: number;
+  improvementRate: number | null; // % of comparable continued runs "improved" (χ² > 5% lower), null if none
   avgDuration: number; // seconds
 }
 
-// ================================================================================
-// HIERARCHY BUILDING
-// ================================================================================
+/** Relative χ² change (%) beyond which a continued run counts as improved/degraded */
+const STATUS_THRESHOLD_PCT = 5;
 
-/**
- * Build hierarchical tree from flat run array
- * - Creates parent/child relationships
- * - Calculates depth for indentation
- * - Computes border color based on Chi² comparison
- * - Complexity: O(n) using Map for lookups
- */
+const statusOf = (deltaPct: number): RunStatus =>
+  deltaPct < -STATUS_THRESHOLD_PCT
+    ? "improved"
+    : deltaPct > STATUS_THRESHOLD_PCT
+      ? "degraded"
+      : "neutral";
+
+/** Build the "continued from" forest. Runs whose parent was deleted become roots. */
 export function buildRunTree(runs: AnalysisRun[]): RunNode[] {
-  const nodeMap = new Map<string, RunNode>();
-  const roots: RunNode[] = [];
-
-  // Phase 1: Create all nodes
-  runs.forEach((run) => {
-    nodeMap.set(run.id, {
+  const nodes = new Map<string, RunNode>();
+  runs.forEach((run, idx) =>
+    nodes.set(run.id, {
       run,
       children: [],
       parent: null,
       depth: 0,
-      borderColor: "default",
-      chiSquaredDelta: null,
-    });
-  });
+      runNumber: idx + 1,
+      chi2DeltaPct: null,
+      wfeDeltaNm: null,
+      status: null,
+    })
+  );
 
-  // Phase 2: Build relationships & calculate metrics
-  runs.forEach((run) => {
-    const node = nodeMap.get(run.id);
-    if (!node) return;
-
-    if (run.parent_run_id) {
-      const parentNode = nodeMap.get(run.parent_run_id);
-
-      if (parentNode) {
-        node.parent = parentNode;
-        node.depth = parentNode.depth + 1;
-        parentNode.children.push(node);
-
-        // Calculate Chi² delta and assign color
-        const parentChi = getChiSquared(parentNode.run);
-        const currentChi = getChiSquared(run);
-
-        if (parentChi !== null && currentChi !== null) {
-          node.chiSquaredDelta = ((currentChi - parentChi) / parentChi) * 100;
-          node.borderColor = getRunBorderColor(node.chiSquaredDelta);
-        }
-      } else {
-        // Parent not found, treat as root
-        roots.push(node);
-      }
-    } else {
-      // No parent, this is a root
+  const roots: RunNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.run.parent_run_id ? nodes.get(node.run.parent_run_id) : undefined;
+    if (!parent) {
       roots.push(node);
+      continue;
     }
-  });
+    node.parent = parent;
+    parent.children.push(node);
 
+    // χ² of the fit, only between runs fitted with the same weighting (old runs: none)
+    const parentChi2 = runChi2(parent.run);
+    const chi2 = runChi2(node.run);
+    if (
+      parentChi2 !== null &&
+      chi2 !== null &&
+      parentChi2 > 0 &&
+      chi2Weighting(parent.run) === chi2Weighting(node.run)
+    ) {
+      node.chi2DeltaPct = ((chi2 - parentChi2) / parentChi2) * 100;
+      node.status = statusOf(node.chi2DeltaPct);
+    }
+    const parentWfe = runWfeNm(parent.run);
+    const wfe = runWfeNm(node.run);
+    if (parentWfe !== null && wfe !== null) node.wfeDeltaNm = wfe - parentWfe;
+  }
+
+  // Depths once all links exist (independent of the order of session.runs)
+  const setDepth = (node: RunNode, depth: number) => {
+    node.depth = depth;
+    node.children.forEach((child) => setDepth(child, depth + 1));
+  };
+  roots.forEach((root) => setDepth(root, 0));
   return roots;
 }
 
-/**
- * Flatten tree to array for rendering
- * Traverses tree depth-first to maintain parent-child order
- */
-export function flattenRunTree(nodes: RunNode[]): RunNode[] {
-  const result: RunNode[] = [];
-
-  function traverse(node: RunNode) {
-    result.push(node);
-    node.children.forEach(traverse);
+const sortValue = (node: RunNode, key: RunSortKey): number | null => {
+  switch (key) {
+    case "time":
+      return new Date(node.run.timestamp).getTime();
+    case "chi2":
+      return runChi2(node.run);
+    case "rms":
+      return runWfeNm(node.run);
+    case "duration":
+      return node.run.response.duration_ms;
   }
+};
 
-  nodes.forEach(traverse);
+const compareNodes =
+  (key: RunSortKey, order: RunSortOrder) =>
+  (a: RunNode, b: RunNode): number => {
+    const va = sortValue(a, key);
+    const vb = sortValue(b, key);
+    // Runs without a value (e.g. phase not fitted) always go last
+    if (va === null || vb === null) return va === null ? (vb === null ? 0 : 1) : -1;
+    return order === "asc" ? va - vb : vb - va;
+  };
+
+/**
+ * Depth-first list for rendering. Siblings are sorted (roots among roots, children
+ * among the children of the same parent), so a continued run always stays right
+ * under its parent whatever the sort.
+ */
+export function flattenRunTree(
+  roots: RunNode[],
+  key: RunSortKey = "time",
+  order: RunSortOrder = "desc"
+): RunNode[] {
+  const compare = compareNodes(key, order);
+  const result: RunNode[] = [];
+  const visit = (siblings: RunNode[]) => {
+    [...siblings].sort(compare).forEach((node) => {
+      result.push(node);
+      visit(node.children);
+    });
+  };
+  visit(roots);
   return result;
 }
 
-// ================================================================================
-// CHI² CALCULATION
-// ================================================================================
-
-/**
- * Extract Chi² value from run
- * Chi² = sum of squared differences / number of pixels
- * Uses image_differences from backend response
- */
-function getChiSquared(run: AnalysisRun): number | null {
-  const { image_differences } = run.response.results;
-
-  if (!image_differences || image_differences.length === 0) return null;
-
-  let sumSquaredDiff = 0;
-  let totalPixels = 0;
-
-  image_differences.forEach((diff) => {
-    diff.forEach((row) => {
-      row.forEach((val) => {
-        sumSquaredDiff += val * val;
-        totalPixels++;
-      });
-    });
-  });
-
-  return totalPixels > 0 ? sumSquaredDiff / totalPixels : null;
-}
-
-/**
- * Determine border color based on Chi² change from parent
- * - Green: Improved (< -5%)
- * - Yellow: Neutral (-5% to +5%)
- * - Red: Degraded (> +5%)
- */
-function getRunBorderColor(chiSquaredDelta: number): "green" | "yellow" | "red" {
-  if (chiSquaredDelta < -5) return "green";
-  if (chiSquaredDelta > 5) return "red";
-  return "yellow";
-}
-
-// ================================================================================
-// FILTERING
-// ================================================================================
-
-/**
- * Filter runs based on criteria
- * Applies search, status, metrics, and flags filters
- */
 export function filterRuns(nodes: RunNode[], filters: RunFilters): RunNode[] {
+  const term = filters.searchTerm.trim().toLowerCase();
   return nodes.filter((node) => {
-    const { run, chiSquaredDelta } = node;
+    const { run } = node;
 
-    // Search term (match against timestamp)
-    if (filters.searchTerm) {
-      const term = filters.searchTerm.toLowerCase();
-      const timestamp = new Date(run.timestamp).toLocaleString().toLowerCase();
-      if (!timestamp.includes(term)) return false;
+    if (term) {
+      const haystack = [
+        `#${node.runNumber}`,
+        new Date(run.timestamp).toLocaleString(),
+        run.notes ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(term)) return false;
     }
 
-    // Status filter
-    if (filters.status !== "all") {
-      if (chiSquaredDelta === null) return false;
+    if (filters.status !== "all" && node.status !== filters.status) return false;
 
-      if (filters.status === "improved" && chiSquaredDelta >= -5) return false;
-      if (filters.status === "degraded" && chiSquaredDelta <= 5) return false;
-      if (filters.status === "neutral" && (chiSquaredDelta < -5 || chiSquaredDelta > 5))
-        return false;
-    }
-
-    // Chi² range
-    const chi = getChiSquared(run);
-    if (chi !== null) {
-      if (filters.minChiSquared !== null && chi < filters.minChiSquared) return false;
-      if (filters.maxChiSquared !== null && chi > filters.maxChiSquared) return false;
-    }
-
-    // RMS range
-    const rms = run.response.results.rms_stats.weighted_notiltdef;
-    if (filters.minRMS !== null && rms < filters.minRMS) return false;
-    if (filters.maxRMS !== null && rms > filters.maxRMS) return false;
-
-    // Duration range
-    const duration = run.response.duration_ms / 1000;
-    if (filters.minDuration !== null && duration < filters.minDuration) return false;
-    if (filters.maxDuration !== null && duration > filters.maxDuration) return false;
-
-    // Active flags filter
-    if (filters.activeFlags.length > 0) {
-      const runFlags = Object.entries(run.flags)
-        .filter(([, value]) => typeof value === "boolean" && value)
-        .map(([key]) => key);
-
-      const hasAllFlags = filters.activeFlags.every((flag) => runFlags.includes(flag));
-      if (!hasAllFlags) return false;
+    if (filters.minRMS !== null || filters.maxRMS !== null) {
+      const wfe = runWfeNm(run);
+      if (wfe === null) return false;
+      if (filters.minRMS !== null && wfe < filters.minRMS) return false;
+      if (filters.maxRMS !== null && wfe > filters.maxRMS) return false;
     }
 
     return true;
   });
 }
 
-// ================================================================================
-// SORTING
-// ================================================================================
-
-/**
- * Sort runs by specified key and order
- */
-export function sortRuns(nodes: RunNode[], key: RunSortKey, order: RunSortOrder): RunNode[] {
-  const sorted = [...nodes].sort((a, b) => {
-    let aVal: number;
-    let bVal: number;
-
-    switch (key) {
-      case "time":
-        aVal = new Date(a.run.timestamp).getTime();
-        bVal = new Date(b.run.timestamp).getTime();
-        break;
-      case "chi_squared":
-        aVal = getChiSquared(a.run) ?? Infinity;
-        bVal = getChiSquared(b.run) ?? Infinity;
-        break;
-      case "rms":
-        aVal = a.run.response.results.rms_stats.weighted_notiltdef;
-        bVal = b.run.response.results.rms_stats.weighted_notiltdef;
-        break;
-      case "duration":
-        aVal = a.run.response.duration_ms;
-        bVal = b.run.response.duration_ms;
-        break;
-    }
-
-    return order === "asc" ? aVal - bVal : bVal - aVal;
-  });
-
-  return sorted;
-}
-
-// ================================================================================
-// SESSION STATISTICS
-// ================================================================================
-
-/**
- * Calculate session-level statistics
- * - Total runs
- * - Best Chi² (lowest value)
- * - Best RMS (lowest value)
- * - Convergence rate (% of runs that improved from parent)
- * - Average duration
- */
 export function calculateSessionStats(runs: AnalysisRun[]): SessionStats {
-  if (runs.length === 0) {
-    return {
-      totalRuns: 0,
-      bestChiSquared: null,
-      bestRMS: null,
-      convergenceRate: 0,
-      avgDuration: 0,
-    };
-  }
-
-  let bestChi: { value: number; runId: string } | null = null;
-  let bestRMS: { value: number; runId: string } | null = null;
-  let improvedCount = 0;
-  let totalWithParent = 0;
+  let bestChi2: SessionStats["bestChi2"] = null;
+  let bestWfe: SessionStats["bestWfe"] = null;
   let totalDuration = 0;
 
-  const tree = buildRunTree(runs);
-  const flatNodes = flattenRunTree(tree);
-
-  flatNodes.forEach((node) => {
-    const { run, chiSquaredDelta } = node;
-
-    // Track best Chi²
-    const chi = getChiSquared(run);
-    if (chi !== null && (bestChi === null || chi < bestChi.value)) {
-      bestChi = { value: chi, runId: run.id };
-    }
-
-    // Track best RMS
-    const rms = run.response.results.rms_stats.weighted_notiltdef;
-    if (bestRMS === null || rms < bestRMS.value) {
-      bestRMS = { value: rms, runId: run.id };
-    }
-
-    // Track convergence rate
-    if (node.parent !== null) {
-      totalWithParent++;
-      if (chiSquaredDelta !== null && chiSquaredDelta < 0) {
-        improvedCount++;
-      }
-    }
-
-    // Track duration
+  for (const run of runs) {
+    const chi2 = runChi2(run);
+    if (chi2 !== null && (bestChi2 === null || chi2 < bestChi2.value))
+      bestChi2 = { value: chi2, runId: run.id };
+    const wfe = runWfeNm(run);
+    if (wfe !== null && (bestWfe === null || wfe < bestWfe.value))
+      bestWfe = { value: wfe, runId: run.id };
     totalDuration += run.response.duration_ms;
-  });
+  }
+
+  const continued = flattenRunTree(buildRunTree(runs)).filter((n) => n.chi2DeltaPct !== null);
+  const improved = continued.filter((n) => n.status === "improved").length;
 
   return {
     totalRuns: runs.length,
-    bestChiSquared: bestChi,
-    bestRMS: bestRMS,
-    convergenceRate: totalWithParent > 0 ? (improvedCount / totalWithParent) * 100 : 0,
-    avgDuration: totalDuration / runs.length / 1000, // Convert to seconds
+    bestChi2,
+    bestWfe,
+    continuedRuns: continued.length,
+    improvementRate: continued.length > 0 ? (improved / continued.length) * 100 : null,
+    avgDuration: runs.length > 0 ? totalDuration / runs.length / 1000 : 0,
   };
 }

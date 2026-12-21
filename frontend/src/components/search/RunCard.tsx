@@ -4,13 +4,9 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Separator } from "../ui/separator";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Clock01Icon,
-  Delete01Icon,
-  PlayIcon,
-  ArrowRight01Icon,
-} from "@hugeicons/core-free-icons";
+import { Clock01Icon, Delete01Icon, PlayIcon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import type { RunNode } from "../../lib/runUtils";
+import { CHI2_TOOLTIP, formatChi2, runChi2, runWfeNm } from "../../lib/runMetrics";
 
 interface RunCardProps {
   node: RunNode;
@@ -29,14 +25,18 @@ export const RunCard: React.FC<RunCardProps> = ({
   onContinue,
   onDelete,
 }) => {
-  const { run, depth, borderColor, chiSquaredDelta, parent } = node;
+  const { run, depth, status, chi2DeltaPct, wfeDeltaNm, parent } = node;
 
-  // Border color mapping
-  const borderColorClasses = {
-    green: "border-l-accent-green border-l-4",
-    yellow: "border-l-accent-yellow border-l-4",
-    red: "border-l-accent-red border-l-4",
-    default: "",
+  // Left border: χ² change vs the parent run (continued runs with the same weighting only)
+  const statusClasses = {
+    improved: "border-l-accent-green border-l-4",
+    neutral: "border-l-accent-yellow border-l-4",
+    degraded: "border-l-accent-red border-l-4",
+  };
+  const statusText = {
+    improved: "text-accent-green",
+    neutral: "text-accent-yellow",
+    degraded: "text-accent-red",
   };
 
   // Extract active flags
@@ -45,15 +45,18 @@ export const RunCard: React.FC<RunCardProps> = ({
     .map(([key]) => key.replace("_flag", "").replace("_", " "));
 
   // Extract metrics
-  const rms = run.response.results.rms_stats.weighted_notiltdef;
+  const wfe = runWfeNm(run);
+  const chi2 = runChi2(run);
   const duration = run.response.duration_ms / 1000;
 
   return (
     <Card
       className={`cursor-pointer transition-all ${
         isSelected ? "border-primary bg-primary/5" : "hover:bg-muted/50"
-      } ${borderColorClasses[borderColor]} ${depth > 0 ? "ml-4" : ""}`}
+      } ${status ? statusClasses[status] : ""}`}
+      style={depth > 0 ? { marginLeft: `${Math.min(depth, 4)}rem` } : undefined}
       onClick={onSelect}
+      data-testid={`run-card-${runNumber}`}
     >
       <CardContent className="space-y-2 p-3">
         {/* Header Row */}
@@ -63,11 +66,8 @@ export const RunCard: React.FC<RunCardProps> = ({
               Run #{runNumber}
               {parent && (
                 <Badge variant="outline" className="text-xs">
-                  <HugeiconsIcon
-                    icon={ArrowRight01Icon}
-                    className="mr-1 h-3 w-3"
-                  />
-                  From #{runNumber - depth}
+                  <HugeiconsIcon icon={ArrowRight01Icon} className="mr-1 h-3 w-3" />
+                  From #{parent.runNumber}
                 </Badge>
               )}
             </div>
@@ -84,29 +84,37 @@ export const RunCard: React.FC<RunCardProps> = ({
 
         {/* Metrics Row */}
         <div className="grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <span className="text-muted-foreground">RMS:</span>
-            <span className="text-accent-green ml-1 font-mono">
-              {rms.toFixed(1)} nm
+          <div title="Weighted RMS wavefront error without tip, tilt and defocus">
+            <span className="text-muted-foreground">WFE:</span>
+            <span className="ml-1 font-mono font-semibold tabular-nums">
+              {wfe !== null ? `${wfe.toFixed(1)} nm` : "—"}
             </span>
-          </div>
-          {chiSquaredDelta !== null && (
-            <div>
-              <span className="text-muted-foreground">Δχ²:</span>
-              <span
-                className={`ml-1 font-mono ${
-                  chiSquaredDelta < -5
-                    ? "text-accent-green"
-                    : chiSquaredDelta > 5
-                      ? "text-accent-red"
-                      : "text-accent-yellow"
-                }`}
-              >
-                {chiSquaredDelta > 0 ? "+" : ""}
-                {chiSquaredDelta.toFixed(1)}%
+            {wfeDeltaNm !== null && Math.abs(wfeDeltaNm) >= 0.05 && (
+              <span className="text-muted-foreground ml-1 font-mono">
+                ({wfeDeltaNm > 0 ? "+" : "−"}
+                {Math.abs(wfeDeltaNm).toFixed(1)})
               </span>
-            </div>
-          )}
+            )}
+          </div>
+          <div
+            title={CHI2_TOOLTIP}
+            data-testid="run-chi2"
+            className="flex flex-wrap items-baseline"
+          >
+            <span className="text-muted-foreground">χ²:</span>
+            <span className="ml-1 font-mono font-semibold tabular-nums">
+              {chi2 !== null ? formatChi2(chi2) : "n/a"}
+            </span>
+            {chi2DeltaPct !== null && status && (
+              <span className={`ml-1 font-mono ${statusText[status]}`}>
+                (
+                {Math.abs(chi2DeltaPct) < 0.05
+                  ? "0.0"
+                  : `${chi2DeltaPct > 0 ? "+" : "−"}${Math.abs(chi2DeltaPct).toFixed(1)}`}
+                %)
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Flags */}

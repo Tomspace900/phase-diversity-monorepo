@@ -1,6 +1,7 @@
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import React, { useState } from "react";
+import { CHI2_TOOLTIP, formatChi2 } from "../../lib/runMetrics";
 import type { SessionStats as SessionStatsType } from "../../lib/runUtils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -9,14 +10,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/colla
 
 interface SessionStatsProps {
   stats: SessionStatsType;
-  onClickBestChi?: (runId: string) => void;
-  onClickBestRMS?: (runId: string) => void;
+  onClickBestChi2?: (runId: string) => void;
+  onClickBestWfe?: (runId: string) => void;
 }
 
 export const SessionStats: React.FC<SessionStatsProps> = ({
   stats,
-  onClickBestChi,
-  onClickBestRMS,
+  onClickBestChi2,
+  onClickBestWfe,
 }) => {
   const [isOpen, setIsOpen] = useState(true);
 
@@ -39,36 +40,44 @@ export const SessionStats: React.FC<SessionStatsProps> = ({
               <Badge variant="secondary">{stats.totalRuns}</Badge>
             </div>
 
-            {stats.bestChiSquared && (
+            {stats.bestWfe && (
               <div
                 className="text-muted-foreground hover:bg-muted/50 -m-1 flex cursor-pointer items-center justify-between rounded p-1 text-xs"
-                onClick={() => stats.bestChiSquared && onClickBestChi?.(stats.bestChiSquared.runId)}
+                title="Lowest weighted RMS wavefront error without tip, tilt and defocus (click to select the run)"
+                onClick={() => stats.bestWfe && onClickBestWfe?.(stats.bestWfe.runId)}
               >
-                <span className="text-muted-foreground">Best χ²:</span>
-                <span className="text-accent-cyan font-mono">
-                  {stats.bestChiSquared.value.toExponential(2)}
-                </span>
-              </div>
-            )}
-
-            {stats.bestRMS && (
-              <div
-                className="text-muted-foreground hover:bg-muted/50 -m-1 flex cursor-pointer items-center justify-between rounded p-1 text-xs"
-                onClick={() => stats.bestRMS && onClickBestRMS?.(stats.bestRMS.runId)}
-              >
-                <span className="text-muted-foreground">Best RMS:</span>
+                <span className="text-muted-foreground">Best WFE:</span>
                 <span className="text-accent-green font-mono">
-                  {stats.bestRMS.value.toFixed(1)} nm
+                  {stats.bestWfe.value.toFixed(1)} nm
                 </span>
               </div>
             )}
 
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Convergence:</span>
-              <span className="text-accent-purple font-mono">
-                {stats.convergenceRate.toFixed(0)}%
-              </span>
-            </div>
+            {stats.bestChi2 && (
+              <div
+                className="text-muted-foreground hover:bg-muted/50 -m-1 flex cursor-pointer items-center justify-between rounded p-1 text-xs"
+                title={`Lowest χ² (fit criterion). ${CHI2_TOOLTIP} Click to select the run.`}
+                onClick={() => stats.bestChi2 && onClickBestChi2?.(stats.bestChi2.runId)}
+                data-testid="best-chi2"
+              >
+                <span className="text-muted-foreground">Best χ² (fit criterion):</span>
+                <span className="text-accent-cyan font-mono">
+                  {formatChi2(stats.bestChi2.value)}
+                </span>
+              </div>
+            )}
+
+            {stats.improvementRate !== null && (
+              <div
+                className="flex items-center justify-between text-xs"
+                title="Continued runs whose χ² (fit criterion) is more than 5% lower than their parent run's (runs without χ² or fitted with another weighting are not counted)"
+              >
+                <span className="text-muted-foreground">Improved continuations:</span>
+                <span className="text-accent-purple font-mono">
+                  {stats.improvementRate.toFixed(0)}% of {stats.continuedRuns}
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Avg Duration:</span>

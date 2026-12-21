@@ -5,9 +5,9 @@ import { useSession } from "../../contexts/SessionContext";
 import {
   buildRunTree,
   calculateSessionStats,
+  EMPTY_RUN_FILTERS,
   filterRuns,
   flattenRunTree,
-  sortRuns,
   type RunFilters as RunFiltersType,
   type RunSortKey,
   type RunSortOrder,
@@ -38,30 +38,18 @@ export const RunsHistoryPanel: React.FC<RunsHistoryPanelProps> = ({
   const [runToDelete, setRunToDelete] = useState<string | null>(null);
 
   // Filter and sort state
-  const [filters, setFilters] = useState<RunFiltersType>({
-    searchTerm: "",
-    status: "all",
-    minChiSquared: null,
-    maxChiSquared: null,
-    minRMS: null,
-    maxRMS: null,
-    minDuration: null,
-    maxDuration: null,
-    activeFlags: [],
-  });
+  const [filters, setFilters] = useState<RunFiltersType>(EMPTY_RUN_FILTERS);
   const [sortKey, setSortKey] = useState<RunSortKey>("time");
   const [sortOrder, setSortOrder] = useState<RunSortOrder>("desc");
 
-  // Build hierarchy
+  // "Continued from" hierarchy; siblings sorted, children kept under their parent
   const runTree = useMemo(() => buildRunTree(runs), [runs]);
-  const flatTree = useMemo(() => flattenRunTree(runTree), [runTree]);
-
-  // Apply filters and sort
-  const filteredNodes = useMemo(() => filterRuns(flatTree, filters), [flatTree, filters]);
   const sortedNodes = useMemo(
-    () => sortRuns(filteredNodes, sortKey, sortOrder),
-    [filteredNodes, sortKey, sortOrder]
+    () => filterRuns(flattenRunTree(runTree, sortKey, sortOrder), filters),
+    [runTree, sortKey, sortOrder, filters]
   );
+  // No explicit selection: the page shows the latest run, highlight it (and its actions)
+  const effectiveSelectedId = selectedRunId ?? runs[runs.length - 1]?.id ?? null;
 
   // Calculate stats
   const sessionStats = useMemo(() => calculateSessionStats(runs), [runs]);
@@ -106,8 +94,8 @@ export const RunsHistoryPanel: React.FC<RunsHistoryPanelProps> = ({
       <div className="space-y-2 px-4">
         <SessionStats
           stats={sessionStats}
-          onClickBestChi={(runId) => onSelectRun(runId)}
-          onClickBestRMS={(runId) => onSelectRun(runId)}
+          onClickBestChi2={(runId) => onSelectRun(runId)}
+          onClickBestWfe={(runId) => onSelectRun(runId)}
         />
         <RunFilters
           filters={filters}
@@ -120,16 +108,18 @@ export const RunsHistoryPanel: React.FC<RunsHistoryPanelProps> = ({
 
       <ScrollArea className="flex-1 px-4">
         <div className="space-y-3 py-4">
-          {sortedNodes.map((node, _index) => {
-            const isSelected = selectedRunId === node.run.id;
-            // Calculate run number based on original position in runs array
-            const runNumber = runs.findIndex((r) => r.id === node.run.id) + 1;
-
+          {sortedNodes.length === 0 && (
+            <p className="text-muted-foreground py-4 text-center text-xs">
+              No run matches the filters.
+            </p>
+          )}
+          {sortedNodes.map((node) => {
+            const isSelected = effectiveSelectedId === node.run.id;
             return (
               <RunCard
                 key={node.run.id}
                 node={node}
-                runNumber={runNumber}
+                runNumber={node.runNumber}
                 isSelected={isSelected}
                 onSelect={() => onSelectRun(isSelected ? null : node.run.id)}
                 onContinue={async () => await continueFromRun(node.run.id)}

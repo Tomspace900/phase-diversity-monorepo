@@ -33,9 +33,7 @@ export const LogScaleSlider: React.FC<LogScaleSliderProps> = ({
     <div className={`space-y-2 ${className}`}>
       <div className="flex items-center justify-between">
         <Label className="text-sm">{label}</Label>
-        <span className="text-muted-foreground font-mono text-xs">
-          {value.toExponential(0)}
-        </span>
+        <span className="text-muted-foreground font-mono text-xs">{value.toExponential(1)}</span>
       </div>
       <Slider value={[logValue]} onValueChange={handleChange} min={min} max={max} step={0.1} />
       <div className="text-muted-foreground flex justify-between text-xs">
