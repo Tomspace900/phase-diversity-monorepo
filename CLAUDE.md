@@ -94,7 +94,7 @@ The application performs phase retrieval from defocused focal plane images using
 phase-diversity/
 ├── pyproject.toml              # Package phase-diversity-app (backend + built frontend)
 ├── backend/
-│   ├── phase_diversity_app/    # FastAPI backend (Python 3.10+)
+│   ├── phase_diversity_app/    # FastAPI backend (Python 3.11+)
 │   │   ├── cli.py             # `phase-diversity-app` command (port, browser, options)
 │   │   ├── main.py            # Stateless REST API + WebSocket, serves static/
 │   │   ├── compute.py         # Opticsetup construction, results packaging, guards
@@ -142,7 +142,7 @@ phase-diversity/
 
 ## Technology Stack
 
-**Backend:** Python 3.10+, FastAPI, NumPy/SciPy, Pydantic, astropy (see `pyproject.toml`)
+**Backend:** Python 3.11+, FastAPI, NumPy/SciPy, Pydantic, astropy (see `pyproject.toml`)
 
 **Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, shadcn/ui, Plotly.js (see `frontend/package.json`)
 
@@ -378,7 +378,7 @@ npx shadcn@latest add <component-name>
 ### Backend (Python)
 
 - PEP 8 compliance
-- Type hints (Python 3.10+)
+- Type hints (Python 3.11+)
 - Minimal comments - code should be self-documenting
 
 ### Frontend (TypeScript)

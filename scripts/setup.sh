@@ -10,8 +10,8 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 PYTHON_BIN="${PYTHON:-python3}"
-if ! "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
-    echo "❌ Python >= 3.10 required; found $("$PYTHON_BIN" --version 2>&1)."
+if ! "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+    echo "❌ Python >= 3.11 required; found $("$PYTHON_BIN" --version 2>&1)."
     echo "   Set PYTHON=/path/to/python3 and re-run."
     exit 1
 fi
