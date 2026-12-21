@@ -5,7 +5,8 @@ import {
   type ParsedImages,
 } from "./types/session";
 
-// Empty by default: same-origin requests, proxied to the backend by Vite (dev) or nginx (Docker)
+// Empty by default: same-origin requests (the app is served by the backend; in dev,
+// the Vite server proxies them to the backend)
 export const API_URL = import.meta.env.VITE_API_URL || "";
 
 interface ValidationErrorItem {
@@ -159,4 +160,30 @@ export const connectLogsWebSocket = (onMessage: (message: string) => void): WebS
   };
 
   return ws;
+};
+
+export interface VersionInfo {
+  app: string;
+  core: string;
+  /** Latest phase-diversity-app release on PyPI, null if unknown (offline, check disabled) */
+  latest_app: string | null;
+}
+
+export const getVersionInfo = async (): Promise<VersionInfo> => {
+  const response = await fetch(`${API_URL}/api/version`);
+  if (!response.ok) {
+    await throwApiError(response, "Version check failed");
+  }
+  return response.json();
+};
+
+/** true if version a > version b (numeric comparison of the dot-separated parts) */
+export const isNewerVersion = (a: string, b: string): boolean => {
+  const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
 };

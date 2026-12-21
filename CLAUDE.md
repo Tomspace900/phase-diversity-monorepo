@@ -44,8 +44,9 @@ deployed (local, pip package, shared lab server) is **not decided yet** — don'
 - **`develop` is the integration branch**; start work branches from `develop`, not `main`
   (`main` lags behind). Check `git log main..develop` before reviewing "the current state".
 - Commit messages: `[FEAT]`, `[FIX]`, `[UPDATE]`, `[REFACTOR]`, `[DOCS]` + short imperative summary.
-- Never commit inside `backend/app/core` from this repo; core changes are pull requests to
-  `ricogendron/phase-diversity`, then a submodule bump here.
+- The core is not in this repo: it is the `phase-diversity` pip package (repository
+  `ricogendron/phase-diversity`). Core changes are pull requests there; to try an unreleased
+  core here: `PHASE_DIVERSITY_CORE=<path to a clone> ./scripts/setup.sh` (editable install).
 
 ## Overview
 
@@ -55,7 +56,10 @@ This is a **scientific research tool** for phase diversity analysis in optical s
 
 - **Backend**: Stateless FastAPI (Python 3.13) - pure compute gateway
 - **Frontend**: React with TypeScript - manages ALL state in IndexedDB
-- **Core Algorithm**: Pure Python implementation in `backend/app/core/`
+- **Core Algorithm**: Pure Python package `phase-diversity` (`from phase_diversity import diversity`),
+  a dependency in `pyproject.toml`
+- **Distribution**: the app itself is the pip package `phase-diversity-app`; its command starts a
+  local server (127.0.0.1:8765) that serves the built frontend and opens the browser
 
 **⚠️ CRITICAL: The core algorithm is the RESEARCH SUBJECT - scientists will modify it!**
 
@@ -68,7 +72,7 @@ The application performs phase retrieval from defocused focal plane images using
 - No session storage, no database, no file system writes
 - Acts as pure compute gateway to Python core algorithm
 - All endpoints return complete responses - no state maintained between calls
-- Each computation runs in its own worker process (`backend/app/jobs.py`, at most
+- Each computation runs in its own worker process (`backend/phase_diversity_app/jobs.py`, at most
   `PD_MAX_JOBS`, default 2, in parallel) so the server never freezes; the only
   in-memory state is the list of running jobs (for cancel / live logs)
 - WebSocket only for live logging broadcast (core prints streamed in real time)
@@ -88,22 +92,19 @@ The application performs phase retrieval from defocused focal plane images using
 
 ```
 phase-diversity/
-├── backend/                    # FastAPI Backend (Python 3.13)
-│   ├── app/
-│   │   ├── main.py            # Stateless REST API + WebSocket
+├── pyproject.toml              # Package phase-diversity-app (backend + built frontend)
+├── backend/
+│   ├── phase_diversity_app/    # FastAPI backend (Python 3.10+)
+│   │   ├── cli.py             # `phase-diversity-app` command (port, browser, options)
+│   │   ├── main.py            # Stateless REST API + WebSocket, serves static/
 │   │   ├── compute.py         # Opticsetup construction, results packaging, guards
 │   │   ├── jobs.py            # One worker process per computation, cancel, live logs
-│   │   ├── core_loader.py     # Imports the core UNMODIFIED (sys.path + Agg backend)
+│   │   ├── core_loader.py     # Imports the core package UNMODIFIED (Agg backend) + shims
 │   │   ├── core_prompts.py    # Turns the core's input() prompts into 409 confirmations
 │   │   ├── core_shims.py      # TEMPORARY: reproducible eigen basis until upstream fix
-│   │   └── core/              # Research algorithm - scientists modify this
-│   │       ├── diversity.py   # Main Opticsetup class
-│   │       ├── zernike.py
-│   │       ├── lmfit_thiebaut.py
-│   │       └── ...
-│   ├── tests/                 # Standalone test scripts (orientation, shims, Zernike thumbnails, fit criterion)
-│   ├── requirements.txt       # Python dependencies
-│   └── Dockerfile
+│   │   ├── updates.py         # Latest release on PyPI (update notice)
+│   │   └── static/            # Built frontend (git-ignored, `npm run build`)
+│   └── tests/                 # Standalone test scripts (orientation, shims, Zernike thumbnails, fit criterion)
 │
 ├── frontend/                   # React + TypeScript Frontend
 │   ├── src/
@@ -131,105 +132,82 @@ phase-diversity/
 │   └── vite.config.ts
 │
 ├── scripts/                   # Development automation
-│   ├── setup.sh              # Install all dependencies (calls backend/build.sh first)
+│   ├── setup.sh              # .venv (app editable + core), npm ci, frontend build
 │   ├── dev.sh                # Start both servers
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
+├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
 └── docs/audit-2026-12/        # December 2026 revival audit, plan (00-synthese.md) and tools
-
-Note: backend/build.sh checks the submodule and installs the backend (can run standalone)
 ```
 
 ## Technology Stack
 
-**Backend:** Python 3.13 (3.10+ works), FastAPI, NumPy/SciPy, Pydantic, astropy (see `backend/requirements.txt`)
+**Backend:** Python 3.10+, FastAPI, NumPy/SciPy, Pydantic, astropy (see `pyproject.toml`)
 
 **Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, shadcn/ui, Plotly.js (see `frontend/package.json`)
 
 ## Quick Start
 
-See [QUICKSTART.md](QUICKSTART.md) for detailed setup.
+Users: `pip install phase-diversity-app`, then `phase-diversity-app` (see README.md).
 
-**TL;DR:**
+Contributors:
 
-1. `./scripts/setup.sh` - Installs dependencies (checks the core submodule)
+1. `./scripts/setup.sh` - `.venv` with the app in editable mode + the core (PyPI, else GitHub
+   main, or `PHASE_DIVERSITY_CORE=<clone>`), `npm ci`, frontend build
 2. `./scripts/dev.sh` - Starts both servers: backend http://localhost:8000, frontend http://localhost:5173
    (the frontend calls the API same-origin through the Vite proxy; `BACKEND_URL` / `VITE_API_URL` to change it)
 
 **Environment variables:** `PD_MAX_MEMORY_GB` (memory cap per computation, default 4),
 `PD_MAX_JOBS` (parallel computations, default 2), `BACKEND_URL` (Vite proxy target),
 `VITE_API_URL` (absolute API URL, empty = same origin), `DEV_HOST` (Vite listen address,
-default `localhost`).
-
-**Docker:** `docker-compose.yml` (nginx + backend) and `docker-compose.dev.yml` exist from the
-original project and were repaired in December 2026, but have **never been run** since.
+default `localhost`). The command's options set the `PD_*` ones.
 
 **Tests:**
 
 ```bash
 cd frontend && npm test              # vitest (orientation guard, run tree, mode names)
 cd frontend && npm run check         # type-check + lint (0 warnings) + prettier
-MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in the backend venv
+MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in .venv
 MPLBACKEND=Agg python backend/tests/test_core_shims.py
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
 python docs/audit-2026-12/tools/api_smoke_test.py            # against a running backend
 ```
 
-## Core Algorithm (Git Submodule)
+## Core Algorithm (pip package `phase-diversity`)
 
-The core algorithm in `backend/app/core/` is managed as a **Git submodule** pointing to the original research repository:
-
-**Original Repository:** https://github.com/ricogendron/phase-diversity.git
-
-### Why a Submodule?
-
-- **Stay synchronized** with upstream research developments
-- **Track provenance** - clear link to original implementation
-- **No modifications** - the submodule is used as-is
-- **Enable collaboration** - can contribute back to original repo
-
-### No Local Modifications
+The core algorithm is Eric Gendron's repository https://github.com/ricogendron/phase-diversity,
+installed as the `phase-diversity` package (imported as `phase_diversity`). `pyproject.toml`
+pins a range (`>=0.1,<0.2`): the interface reads `Opticsetup` internals, so the upper bound is
+raised only after testing a new core release.
 
 > ⚠️ **While `core_shims.py` exists, edits to `make_modal_basis` / `make_full_modal_basis` in
 > `diversity.py` have NO effect in the web app** (the shim replaces them at import). Tell any
 > scientist editing those functions. An upstream PR (branch
-> `reproducible-basis-and-noninteractive-mode`) brings the reproducible basis and an
-> `interactive=False` mode; once merged and the submodule bumped, delete `core_shims.py`, bump
-> the shim version in the fingerprint, and replace `core_prompts.py` with the upstream option.
+> `reproducible-basis-and-noninteractive-mode`) brings the reproducible basis, an
+> `interactive=False` mode and the fit criterion (`self.chi2`, `self.nfree`); once released,
+> delete `core_shims.py`, bump the shim version in the fingerprint, replace `core_prompts.py`
+> with the upstream option and read the χ² from the core.
 
-The submodule is imported **unmodified** (the former `sed` patching is gone):
+The core is imported **unmodified**:
 
-- **`backend/app/core_loader.py`** puts `backend/app/core/` on `sys.path` (so the core's flat
-  imports `import zernike as zer` resolve) and selects the non-interactive `Agg` matplotlib
-  backend before the core imports pyplot. Every backend module, worker process and tool imports
-  the core through it: `from app.core_loader import div`.
-- **`backend/app/core_prompts.py`** routes the core's `input()` confirmation prompts: the API
+- **`core_loader.py`** selects the non-interactive `Agg` matplotlib backend before the core
+  imports pyplot, imports `phase_diversity`, and applies the shims. Every backend module, worker
+  process and tool imports the core through it: `from phase_diversity_app.core_loader import div`.
+- **`core_prompts.py`** routes the core's `input()` confirmation prompts: the API
   answers 409 `confirmation_required` and the UI offers "Run anyway" (`force: true`). To be
-  replaced by a non-interactive option upstream.
-- **`backend/app/core_shims.py`** (temporary) makes the `eigen` basis reproducible
+  replaced by the non-interactive option upstream.
+- **`core_shims.py`** (temporary) makes the `eigen` basis reproducible
   (`eigsh` without `v0` gives sign-flipped modes between calls) so that "Continue from run"
   re-injects coefficients into the same basis (`basis_fingerprint`, 409 `basis_mismatch`).
-  To be removed once the upstream fix is merged.
-- **`backend/build.sh`** only checks the submodule (and removes the old sed patch if a
-  checkout still carries it), then installs the Python dependencies
-  (`SKIP_PIP_INSTALL=1` when called by `scripts/setup.sh`).
+  To be removed once the upstream fix is released.
 
-### Working with the Submodule
-
-**Update to latest:**
-
-```bash
-cd backend/app/core && git pull origin main && cd ../../..
-
-# Nothing to re-apply: restart the backend (worker processes import the new code)
-```
-
-**Important:** DO NOT commit changes inside the submodule from this repository. Contribute to the core algorithm via the original repository (pull requests to ricogendron/phase-diversity).
+**Update the core:** `pip install -U phase-diversity` in `.venv` (within the pinned range), or
+`PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh` for an unreleased version; restart the backend.
 
 ## Backend Architecture
 
-### API Endpoints ([backend/app/main.py](backend/app/main.py))
+### API Endpoints ([backend/phase_diversity_app/main.py](backend/phase_diversity_app/main.py))
 
 **All endpoints are STATELESS - they receive all data, compute, and return results:**
 
@@ -273,15 +251,15 @@ Error contract: 400 invalid input (NaN, geometry, `memory_limit` from `PD_MAX_ME
   parameters, warnings, `config_info.basis_fingerprint`)
 - Stateless: Does NOT store anything - frontend receives and stores results
 
-### Core Algorithm (backend/app/core/)
+### Core Algorithm (`phase-diversity` package)
 
 **⚠️ THIS IS THE RESEARCH CODE - Scientists WILL modify it!**
 
-The files in `backend/app/core/` contain the phase diversity algorithm that researchers are actively working on.
+The modules of the `phase-diversity` package contain the phase diversity algorithm that researchers are actively working on.
 
 **Core files:**
 
-- `diversity.py` - Opticsetup class, search_phase() (line ~1074 at submodule 0f0ce79)
+- `diversity.py` - Opticsetup class, search_phase()
 - `zernike.py` - Zernike polynomials (Noll indexing)
 - `lmfit_thiebaut.py` - Levenberg-Marquardt optimizer
 - `utilib.py`, `elt_pupil_simplified.py`, `long_messages.py`
@@ -430,6 +408,8 @@ npx shadcn@latest add <component-name>
 
 ## Troubleshooting
 
-See [QUICKSTART.md](QUICKSTART.md) for detailed troubleshooting.
+- `phase-diversity-app` says the core is not installed: `pip install phase-diversity` in the
+  same environment (or `PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh`).
+- Port 8765 in use: `phase-diversity-app --port 8766` (sessions are stored per address).
 
 **Last updated:** December 2026 (revival audit: see `docs/audit-2026-12/00-synthese.md`)

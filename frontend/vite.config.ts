@@ -7,7 +7,7 @@ import path from "path";
 const backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
 
 // The dev server listens on localhost only. Exposing it on the network is opt-in
-// (DEV_HOST=0.0.0.0, or `npm run dev -- --host` as in docker-compose.dev.yml).
+// (DEV_HOST=0.0.0.0, or `npm run dev -- --host`).
 const devHost = process.env.DEV_HOST || "localhost";
 
 // https://vitejs.dev/config/
@@ -38,7 +38,9 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist",
-    sourcemap: true,
+    // Shipped inside the Python package (served by FastAPI, see main.py)
+    outDir: path.resolve(__dirname, "../backend/phase_diversity_app/static"),
+    emptyOutDir: true,
+    sourcemap: false,
   },
 });

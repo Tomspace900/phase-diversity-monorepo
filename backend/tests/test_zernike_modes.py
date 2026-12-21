@@ -19,7 +19,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.core_loader import zer  # noqa: E402
+from phase_diversity_app.core_loader import zer  # noqa: E402
 
 MODES_DIR = ROOT / "frontend" / "public" / "zernike-modes"
 

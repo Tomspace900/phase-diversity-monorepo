@@ -5,7 +5,7 @@ Opticsetup creation, preview and phase search.
 Everything here works on plain dicts (``request.model_dump()``) so that it can
 run in a separate worker process. The core's stdout is captured by
 :class:`CoreOutput` (lines forwarded to ``emit``), its ``input()`` prompts are
-handled by :mod:`app.core_prompts`.
+handled by :mod:`phase_diversity_app.core_prompts`.
 
 Errors meant for the API client are raised as :class:`ComputeError`
 (HTTP status + JSON body).
@@ -24,11 +24,11 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 from PIL import Image
 
-from app.core_loader import div
-from app.core_prompts import CorePromptRequired, core_prompt_policy
-from app.core_shims import basis_fingerprint
+from .core_loader import div
+from .core_prompts import CorePromptRequired, core_prompt_policy
+from .core_shims import basis_fingerprint
 
-logger = logging.getLogger("app.compute")
+logger = logging.getLogger(__name__)
 
 Emit = Callable[[str], None]
 

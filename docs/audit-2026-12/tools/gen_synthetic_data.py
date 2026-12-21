@@ -4,14 +4,14 @@ gen_synthetic_data.py — Génère des images de diversité de phase synthétiqu
 (PSF défocalisées avec aberrations connues) + des cas limites pour tester
 l'application Phase Diversity.
 
-Le modèle direct réutilise la classe Opticsetup du coeur (backend/app/core,
-submodule importé sans modification via backend/app/core_loader.py) : pupille, éclairement, défocus et
+Le modèle direct réutilise la classe Opticsetup du coeur (paquet phase-diversity,
+importé sans modification via phase_diversity_app/core_loader.py) : pupille, éclairement, défocus et
 convolution pixel sont donc exactement ceux de l'algorithme. La phase injectée
 est construite en ZONAL à partir de polynômes de Zernike (normalisation de Noll,
 zernike.zer), indépendamment de la base modale utilisée ensuite pour l'ajustement.
 
 Usage :
-    backend/venv/bin/python docs/audit-2026-12/tools/gen_synthetic_data.py \
+    python docs/audit-2026-12/tools/gen_synthetic_data.py \
         --backend-dir backend --out /tmp/pd-data
 
 Sorties (dans --out) :
@@ -25,7 +25,7 @@ Sorties (dans --out) :
                                         extension, cube 3D, int16 BZERO, extension en
                                         majuscules, FITS corrompu)
 
-Pré-requis : numpy, astropy (présents dans backend/venv).
+Pré-requis : phase-diversity-app installé (numpy, astropy, le cœur).
 """
 import argparse
 import json
@@ -46,8 +46,10 @@ TRUTH_ZERNIKE_NM = {5: 60.0, 6: -30.0, 7: 40.0, 8: -25.0, 11: 30.0}
 
 
 def load_core(backend_dir):
+    # Installed app (pip install phase-diversity-app / pip install -e .), or the
+    # sources in backend_dir with the phase-diversity core installed
     sys.path.insert(0, os.path.abspath(backend_dir))
-    from app.core_loader import div, zer  # noqa: E402  (core used unmodified)
+    from phase_diversity_app.core_loader import div, zer  # noqa: E402
     return div, zer
 
 

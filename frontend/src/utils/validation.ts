@@ -1,6 +1,6 @@
 /**
  * Validation utilities for Optic Setup parameters
- * Based on constraints from backend/app/core/README.md
+ * Based on constraints from the README of the phase-diversity core (github.com/ricogendron/phase-diversity)
  */
 
 export interface ValidationResult {

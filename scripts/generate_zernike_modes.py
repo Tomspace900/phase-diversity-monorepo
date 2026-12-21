@@ -24,9 +24,9 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'backend'))
 
 try:
-    from app.core_loader import zer
+    from phase_diversity_app.core_loader import zer
 except ImportError:
-    print("Error: Could not import zernike module from backend/app/core/")
+    print("Error: Could not import the phase-diversity core (pip install phase-diversity)")
     print("Make sure you're running this from the project root and backend is set up.")
     sys.exit(1)
 

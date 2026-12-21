@@ -1,72 +1,31 @@
 #!/bin/bash
-# Development server launcher for Phase Diversity project
+# Development servers with hot reload: FastAPI (port 8000) + Vite (port 5173).
+# Open http://localhost:5173 (Vite proxies /api, /ws and /docs to the backend).
+set -e
 
-set -e  # Exit on error
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
 
-echo "🚀 Starting Phase Diversity in development mode..."
-echo ""
-
-# Check if dependencies are installed
-if [ ! -d "backend/venv" ] && [ ! -d "$CONDA_PREFIX" ]; then
-    echo "❌ Dependencies not installed. Please run './scripts/setup.sh' first."
+if [ ! -d .venv ] || [ ! -d frontend/node_modules ]; then
+    echo "❌ Dependencies not installed. Run ./scripts/setup.sh first."
     exit 1
 fi
+source .venv/bin/activate
 
-if [ ! -d "frontend/node_modules" ]; then
-    echo "❌ Frontend dependencies not installed. Please run './scripts/setup.sh' first."
-    exit 1
-fi
-
-# Start backend
-echo "🐍 Starting FastAPI backend..."
-cd backend
-
-# Activate virtual environment (adjust for conda if needed)
-if [ -d "venv" ]; then
-    source venv/bin/activate
-else
-    # Uncomment if using conda
-    # conda activate phase-diversity
-    :
-fi
-
-PYTHONUNBUFFERED=1 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 &
+PYTHONUNBUFFERED=1 uvicorn phase_diversity_app.main:app --reload --reload-dir backend \
+    --host 127.0.0.1 --port 8000 &
 BACKEND_PID=$!
-cd ..
-echo "   Backend running on http://localhost:8000"
-echo "   API docs: http://localhost:8000/docs"
-echo ""
 
-# Give backend time to start
-sleep 2
-
-# Start frontend
-echo "⚛️  Starting Vite frontend..."
-cd frontend
-npm run dev &
+(cd frontend && npm run dev) &
 FRONTEND_PID=$!
-cd ..
-echo "   Frontend running on http://localhost:5173"
-echo ""
 
-echo "✅ Development servers running!"
-echo ""
-echo "Backend PID:  $BACKEND_PID"
-echo "Frontend PID: $FRONTEND_PID"
-echo ""
-echo "Press Ctrl+C to stop both services"
+echo "Backend:  http://localhost:8000 (API docs: /docs)"
+echo "Frontend: http://localhost:5173"
+echo "Press Ctrl+C to stop both."
 
-# Trap Ctrl+C and cleanup
 cleanup() {
-    echo ""
-    echo "🛑 Stopping services..."
-    kill $BACKEND_PID 2>/dev/null || true
-    kill $FRONTEND_PID 2>/dev/null || true
-    echo "✅ Services stopped"
+    kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true
     exit 0
 }
-
 trap cleanup INT TERM
-
-# Wait for processes
 wait
