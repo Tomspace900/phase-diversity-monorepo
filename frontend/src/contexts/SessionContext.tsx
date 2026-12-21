@@ -323,6 +323,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           ...(current.currentConfig as OpticalConfig),
           continued_from_run_id: run.id,
           initial_phase: run.response.results.phase,
+          // Runs from before Lot 3 have no fingerprint: their (non-reproducible) basis cannot
+          // be matched, so the backend refuses to continue them
+          initial_basis_fingerprint: run.response.config_info.basis_fingerprint ?? "none",
           initial_illum: run.response.results.illum,
           initial_defoc_z: run.response.results.defoc_z,
           initial_optax_x: run.response.results.optax_x,
@@ -344,6 +347,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         ...(current.currentConfig as OpticalConfig),
         continued_from_run_id: undefined,
         initial_phase: undefined,
+        initial_basis_fingerprint: undefined,
         initial_illum: undefined,
         initial_defoc_z: undefined,
         initial_optax_x: undefined,

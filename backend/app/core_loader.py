@@ -7,7 +7,8 @@ that call ``matplotlib.pyplot`` at import time. Instead of patching the submodul
 (the former ``build.sh`` sed patch), we:
 
 - select the non-interactive Agg matplotlib backend before pyplot is imported;
-- put the submodule directory on ``sys.path`` so its flat imports resolve.
+- put the submodule directory on ``sys.path`` so its flat imports resolve;
+- apply the temporary shims of ``core_shims.py`` (reproducible eigen bases).
 
 Every backend module (and the worker processes) must import the core through
 this module: ``from app.core_loader import div``.
@@ -45,5 +46,12 @@ except ImportError as e:  # pragma: no cover - depends on the local checkout
             "git -C backend/app/core checkout -- diversity.py  (or run scripts/setup.sh)"
         ) from e
     raise
+
+# Reproducible eigen bases until upstream fixes eigsh/eigh (see core_shims.py).
+# Applied here so that every process importing the core (server, fork server,
+# job workers, tools) gets it.
+from app import core_shims  # noqa: E402
+
+core_shims.apply(div)
 
 __all__ = ["div", "zer", "utilib", "CORE_DIR"]

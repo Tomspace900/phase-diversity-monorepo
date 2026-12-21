@@ -26,6 +26,7 @@ from PIL import Image
 
 from app.core_loader import div
 from app.core_prompts import CorePromptRequired, core_prompt_policy
+from app.core_shims import basis_fingerprint
 
 logger = logging.getLogger("app.compute")
 
@@ -334,6 +335,31 @@ def basis_size_of(opticsetup) -> int:
     return int(opticsetup.phase_basis.shape[1])
 
 
+def check_continuation_basis(cfg: Dict[str, Any], config_info: Dict[str, Any], out: CoreOutput) -> None:
+    """Refuse to inject a previous run's coefficients into a different modal basis."""
+    if cfg.get("initial_phase") is None:
+        return
+    expected = cfg.get("initial_basis_fingerprint")
+    if expected is None:
+        out.warnings.append(
+            "initial_phase was given without initial_basis_fingerprint: the modal basis of "
+            "the continued run could not be checked."
+        )
+        return
+    if expected != config_info["basis_fingerprint"]:
+        raise ComputeError(
+            409,
+            "This run cannot be continued with the current setup: its phase coefficients "
+            "belong to a different modal basis (basis type, Jmax, pupil, wavelength, "
+            "f-ratio, pixel size or computation size changed since that run, or the run was "
+            "computed before reproducible bases). Restore that run's setup, or reset to the "
+            "initial setup and start a new run.",
+            code="basis_mismatch",
+            expected_fingerprint=expected,
+            current_fingerprint=config_info["basis_fingerprint"],
+        )
+
+
 def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None:
     """Size the core's phase vector before search_phase.
 
@@ -393,6 +419,8 @@ def calculate_config_info(opticsetup, cfg: Dict[str, Any]) -> Dict[str, Any]:
         "basis_size": int(basis_size),
         # Number of modes actually fitted (length of the phase vector)
         "fitted_modes": int(len(opticsetup.phase)),
+        # Identifies the modal basis: "Continue from run" requires the same value
+        "basis_fingerprint": basis_fingerprint(cfg, opticsetup.N, int(nphi)),
     }
 
 
@@ -480,6 +508,9 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     with core_session(emit, force=bool(payload.get("force"))) as out:
         opticsetup = build_opticsetup(img, cfg, out)
 
+        # Continuation: same modal basis as the continued run (409 otherwise)
+        check_continuation_basis(cfg, calculate_config_info(opticsetup, cfg), out)
+
         # Number of fitted modes / continuation phase (400 if inconsistent)
         set_fitted_modes(opticsetup, payload.get("nb_modes"), cfg.get("initial_phase"))
 
@@ -516,6 +547,8 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
         saturated_mask = opticsetup.img > saturation_limit
         saturated_pixels = [int(n) for n in saturated_mask.sum(axis=(1, 2))]
 
+        nfit = fitted_parameter_count(opticsetup, payload)
+
         try:
             opticsetup.search_phase(
                 defoc_z_flag=payload["defoc_z_flag"],
@@ -540,7 +573,9 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
             )
     logger.info("✅ Phase search completed")
 
-    results = extract_results(opticsetup, saturation_limit, requested_limit, saturated_pixels)
+    results = extract_results(
+        opticsetup, saturation_limit, requested_limit, saturated_pixels, nfit
+    )
 
     warnings = list(out.warnings)
     if not payload["phase_flag"]:
@@ -561,7 +596,114 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     }
 
 
-def extract_results(opticsetup, saturation_limit, requested_limit, saturated_pixels) -> Dict[str, Any]:
+def per_mode_rms_nm(opticsetup) -> Optional[Dict[str, List[float]]]:
+    """Signed RMS (nm) over the pupil of each fitted mode's phase contribution.
+
+    For mode k the contribution is the core's own ``phase_generator`` applied to
+    a vector holding only coefficient k (i.e. ``coef_k * phase_basis[:, k]`` in
+    radians), converted to nm with ``wvl / 2pi``. Two definitions, the same as
+    the core's "Phase statistics" printout (``search_phase``):
+
+    - ``weighted``: sqrt(sum(phi^2 * pupillum) / sum(pupillum)), the definition of
+      the core's figure titles and of the UI's headline WFE (rms_stats.weighted_*);
+    - ``raw``: np.std(phi) over the pupil pixels.
+
+    The sign is the sign of the coefficient. For orthogonal, piston-free modes
+    (eigen bases) sqrt(sum over modes >= 4 of rms^2) equals the total RMS without
+    tip/tilt/defocus (exactly for ``raw``; ``weighted`` differs slightly because
+    the pupillum weights are < 1 on blurred edges). Zernike modes are not
+    orthogonal on an obscured / pixelated pupil, so the quadratic sum is only
+    approximate there. None for the zonal basis (one "mode" per pupil pixel).
+    ``weighted`` and ``raw`` are this projection for every mode, modes 1-3
+    included; the UI shows ``per_mode`` (see mode_nm_rms_per_mode).
+    """
+    if opticsetup.basis_type == "zonal":
+        return None
+    nm = opticsetup.wvl / (2 * np.pi) * 1e9
+    w = np.asarray(opticsetup.pupillum, dtype=float)
+    phase = np.asarray(opticsetup.phase, dtype=float)
+    n = min(phase.size, opticsetup.phase_basis.shape[1])
+    weighted: List[float] = []
+    raw: List[float] = []
+    for k in range(n):
+        single = np.zeros_like(phase)
+        single[k] = phase[k]
+        phi = opticsetup.phase_generator(single) * nm
+        sign = 1.0 if phase[k] >= 0 else -1.0
+        weighted.append(sign * float(np.sqrt(np.sum(phi**2 * w) / np.sum(w))))
+        raw.append(sign * float(np.std(phi)))
+    return {"weighted": weighted, "raw": raw}
+
+
+def fitted_parameter_count(opticsetup, payload: Dict[str, Any]) -> int:
+    """Number of parameters lmfit will fit (``nfit``), as search_phase computes it.
+
+    Calls the core's ``manage_fitting_flags`` with the request flags just before
+    search_phase (same state as inside search_phase: the result only depends on
+    the vector lengths and on ``defoc_z``). Its redundancy messages are
+    swallowed: search_phase prints them again.
+    """
+    with contextlib.redirect_stdout(io.StringIO()):
+        fit = opticsetup.manage_fitting_flags(
+            payload["defoc_z_flag"],
+            payload["focscale_flag"],
+            payload["optax_flag"],
+            payload["amplitude_flag"],
+            payload["background_flag"],
+            payload["phase_flag"],
+            payload["illum_flag"],
+            payload["objsize_flag"],
+        )
+    return int(np.size(fit))
+
+
+def search_criterion(opticsetup, model_images: np.ndarray, nfit: int) -> Dict[str, Any]:
+    """Criterion minimised by search_phase, at the solution (lmfit_thiebaut).
+
+    TEMPORARY: replace by the core attribute once ricogendron/phase-diversity
+    exposes it (Eric Gendron's decision, 2026-12-21).
+
+    lmfit minimises chi2 = sum(w * (data - model)^2) over all pixels of all
+    images, with w = ``opticsetup.weight`` as left by search_phase (None -> 1;
+    1/variance with estimate_snr; 0 on pixels above the saturation limit), and
+    prints chi2 / nfree at each iteration, nfree = count(w != 0) - nfit.
+    ``model_images`` must be ``compute_psfs`` at the final coefficients (same
+    cropping / FFT convention as ``opticsetup.img``). Checked to be bit-identical
+    to lmfit's last evaluation (docs/audit-2026-12/00-synthese.md).
+    """
+    data = np.asarray(opticsetup.img, dtype=float).ravel()
+    model = np.asarray(model_images, dtype=float).ravel()
+    w = opticsetup.weight
+    w = np.ones_like(data) if w is None else np.asarray(w, dtype=float).ravel()
+    chi2 = float(np.sum(w * (data - model) ** 2))
+    nfree = int(np.count_nonzero(w)) - int(nfit)
+    return {
+        "chi2": chi2,
+        "nfree": nfree,
+        "nfit": int(nfit),
+        "reduced_chi2": chi2 / nfree if nfree > 0 else None,
+        # Weighting used by the fit: runs are only comparable with the same one
+        "zero_weight_pixels": int(w.size - np.count_nonzero(w)),
+        "uniform_weights": bool(np.all(w[w != 0] == 1.0)),
+    }
+
+
+def mode_nm_rms_per_mode(
+    weighted: List[float], tiptilt_defocus_nm: List[float]
+) -> List[float]:
+    """Per-mode nm rms shown by the UI (Eric Gendron, 2026-12-21).
+
+    Modes 1-3 (tip, tilt, defocus): the core's own values, Zernike-normalised
+    (``self.convert * self.phase[0:3]``, the core's tip/tilt/defocus table, same
+    as ``tiptilt_defocus_stats``); modes >= 4: the weighted per-mode projection.
+    """
+    n = len(weighted)
+    return [float(v) for v in tiptilt_defocus_nm[: min(3, n)]] + list(weighted[3:])
+
+
+def extract_results(
+    opticsetup, saturation_limit, requested_limit, saturated_pixels, nfit: Optional[int] = None
+) -> Dict[str, Any]:
     # Extract all results
     phase_map = opticsetup.mappy(opticsetup.phase_generator(opticsetup.phase))
 
@@ -652,8 +794,22 @@ def extract_results(opticsetup, saturation_limit, requested_limit, saturated_pix
     optax_x_pix = [float(cc - k * x) for x in opticsetup.optax_x]
     optax_y_pix = [float(cc - k * y) for y in opticsetup.optax_y]
 
+    phase_nm_rms = per_mode_rms_nm(opticsetup)
+    if phase_nm_rms is not None:
+        phase_nm_rms["per_mode"] = mode_nm_rms_per_mode(
+            phase_nm_rms["weighted"], [a2_nmrms, a3_nmrms, a4_nmrms]
+        )
+
     return {
         "phase": opticsetup.phase.tolist(),
+        # Per-mode signed RMS in nm (see per_mode_rms_nm, mode_nm_rms_per_mode);
+        # "phase" stays the raw basis coefficients, reused as initial_phase by
+        # "Continue from run".
+        "phase_nm_rms": phase_nm_rms,
+        # Criterion minimised by search_phase (see search_criterion)
+        "fit_criterion": None
+        if nfit is None
+        else search_criterion(opticsetup, model_images, nfit),
         "phase_map": phase_map.tolist(),
         "phase_map_notilt": phase_map_notilt.tolist(),
         "phase_map_notiltdef": phase_map_notiltdef.tolist(),

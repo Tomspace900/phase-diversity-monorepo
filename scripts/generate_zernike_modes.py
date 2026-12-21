@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """
 Generate Zernike mode shape images (Z1-Z55) as PNG files
-for display in the frontend ZernikeBarChart component.
+for display in the frontend ModalCoefficientsChart component.
 
-Usage:
-    cd /Users/thomas/Dev/perso/phase-diversity
+Orientation and sign follow diversity.py: arrays are indexed [x, y] with
+x, y = meshgrid(..., indexing='ij'), theta = arctan2(y, x) (Opticsetup.__init__),
+and shown with imshow(Z.T, origin='lower') (x left to right, y bottom to top).
+The file ZNN.png is Noll mode NN; in the core's 'zernike' basis, fitted mode k
+is Noll mode k + 1 (the basis starts at Z2, tip).
+
+Usage (from the repository root):
     python scripts/generate_zernike_modes.py
 """
 
@@ -19,7 +24,7 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'backend'))
 
 try:
-    from app.core import zernike as zer
+    from app.core_loader import zer
 except ImportError:
     print("Error: Could not import zernike module from backend/app/core/")
     print("Make sure you're running this from the project root and backend is set up.")
@@ -40,12 +45,12 @@ def generate_mode_shape(mode_index, size=IMAGE_SIZE):
         size: int, image size in pixels
 
     Returns:
-        2D numpy array with Zernike values, NaN outside unit circle
+        2D numpy array Z[x, y] with Zernike values, NaN outside unit circle
     """
-    # Create coordinate grid
+    # Coordinate grid indexed [x, y], as Opticsetup (indexing='ij')
     x = np.linspace(-1, 1, size)
     y = np.linspace(-1, 1, size)
-    X, Y = np.meshgrid(x, y)
+    X, Y = np.meshgrid(x, y, indexing='ij')
 
     # Polar coordinates
     R = np.sqrt(X**2 + Y**2)
