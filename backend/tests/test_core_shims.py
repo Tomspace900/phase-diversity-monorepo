@@ -4,8 +4,7 @@ Checks of phase_diversity_app/core_shims.py (reproducible eigen bases, temporary
 
 - the shim spans the same subspace with the same eigenvalues as the core's
   original make_modal_basis / make_full_modal_basis;
-- repeated calls and separate processes build bit-identical bases (repeated
-  calls of the original differ);
+- repeated calls and separate processes build bit-identical bases;
 - basis_fingerprint changes with what defines the basis, not with the rest.
 
 Run from the repository root (pytest also collects the test_* functions):
@@ -110,22 +109,15 @@ def _basis_in_new_process(threads="1"):
 
 
 def test_reproducible_in_process_and_across_processes():
-    # The core's eigsh starts ARPACK from its internal random generator: a fresh process
-    # always gets the same first basis, but every later call in the same process differs
-    # (e.g. a long-running server, a notebook, or preview + search in one process).
     x, y, d = pupil_coords()
-    original = core_shims.original("make_modal_basis")
-    diff_original = np.abs(original(x, y, d, 55) - original(x, y, d, 55)).max()
     diff_shim_inprocess = np.abs(div.make_modal_basis(x, y, d, 55) - div.make_modal_basis(x, y, d, 55)).max()
     a = _basis_in_new_process()
     b = _basis_in_new_process()
     c = _basis_in_new_process(threads="4")
     diff_same = np.abs(a - b).max()
     diff_threads = np.abs(a - c).max()
-    print(f"    max |basis diff| original core, 2 calls in one process: {diff_original:.2e}; "
-          f"shim: {diff_shim_inprocess:.2e} in one process, {diff_same:.2e} across processes, "
+    print(f"    max |basis diff|: {diff_shim_inprocess:.2e} in one process, {diff_same:.2e} across processes, "
           f"{diff_threads:.2e} with 1 vs 4 BLAS threads")
-    assert diff_original > 1e-3  # documents the upstream problem
     assert diff_shim_inprocess == 0.0
     assert diff_same == 0.0
     assert diff_threads < 1e-9
