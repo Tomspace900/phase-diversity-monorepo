@@ -1,0 +1,73 @@
+# Build the package (frontend included) and test the installed wheel, as a user
+# would get it from PyPI, on Linux and macOS.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run type-check && npm run lint
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build
+      - name: The wheel ships the frontend
+        run: unzip -l dist/*.whl | grep -q "phase_diversity_app/static/index.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Install the core (PyPI, or GitHub main before its first release)
+        run: |
+          pip install "phase-diversity>=0.1,<0.2" \
+            || pip install "phase-diversity @ git+https://github.com/ricogendron/phase-diversity.git"
+      - name: Install the app from the wheel
+        run: pip install dist/*.whl
+      - name: Start the app
+        run: |
+          phase-diversity-app --no-browser --no-update-check &
+          for i in $(seq 60); do
+            curl -sf http://127.0.0.1:8765/api/health && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Frontend is served
+        run: curl -sf http://127.0.0.1:8765/setup | grep -q '<div id="root">'
+      - name: Phase retrieval on synthetic data (injected aberrations recovered)
+        run: |
+          python docs/audit-2026-12/tools/gen_synthetic_data.py --out "$RUNNER_TEMP/pd-data"
+          python docs/audit-2026-12/tools/api_smoke_test.py --data "$RUNNER_TEMP/pd-data" --quick

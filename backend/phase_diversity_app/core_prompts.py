@@ -20,7 +20,7 @@ replace the body of :func:`core_prompt_policy` accordingly.
 import contextlib
 from typing import Callable, Iterator
 
-from app.core_loader import div, utilib
+from .core_loader import div, utilib
 
 # Core modules whose global ``input`` is looked up by the prompts
 _PROMPTING_MODULES = (div, utilib)

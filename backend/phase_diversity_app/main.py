@@ -7,25 +7,32 @@ Stateless compute gateway - all state managed by frontend
 import asyncio
 import datetime
 import io
+import os
 import sys
 import logging
 import time
 from typing import List, Literal, Optional, Dict, Any, Tuple
 from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 from astropy.io import fits
 from fastapi import FastAPI, File, UploadFile, WebSocket, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import compute
-from app.jobs import JOB_ID_PATTERN, jobs
+from . import compute
+from . import __version__
+from .core_loader import core_version
+from .jobs import JOB_ID_PATTERN, jobs
+from .updates import latest_release
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=os.environ.get("PD_LOG_LEVEL", "INFO"),
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[logging.StreamHandler(sys.stdout)],
 )
@@ -239,7 +246,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Phase Diversity API",
     description="REST API for optical phase retrieval from defocused images",
-    version="1.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -247,8 +254,8 @@ app = FastAPI(
 class JSONErrorMiddleware:
     """Unhandled errors (e.g. a response that cannot be serialised) become JSON 500s.
 
-    Added before CORSMiddleware so that it runs inside it: the 500 still carries
-    the CORS headers, instead of a bare "Failed to fetch" in the browser.
+    Added before the CORS middleware (when enabled) so that it runs inside it:
+    the 500 still carries the CORS headers, instead of a bare "Failed to fetch".
     Pure ASGI (not @app.middleware("http")): BaseHTTPMiddleware hides client
     disconnects from Request.is_disconnected(), which job cancellation uses.
     """
@@ -279,14 +286,30 @@ class JSONErrorMiddleware:
             await response(scope, receive, send)
 
 
+# The app runs on the user's own machine and its images may be confidential.
+# - Host check: only requests addressed to localhost are served, which blocks
+#   DNS-rebinding attacks (a web page making the browser call this server under
+#   another host name). PD_ALLOWED_HOSTS widens it (set by `--host`).
+# - No CORS by default: the UI is served by this same server (same origin), so
+#   other web sites cannot read the API's answers. PD_CORS_ORIGINS (comma
+#   separated) allows a separate dev frontend (VITE_API_URL).
+LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get("PD_ALLOWED_HOSTS", "").split(",") if h.strip()
+] or LOCAL_HOSTS
+CORS_ORIGINS = [
+    o.strip() for o in os.environ.get("PD_CORS_ORIGINS", "").split(",") if o.strip()
+]
+
 app.add_middleware(JSONErrorMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 def serialize_header(header: fits.Header) -> Dict[str, Any]:
@@ -431,9 +454,16 @@ async def load_flexible_image_collection(
 
 
 
-@app.get("/")
-async def root():
-    return {"message": "Phase Diversity API", "version": "1.0.0", "docs": "/docs"}
+@app.get("/api/health")
+async def health():
+    return {"status": "ok", "app": "phase-diversity-app", "version": __version__}
+
+
+@app.get("/api/version")
+async def version_info():
+    """Installed versions, and the latest release on PyPI (None if unknown/offline)."""
+    latest = await run_in_threadpool(latest_release)
+    return {"app": __version__, "core": core_version(), "latest_app": latest}
 
 
 @app.post(
@@ -617,6 +647,12 @@ async def websocket_logs(websocket: WebSocket):
     """
     WebSocket endpoint for streaming logs in real-time.
     """
+    # Browsers do not apply CORS to WebSockets: refuse pages from other sites
+    # (they could otherwise read the computation logs).
+    origin = websocket.headers.get("origin")
+    if origin and not _origin_allowed(origin):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     active_websockets.append(websocket)
     logger.info(f"🔌 WebSocket connected. Active connections: {len(active_websockets)}")
@@ -637,7 +673,31 @@ async def websocket_logs(websocket: WebSocket):
             active_websockets.remove(websocket)
 
 
-if __name__ == "__main__":
-    import uvicorn
+def _origin_allowed(origin: str) -> bool:
+    if origin in CORS_ORIGINS or "*" in ALLOWED_HOSTS:
+        return True
+    hostname = urlsplit(origin).hostname or ""
+    return hostname in {h.strip("[]") for h in ALLOWED_HOSTS}
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+# --- Frontend (built React app, shipped inside the package) -------------------
+# Registered last: the API, /ws and /docs routes above take precedence.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@app.get("/{path:path}", include_in_schema=False)
+async def frontend(path: str):
+    if path.startswith(("api/", "ws/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    index = STATIC_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="The web interface is not built (development checkout): run "
+            "`npm run build` in frontend/, or use the Vite dev server (scripts/dev.sh).",
+        )
+    candidate = (STATIC_DIR / path).resolve()
+    if path and candidate.is_file() and candidate.is_relative_to(STATIC_DIR):
+        return FileResponse(candidate)
+    # Client-side routes (/upload, /setup, ...) are handled by React Router
+    return FileResponse(index)

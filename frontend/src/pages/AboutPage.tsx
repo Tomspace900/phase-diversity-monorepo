@@ -1,5 +1,6 @@
 import React from "react";
 import { API_URL } from "@/api";
+import { useVersionInfo } from "@/hooks/useVersionInfo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@hugeicons/core-free-icons";
 
 const AboutPage: React.FC = () => {
+  const versions = useVersionInfo();
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="space-y-4 text-center">
@@ -212,6 +214,11 @@ const AboutPage: React.FC = () => {
         <p className="text-muted-foreground text-center text-xs">
           © {new Date().getFullYear()} • Research tool for astronomers and astrophysicists
         </p>
+        {versions && (
+          <p className="text-muted-foreground mt-1 text-center text-xs">
+            phase-diversity-app {versions.app} • phase-diversity (algorithm) {versions.core}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -21,8 +21,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import compute  # noqa: E402
-from app.core_loader import div, zer  # noqa: E402
+from phase_diversity_app import compute  # noqa: E402
+from phase_diversity_app.core_loader import div, zer  # noqa: E402
 
 CONFIG = {"xc": None, "yc": None, "N": None, "defoc_z": [-0.01, 0.01], "pupilType": 0,
           "flattening": 1.0, "obscuration": 0.28, "angle": 0.0, "nedges": 0,

@@ -50,17 +50,17 @@ def _mp_context(max_jobs: int):
     ctx = mp.get_context(method)
     if method == "forkserver":
         # Imported once in the fork server, inherited by every job
-        ctx.set_forkserver_preload(["app.compute"])
+        ctx.set_forkserver_preload(["phase_diversity_app.compute"])
     return ctx
 
 
 def _worker_main(kind: str, payload: Dict[str, Any], out_q) -> None:
     """Entry point of a job process: run the computation, stream logs, send the result."""
     logging.basicConfig(
-        level=logging.INFO,
+        level=os.environ.get("PD_LOG_LEVEL", "INFO"),
         format="%(asctime)s - worker %(process)d - %(levelname)s - %(message)s",
     )
-    from app import compute  # matplotlib Agg + core, see app.core_loader
+    from . import compute  # matplotlib Agg + core, see core_loader
 
     def emit(line: str) -> None:
         out_q.put(("log", time.time(), line))

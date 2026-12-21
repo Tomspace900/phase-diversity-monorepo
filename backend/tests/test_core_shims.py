@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Checks of app/core_shims.py (reproducible eigen bases, temporary until upstream fix).
+Checks of phase_diversity_app/core_shims.py (reproducible eigen bases, temporary until upstream fix).
 
 - the shim spans the same subspace with the same eigenvalues as the core's
   original make_modal_basis / make_full_modal_basis;
@@ -23,8 +23,8 @@ import numpy as np
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app import core_shims  # noqa: E402
-from app.core_loader import div  # noqa: E402  (shims applied on import)
+from phase_diversity_app import core_shims  # noqa: E402
+from phase_diversity_app.core_loader import div  # noqa: E402  (shims applied on import)
 
 UI_CONFIG = dict(xc=None, yc=None, N=None, defoc_z=[-0.01, 0.01], pupilType=0, flattening=1.0,
                  obscuration=0.28, angle=0.0, nedges=0, spiderAngle=0.0, spiderArms=[],
@@ -87,7 +87,7 @@ _CHILD = r"""
 import contextlib, io, sys
 import numpy as np
 sys.path.insert(0, sys.argv[1])
-from app.core_loader import div
+from phase_diversity_app.core_loader import div
 cfg = dict(xc=None, yc=None, N=None, defoc_z=[-0.01, 0.01], pupilType=0, flattening=1.0,
            obscuration=0.28, angle=0.0, nedges=0, spiderAngle=0.0, spiderArms=[], spiderOffset=[],
            illum=[1.0, 0, 0, 0], wvl=800e-9, fratio=30.0, pixelSize=7.4e-6, edgeblur_percent=3.0,

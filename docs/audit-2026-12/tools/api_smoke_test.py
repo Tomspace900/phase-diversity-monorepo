@@ -13,11 +13,11 @@ api_smoke_test.py — Test de fumée + vérification scientifique de l'API Phase
 6. Deux recherches concurrentes : mesure la sérialisation.
 
 Dépendances : uniquement la bibliothèque standard + numpy (+ 'websockets'
-pour l'étape 5, présent dans backend/venv). Aucune dépendance à 'requests'.
+pour l'étape 5, installé avec uvicorn[standard]). Aucune dépendance à 'requests'.
 
 Usage :
-    backend/venv/bin/python docs/audit-2026-12/tools/api_smoke_test.py \
-        --api http://localhost:8000 --data /tmp/pd-data [--quick]
+    python docs/audit-2026-12/tools/api_smoke_test.py \
+        --api http://127.0.0.1:8765 --data /tmp/pd-data [--quick]
 
 Code retour : 0 si toutes les vérifications "bloquantes" passent, 1 sinon.
 """
@@ -302,7 +302,7 @@ def test_concurrency(api, images):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--api", default="http://localhost:8000")
+    ap.add_argument("--api", default="http://127.0.0.1:8765")
     ap.add_argument("--data", default="synthetic_data")
     ap.add_argument("--quick", action="store_true", help="ignore les cas limites, K modes, WS et concurrence")
     a = ap.parse_args()

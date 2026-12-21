@@ -28,8 +28,8 @@ import numpy as np
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core_loader import div  # noqa: E402  (Agg backend, core unmodified)
-from app.compute import generate_thumbnail  # noqa: E402
+from phase_diversity_app.core_loader import div  # noqa: E402  (Agg backend, core unmodified)
+from phase_diversity_app.compute import generate_thumbnail  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
