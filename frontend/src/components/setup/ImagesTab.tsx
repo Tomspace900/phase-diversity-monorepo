@@ -36,6 +36,7 @@ const ImagesTab: React.FC<ImagesTabProps> = ({
           <ParamInput
             label="Center X"
             value={config.xc ?? ""}
+            optional
             onChange={(val) => updateConfig("xc", val === "" ? undefined : (val as number))}
             type="number"
             unit="px"
@@ -46,6 +47,7 @@ const ImagesTab: React.FC<ImagesTabProps> = ({
           <ParamInput
             label="Center Y"
             value={config.yc ?? ""}
+            optional
             onChange={(val) => updateConfig("yc", val === "" ? undefined : (val as number))}
             type="number"
             unit="px"
@@ -57,6 +59,7 @@ const ImagesTab: React.FC<ImagesTabProps> = ({
       <ParamInput
         label="Computation Size"
         value={config.N ?? ""}
+        optional
         onChange={(val) => updateConfig("N", val === "" ? undefined : (val as number))}
         type="number"
         unit="px"

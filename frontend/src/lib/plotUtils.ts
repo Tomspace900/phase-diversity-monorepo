@@ -1,5 +1,23 @@
 /**
  * Utility functions for scientific plotting matching diversity.py conventions
+ *
+ * Display convention (identical to every figure of diversity.py, validated by Eric Gendron):
+ *
+ *   imshow(A.T, origin="lower")
+ *
+ * For a 2D array A[i][j] as returned by the backend (core/numpy indexing, i = numpy axis 0):
+ * - axis 0 (i, the core's "x", same axis as xc / tip / optax_x) runs horizontally, left -> right;
+ * - axis 1 (j, the core's "y", same axis as yc / tilt / optax_y) runs vertically, bottom -> top.
+ *
+ * In Plotly a heatmap draws z[row][col] with col along x and row along y, so we pass
+ * z = transpose(A) (see toDisplay) and keep the y axis increasing upwards (never
+ * autorange "reversed"). PSF images additionally get the core's fftshift (applyFFTShift,
+ * = xsoft() of visualize_images). Pupil/illumination PNG thumbnails are built the same
+ * way by the backend (compute.generate_thumbnail: flipud(A.T)).
+ *
+ * Guarded by src/lib/plotUtils.test.ts (npm test) and backend/tests/test_orientation.py,
+ * which renders the core's own figures and writes the shared fixture
+ * src/lib/__fixtures__/orientation.json.
  */
 
 /**
@@ -8,10 +26,10 @@
  */
 export const createBasicSquareLayout = () => ({
   xaxis: { visible: false, scaleanchor: "y" as const, constrain: "domain" as const },
+  // origin="lower": row 0 of z at the bottom (see the display convention above)
   yaxis: {
     visible: false,
     scaleratio: 1,
-    autorange: "reversed" as const,
     constrain: "domain" as const,
   },
   margin: { l: 0, r: 0, t: 0, b: 0 },
@@ -40,6 +58,12 @@ export const transpose = (matrix: number[][]): number[][] => {
   }
   return matrix[0].map((_, colIndex) => matrix.map((row) => row[colIndex]));
 };
+
+/**
+ * Core array A[i][j] (i = numpy axis 0) -> Plotly z, displayed as imshow(A.T, origin="lower")
+ * with a layout from this file (y axis increasing upwards).
+ */
+export const toDisplay = transpose;
 
 /**
  * Apply FFT-shift and transpose for image display
@@ -92,7 +116,7 @@ const createPupilCircleShape = (N: number, pdiam: number) => ({
   x1: N / 2 + pdiam / 2,
   y1: N / 2 + pdiam / 2,
   line: {
-    color: "rgba(255, 255, 255, 0.5)",
+    color: "rgba(128, 128, 128, 0.6)",
     width: 1,
   },
 });
@@ -110,17 +134,22 @@ export const createPhaseMapLayout = (N: number, pdiam: number, title: string) =>
       font: { size: 13 },
     },
     xaxis: {
-      title: "",
+      title: { text: "" },
       scaleanchor: "y" as const,
-      range: [zoomMin, zoomMax],
+      range: [zoomMin, zoomMax] as [number, number],
       showticklabels: false,
+      showgrid: false,
+      zeroline: false,
       constrain: "domain" as const,
     },
     yaxis: {
-      title: "",
+      title: { text: "" },
       scaleratio: 1,
-      range: [zoomMax, zoomMin],
+      // origin="lower", as in diversity.py (imshow(phase.T, origin="lower"))
+      range: [zoomMin, zoomMax] as [number, number],
       showticklabels: false,
+      showgrid: false,
+      zeroline: false,
       constrain: "domain" as const,
     },
     shapes: [createPupilCircleShape(N, pdiam)],
@@ -129,4 +158,44 @@ export const createPhaseMapLayout = (N: number, pdiam: number, title: string) =>
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
   };
+};
+
+/**
+ * Diverging colorscale (matplotlib "RdBu_r" stops): blue = negative, white = 0,
+ * red = positive. Neutral white centre, symmetric lightness on both sides.
+ * Always use it with a symmetric range (see symmetricRange) so 0 stays white.
+ */
+export const DIVERGING_COLORSCALE: [number, string][] = [
+  [0.0, "#053061"],
+  [0.1, "#2166ac"],
+  [0.2, "#4393c3"],
+  [0.3, "#92c5de"],
+  [0.4, "#d1e5f0"],
+  [0.5, "#f7f7f7"],
+  [0.6, "#fddbc7"],
+  [0.7, "#f4a582"],
+  [0.8, "#d6604d"],
+  [0.9, "#b2182b"],
+  [1.0, "#67001f"],
+];
+
+/** Symmetric [-m, m] range around zero, m = max |finite value| */
+export const symmetricRange = (z: (number | null)[][]): [number, number] => {
+  let m = 0;
+  for (const row of z) {
+    for (const v of row) {
+      if (v !== null && Number.isFinite(v)) m = Math.max(m, Math.abs(v));
+    }
+  }
+  if (m === 0) m = 1;
+  return [-m, m];
+};
+
+/**
+ * Replace values outside the pupil by null (rendered transparent by Plotly),
+ * so that the pupil shape and central obscuration are visible.
+ */
+export const maskOutsidePupil = (z: number[][], mask?: number[][]): (number | null)[][] => {
+  if (!mask || mask.length !== z.length || mask[0]?.length !== z[0]?.length) return z;
+  return z.map((row, i) => row.map((v, j) => (mask[i][j] > 0 ? v : null)));
 };

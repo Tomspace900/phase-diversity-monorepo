@@ -49,7 +49,7 @@ const PhaseSearchPage: React.FC = () => {
       <ResizablePanelGroup direction="horizontal" className="h-full rounded-lg border">
         {/* Left Panel - Configuration */}
         <ResizablePanel defaultSize={20} minSize={15} maxSize={35}>
-          <ConfigPanel hasContinuation={hasContinuation} parentRunId={currentRun?.id} />
+          <ConfigPanel hasContinuation={hasContinuation} />
         </ResizablePanel>
 
         <ResizableHandle withHandle />

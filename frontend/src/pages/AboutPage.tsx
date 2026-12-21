@@ -1,4 +1,6 @@
 import React from "react";
+import { API_URL } from "@/api";
+import { useVersionInfo } from "@/hooks/useVersionInfo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -19,6 +21,7 @@ import {
 } from "@hugeicons/core-free-icons";
 
 const AboutPage: React.FC = () => {
+  const versions = useVersionInfo();
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="space-y-4 text-center">
@@ -186,7 +189,7 @@ const AboutPage: React.FC = () => {
           </p>
           <div className="space-y-2">
             <a
-              href="http://localhost:8000/docs"
+              href={`${API_URL}/docs`}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent-pink bg-accent-pink/10 border-accent-pink/20 flex items-center gap-2 rounded-lg border p-2 text-xs hover:underline"
@@ -195,7 +198,7 @@ const AboutPage: React.FC = () => {
               Interactive API docs (Swagger UI)
             </a>
             <a
-              href="http://localhost:8000/redoc"
+              href={`${API_URL}/redoc`}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent-pink bg-accent-pink/10 border-accent-pink/20 flex items-center gap-2 rounded-lg border p-2 text-xs hover:underline"
@@ -211,6 +214,11 @@ const AboutPage: React.FC = () => {
         <p className="text-muted-foreground text-center text-xs">
           © {new Date().getFullYear()} • Research tool for astronomers and astrophysicists
         </p>
+        {versions && (
+          <p className="text-muted-foreground mt-1 text-center text-xs">
+            phase-diversity-app {versions.app} • phase-diversity (algorithm) {versions.core}
+          </p>
+        )}
       </div>
     </div>
   );

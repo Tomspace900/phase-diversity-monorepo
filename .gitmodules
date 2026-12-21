@@ -1,3 +1,0 @@
-[submodule "backend/app/core"]
-	path = backend/app/core
-	url = https://github.com/ricogendron/phase-diversity.git

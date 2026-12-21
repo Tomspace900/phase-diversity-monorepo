@@ -28,15 +28,15 @@ const PhaseTab: React.FC<PhaseTabProps> = ({ config, validations, updateConfig }
       />
 
       <ParamInput
-        label="Maximum Modes (Jmax)"
+        label="Basis Size (Jmax)"
         value={config.Jmax}
         onChange={(val) => updateConfig("Jmax", val as number)}
         type="number"
         step={1}
-        min={1}
+        min={4}
         max={200}
         placeholder="55"
-        tooltip="Number of phase modes to compute (1-200). More modes = higher accuracy but slower."
+        tooltip="Number of modes of the modal basis computed at initialisation (eigen/zernike). It is an upper bound: the number of modes actually fitted is set in the Search panel (default 10). A larger Jmax only slows down the initialisation."
         required
         validation={validations.Jmax}
       />

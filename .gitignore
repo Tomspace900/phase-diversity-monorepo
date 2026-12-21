@@ -222,5 +222,5 @@ samples/
 # Docker volumes
 .docker-data/
 
-# Claude
-*CLAUDE.md
+# Built frontend, shipped in the Python package (npm run build)
+backend/phase_diversity_app/static/

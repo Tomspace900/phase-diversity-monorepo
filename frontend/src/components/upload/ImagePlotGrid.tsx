@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { ScrollArea } from "../ui/scroll-area";
 import { SquarePlot } from "../common";
-import { createBasicSquareLayout } from "../../lib/plotUtils";
+import { createBasicSquareLayout, toDisplay } from "../../lib/plotUtils";
 
 interface ImageInfo {
   source_file: string;
@@ -17,8 +17,9 @@ interface ImagePlotGridProps {
 export const ImagePlotGrid: React.FC<ImagePlotGridProps> = ({ images, imageInfo }) => {
   const baseLayout = useMemo(() => createBasicSquareLayout(), []);
 
-  const heatmapData = (z: number[][]) => ({
-    z,
+  // Raw image A[i][j] shown as diversity.py does: imshow(A.T, origin="lower") (x = axis 0 = xc)
+  const heatmapData = (image: number[][]) => ({
+    z: toDisplay(image),
     type: "heatmap" as const,
     colorscale: "Greys",
     showscale: false,

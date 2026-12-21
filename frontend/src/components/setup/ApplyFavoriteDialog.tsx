@@ -96,7 +96,7 @@ export const ApplyFavoriteDialog: React.FC<ApplyFavoriteDialogProps> = ({
               </Badge>
               <Badge variant="outline" className="text-xs">
                 <HugeiconsIcon icon={Layers01Icon} className="mr-1 h-3 w-3" />
-                {getBasisLabel(config.basis)} ({config.Jmax} modes)
+                {getBasisLabel(config.basis)} (Jmax {config.Jmax})
               </Badge>
               {config.obscuration > 0 && (
                 <Badge variant="outline" className="text-xs">

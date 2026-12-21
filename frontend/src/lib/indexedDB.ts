@@ -1,4 +1,4 @@
-import { type Session, type FavoriteConfig } from "../types/session";
+import { type Session, type FavoriteConfig, type DatasetStats } from "../types/session";
 
 const DB_NAME = "phase-diversity-db";
 const DB_VERSION = 1;
@@ -64,6 +64,26 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
+// Sessions saved before the backend renamed global_min/max/mean/std to
+// min/max/mean/std would otherwise show NaN dataset stats.
+function migrateLegacyStats(session: Session): Session {
+  const stats = session.images?.stats as (Record<string, unknown> & DatasetStats) | undefined;
+  if (!session.images || !stats || stats.min !== undefined) return session;
+  return {
+    ...session,
+    images: {
+      ...session.images,
+      stats: {
+        ...stats,
+        min: stats.global_min as number,
+        max: stats.global_max as number,
+        mean: stats.global_mean as number,
+        std: stats.global_std as number,
+      },
+    },
+  };
+}
+
 export async function getAllSessions(): Promise<Session[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -72,7 +92,7 @@ export async function getAllSessions(): Promise<Session[]> {
     const request = store.getAll();
 
     request.onsuccess = () => {
-      resolve(request.result as Session[]);
+      resolve((request.result as Session[]).map(migrateLegacyStats));
     };
 
     request.onerror = () => {

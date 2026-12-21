@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { SquarePlot, ColorbarLegend } from "../common";
-import { transpose, createPhaseMapLayout, scientificPlotConfig } from "../../lib/plotUtils";
+import { toDisplay, createPhaseMapLayout, scientificPlotConfig } from "../../lib/plotUtils";
 import type { PhaseResults, ConfigInfo } from "../../types/session";
 
 interface IlluminationPlotProps {
@@ -13,7 +13,7 @@ export const IlluminationPlot: React.FC<IlluminationPlotProps> = ({ results, con
   const hasData = results.pupillum && results.pupillum.length > 0;
 
   const pupillumT = useMemo(
-    () => (hasData ? transpose(results.pupillum) : []),
+    () => (hasData ? toDisplay(results.pupillum) : []),
     [hasData, results.pupillum]
   );
 
@@ -83,7 +83,6 @@ export const IlluminationPlot: React.FC<IlluminationPlotProps> = ({ results, con
           <div className="self-stretch">
             <ColorbarLegend
               colorscale="Greys"
-              reversescale={true}
               min={minVal}
               max={maxVal}
               title="Illumination"

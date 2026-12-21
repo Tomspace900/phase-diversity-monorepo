@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phase-diversity-app"
+dynamic = ["version"]
+description = "Web interface for Eric Gendron's phase-diversity algorithm (phase retrieval from defocused images)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Thomas Gendron" }]
+requires-python = ">=3.11"
+dependencies = [
+    # The algorithm. Upper bound: raised after checking each new core release
+    # against the interface (it reads Opticsetup internals, see compute.py).
+    "phase-diversity>=0.1,<0.2",
+    "numpy>=2.0",
+    "astropy>=6.1",
+    "Pillow>=11.0",
+    # Floors = versions of the December 2026 security upgrades
+    "fastapi>=0.168",
+    "uvicorn[standard]>=0.58",
+    "python-multipart>=0.0.37",
+    "pydantic>=2.10",
+]
+
+[project.scripts]
+phase-diversity-app = "phase_diversity_app.cli:main"
+
+[project.urls]
+Repository = "https://github.com/Tomspace900/phase-diversity-monorepo"
+Algorithm = "https://github.com/ricogendron/phase-diversity"
+
+[tool.setuptools]
+package-dir = { "" = "backend" }
+packages = ["phase_diversity_app"]
+
+[tool.setuptools.dynamic]
+version = { attr = "phase_diversity_app.__version__" }
+
+# The built frontend (npm run build -> backend/phase_diversity_app/static/),
+# git-ignored but shipped in the sdist and the wheel.
+[tool.setuptools.package-data]
+phase_diversity_app = ["static/**/*"]
