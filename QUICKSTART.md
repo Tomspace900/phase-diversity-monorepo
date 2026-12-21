@@ -7,10 +7,10 @@ Get up and running in 5 minutes! ⚡
 Before starting, verify you have the required software:
 
 ```bash
-# Check Python version (need 3.10+)
+# Check Python version (need 3.11+, 3.13 recommended)
 python3 --version
 
-# Check Node version (need 18+)
+# Check Node version (need 20.19+, 22 LTS recommended)
 node --version
 
 # Check npm
@@ -29,14 +29,12 @@ If any are missing, install them first:
 # Clone the repository (if not already done)
 cd phase-diversity
 
-# Run the setup script (automatically patches core submodule)
+# Run the setup script (the core submodule is used unmodified)
 ./scripts/setup.sh
 ```
 
 This will:
-- ✅ Patch core submodule (via `backend/build.sh`)
-  - Converts imports to relative imports
-  - Configures matplotlib for headless operation
+- ✅ Check the core submodule (via `backend/build.sh`; initialised if missing, never modified)
 - ✅ Create Python virtual environment
 - ✅ Install all Python dependencies
 - ✅ Install all Node.js dependencies
@@ -61,39 +59,42 @@ Press `Ctrl+C` to stop both servers.
 
 ### Development Mode with Docker
 
+The images need the core submodule: run `git submodule update --init --recursive` first
+(a clone made with `--recurse-submodules` already has it).
+
 ```bash
 # Start with hot reload
-docker-compose -f docker-compose.dev.yml up
+docker compose -f docker-compose.dev.yml up
 
 # Or in detached mode
-docker-compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml up -d
 ```
 
 **Ready!** Open http://localhost:5173 in your browser.
 
 ```bash
 # Stop
-docker-compose -f docker-compose.dev.yml down
+docker compose -f docker-compose.dev.yml down
 ```
 
 ### Production Mode with Docker
 
 ```bash
 # Build and start
-docker-compose up -d
+docker compose up -d
 
 # Check status
-docker-compose ps
+docker compose ps
 
 # View logs
-docker-compose logs -f
+docker compose logs -f
 ```
 
 **Ready!** Open http://localhost in your browser.
 
 ```bash
 # Stop
-docker-compose down
+docker compose down
 ```
 
 ## First Analysis
@@ -229,7 +230,7 @@ kill -9 <PID>
 
 ```bash
 # Check Python version
-python3 --version  # Should be 3.10+
+python3 --version  # Should be 3.11+ (3.13 recommended)
 
 # Recreate virtual environment
 cd backend
@@ -243,7 +244,7 @@ pip install -r requirements.txt
 
 ```bash
 # Check Node version
-node --version  # Should be 18+
+node --version  # Should be 20.19+ (22 LTS recommended)
 
 # Reinstall dependencies
 cd frontend
@@ -263,13 +264,13 @@ npm install
 
 ```bash
 # Rebuild containers
-docker-compose build --no-cache
+docker compose build --no-cache
 
 # Remove all containers and volumes
-docker-compose down -v
+docker compose down -v
 
 # Restart
-docker-compose up
+docker compose up
 ```
 
 ## Next Steps
