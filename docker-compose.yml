@@ -1,7 +1,9 @@
 # Docker Compose - Production Configuration
 # Phase Diversity Web Application
-
-version: '3.8'
+#
+# Requires the core submodule: git submodule update --init --recursive
+# The browser only talks to nginx (http://localhost): /api, /ws and the API
+# docs are proxied to the backend (same-origin API URL, VITE_API_URL empty).
 
 services:
   backend:
@@ -11,19 +13,19 @@ services:
     container_name: phase-diversity-backend
     ports:
       - "8000:8000"
-    volumes:
-      # Persist session storage
-      - ./backend/app/storage:/app/app/storage
     environment:
       - PYTHONUNBUFFERED=1
-      - STORAGE_PATH=/app/app/storage
+      # Memory cap of one computation (GB) and computations run in parallel
+      - PD_MAX_MEMORY_GB=4
+      - PD_MAX_JOBS=2
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      # The slim Python image has no curl
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 20s
 
   frontend:
     build:
@@ -34,7 +36,8 @@ services:
     ports:
       - "80:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]

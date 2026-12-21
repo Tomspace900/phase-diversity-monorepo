@@ -124,7 +124,7 @@ export const LogsDrawer: React.FC = () => {
         </DrawerHeader>
 
         <div
-          className="scrollbar-thin mt-4 min-h-0 flex-1 overflow-y-auto"
+          className="mt-4 min-h-0 flex-1 scrollbar-thin overflow-y-auto"
           ref={scrollContainerRef}
         >
           <div className="space-y-0.5 p-2 pb-4">

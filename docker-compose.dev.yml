@@ -1,9 +1,10 @@
 # Docker Compose - Development Configuration
 # Phase Diversity Web Application
 #
-# Run with: docker-compose -f docker-compose.dev.yml up
-
-version: '3.8'
+# Run with: docker compose -f docker-compose.dev.yml up
+# Requires the core submodule: git submodule update --init --recursive
+# Open http://localhost:5173: the Vite dev server proxies /api, /ws and the
+# API docs to the backend container (same-origin API URL, VITE_API_URL empty).
 
 services:
   backend:
@@ -15,13 +16,13 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Mount source code for hot reload
+      # Mount source code (and the core submodule) for hot reload
       - ./backend/app:/app/app
-      - ./backend/app/storage:/app/app/storage
     environment:
       - PYTHONUNBUFFERED=1
-      - STORAGE_PATH=/app/app/storage
       - WATCHFILES_FORCE_POLLING=true  # For better file watching in Docker
+      - PD_MAX_MEMORY_GB=4
+      - PD_MAX_JOBS=2
     stdin_open: true
     tty: true
 
@@ -31,6 +32,7 @@ services:
       dockerfile: Dockerfile
       target: development
     container_name: phase-diversity-frontend-dev
+    # --host: listen on all interfaces inside the container (published on 5173)
     command: npm run dev -- --host
     ports:
       - "5173:5173"
@@ -39,11 +41,12 @@ services:
       - ./frontend/src:/app/src
       - ./frontend/public:/app/public
       - ./frontend/index.html:/app/index.html
-      - ./frontend/vite.config.js:/app/vite.config.js
+      - ./frontend/vite.config.ts:/app/vite.config.ts
       # Avoid mounting node_modules to prevent conflicts
       - /app/node_modules
     environment:
-      - VITE_API_URL=http://localhost:8000
+      # Backend the Vite dev server proxies to (service name on the compose network)
+      - BACKEND_URL=http://backend:8000
     depends_on:
       - backend
     stdin_open: true
