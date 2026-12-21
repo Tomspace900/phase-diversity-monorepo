@@ -19,7 +19,7 @@ from fastapi import FastAPI, File, UploadFile, WebSocket, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from app.core import diversity as div
+from app.core_loader import div
 
 logging.basicConfig(
     level=logging.INFO,
@@ -601,7 +601,8 @@ async def search_phase(request: SearchPhaseRequest):
             )
 
         if config.initial_illum is not None:
-            opticsetup.illum = config.initial_illum
+            # Core stores illum as ndarray since upstream 0f0ce79
+            opticsetup.illum = np.array(config.initial_illum)
             logger.info(f"   ↻ Continuing with initial illumination")
 
         if config.initial_defoc_z is not None:
@@ -778,7 +779,8 @@ async def search_phase(request: SearchPhaseRequest):
             "optax_pixels": {"x": optax_x_pix, "y": optax_y_pix},
             "amplitude": opticsetup.amplitude.tolist(),
             "background": opticsetup.background.tolist(),
-            "illum": opticsetup.illum,
+            # np.asarray: core returns an ndarray (list before upstream 0f0ce79)
+            "illum": np.asarray(opticsetup.illum).tolist(),
             "object_fwhm_pix": float(opticsetup.object_fwhm_pix),
             "origin_images": opticsetup.img.tolist(),
             "model_images": model_images.tolist(),
