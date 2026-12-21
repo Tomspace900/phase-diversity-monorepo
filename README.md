@@ -10,7 +10,7 @@ command, used from your web browser. Your images never leave your computer.
 
 ## Install
 
-Requires Python 3.10 or later (Linux or macOS). In the Python environment of
+Requires Python 3.11 or later (Linux or macOS). In the Python environment of
 your choice (venv, conda, mamba...):
 
 ```bash
@@ -91,7 +91,7 @@ reporting a problem.
 
 ## Development
 
-Requires Python 3.10+ and Node.js 22 (20.19+).
+Requires Python 3.11+ and Node.js 22 (20.19+).
 
 ```bash
 git clone https://github.com/Tomspace900/phase-diversity-monorepo.git
@@ -145,7 +145,7 @@ python backend/tests/test_zernike_modes.py
 ```
 
 CI (`.github/workflows/ci.yml`) builds the wheel, installs it on Linux and
-macOS (Python 3.10 and 3.13) and runs this test against it.
+macOS (Python 3.11 and 3.13) and runs this test against it.
 
 ### Release
 
