@@ -1,4 +1,9 @@
-import { ArrowDown01Icon, Chart03Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  Chart03Icon,
+  Csv01Icon,
+  Download01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import React, { useState } from "react";
 import { useSession } from "../../contexts/SessionContext";
@@ -22,6 +27,7 @@ import {
   modeName,
   modeNmRms,
 } from "../../lib/runMetrics";
+import { exportCoefficientsCSV, exportRunJSON } from "../../lib/exportRun";
 import { useLogs } from "../../contexts/LogsContext";
 
 interface VisualizationPanelProps {
@@ -29,7 +35,7 @@ interface VisualizationPanelProps {
 }
 
 export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) => {
-  const { isAnalysisLoading } = useSession();
+  const { isAnalysisLoading, currentSession } = useSession();
   const { logs } = useLogs();
   const [showCoeffTable, setShowCoeffTable] = useState(false);
 
@@ -79,12 +85,32 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
     <div className="flex h-full flex-col">
       <CardContent className="flex-1 overflow-hidden p-6">
         <Tabs defaultValue="phase" className="flex h-full flex-col">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="phase">Phase</TabsTrigger>
-            <TabsTrigger value="pupil">Pupil</TabsTrigger>
-            <TabsTrigger value="images">Images</TabsTrigger>
-            <TabsTrigger value="params">Parameters</TabsTrigger>
-          </TabsList>
+          <div className="flex items-center gap-2">
+            <TabsList className="grid flex-1 grid-cols-4">
+              <TabsTrigger value="phase">Phase</TabsTrigger>
+              <TabsTrigger value="pupil">Pupil</TabsTrigger>
+              <TabsTrigger value="images">Images</TabsTrigger>
+              <TabsTrigger value="params">Parameters</TabsTrigger>
+            </TabsList>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={Download01Icon}
+              title="Export config, flags and fitted results as JSON (reproducibility)"
+              onClick={() => exportRunJSON(run, currentSession)}
+            >
+              JSON
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={Csv01Icon}
+              title="Export modal coefficients as CSV"
+              onClick={() => exportCoefficientsCSV(run, currentSession)}
+            >
+              CSV
+            </Button>
+          </div>
 
           {warnings.length > 0 && (
             <Alert

@@ -21,9 +21,11 @@ import { ImagesTab, PupilTab, OpticsTab, ObjectTab, PhaseTab } from "../setup";
 const SetupConfig = ({
   config,
   updateConfig,
+  patchConfig,
 }: {
   config: OpticalConfig;
   updateConfig: <K extends keyof OpticalConfig>(key: K, value: OpticalConfig[K]) => void;
+  patchConfig: (patch: Partial<OpticalConfig>) => void;
 }) => {
   const { currentSession } = useSession();
   const expectedImagesCount = currentSession?.images?.images.length ?? 0;
@@ -75,16 +77,21 @@ const SetupConfig = ({
   };
 
   // Add spider arm
+  // Both arrays in one update: two successive updates would start from the same stale config
   const addSpiderArm = (): void => {
-    updateConfig("spiderArms", [...config.spiderArms, 0.035]);
-    updateConfig("spiderOffset", [...config.spiderOffset, 0.0]);
+    patchConfig({
+      spiderArms: [...config.spiderArms, 0.035],
+      spiderOffset: [...config.spiderOffset, 0.0],
+    });
   };
 
   // Remove last spider arm
   const removeSpiderArm = (): void => {
     if (config.spiderArms.length > 0) {
-      updateConfig("spiderArms", config.spiderArms.slice(0, -1));
-      updateConfig("spiderOffset", config.spiderOffset.slice(0, -1));
+      patchConfig({
+        spiderArms: config.spiderArms.slice(0, -1),
+        spiderOffset: config.spiderOffset.slice(0, -1),
+      });
     }
   };
 

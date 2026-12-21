@@ -1,7 +1,12 @@
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import React, { useState } from "react";
-import type { RunFilters as RunFiltersType, RunSortKey, RunSortOrder } from "../../lib/runUtils";
+import {
+  EMPTY_RUN_FILTERS,
+  type RunFilters as RunFiltersType,
+  type RunSortKey,
+  type RunSortOrder,
+} from "../../lib/runUtils";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible";
@@ -26,19 +31,7 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
-  const handleReset = () => {
-    onFiltersChange({
-      searchTerm: "",
-      status: "all",
-      minChiSquared: null,
-      maxChiSquared: null,
-      minRMS: null,
-      maxRMS: null,
-      minDuration: null,
-      maxDuration: null,
-      activeFlags: [],
-    });
-  };
+  const handleReset = () => onFiltersChange(EMPTY_RUN_FILTERS);
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
@@ -61,7 +54,7 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
               </Label>
               <Input
                 id="search"
-                placeholder="Filter by timestamp..."
+                placeholder="#run, date/time or notes"
                 value={filters.searchTerm}
                 onChange={(e) => onFiltersChange({ ...filters, searchTerm: e.target.value })}
               />
@@ -86,9 +79,9 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="improved">Improved</SelectItem>
-                  <SelectItem value="degraded">Degraded</SelectItem>
-                  <SelectItem value="neutral">Neutral</SelectItem>
+                  <SelectItem value="improved">Improved vs parent</SelectItem>
+                  <SelectItem value="degraded">Degraded vs parent</SelectItem>
+                  <SelectItem value="neutral">Unchanged (±5%)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -97,7 +90,7 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <Label htmlFor="minRMS" className="text-xs">
-                  Min RMS (nm)
+                  Min WFE (nm)
                 </Label>
                 <Input
                   id="minRMS"
@@ -114,7 +107,7 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
               </div>
               <div>
                 <Label htmlFor="maxRMS" className="text-xs">
-                  Max RMS (nm)
+                  Max WFE (nm)
                 </Label>
                 <Input
                   id="maxRMS"
@@ -146,8 +139,8 @@ export const RunFilters: React.FC<RunFiltersProps> = ({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="time">Time</SelectItem>
-                    <SelectItem value="chi_squared">Chi²</SelectItem>
-                    <SelectItem value="rms">RMS</SelectItem>
+                    <SelectItem value="chi2">χ² (fit criterion)</SelectItem>
+                    <SelectItem value="rms">WFE</SelectItem>
                     <SelectItem value="duration">Duration</SelectItem>
                   </SelectContent>
                 </Select>

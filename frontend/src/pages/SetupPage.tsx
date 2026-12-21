@@ -47,14 +47,19 @@ const SetupPage: React.FC = () => {
   const hasImages = currentSession?.images !== null;
   const config = currentSession?.currentConfig;
 
+  // Update several config values at once - saves immediately to session
+  const patchConfig = async (patch: Partial<OpticalConfig>): Promise<void> => {
+    if (config) {
+      await updateSessionConfig({ ...config, ...patch });
+    }
+  };
+
   // Update a single config value - saves immediately to session
   const updateConfig = async <K extends keyof OpticalConfig>(
     key: K,
     value: OpticalConfig[K]
   ): Promise<void> => {
-    if (config) {
-      await updateSessionConfig({ ...config, [key]: value });
-    }
+    await patchConfig({ [key]: value });
   };
 
   return (
@@ -72,7 +77,7 @@ const SetupPage: React.FC = () => {
         <ResizablePanelGroup direction="horizontal" className="flex-1 rounded-lg border">
           {/* Configuration Panel - Left (67%) */}
           <ResizablePanel defaultSize={67} minSize={50} maxSize={80}>
-            <SetupConfig config={config} updateConfig={updateConfig} />
+            <SetupConfig config={config} updateConfig={updateConfig} patchConfig={patchConfig} />
           </ResizablePanel>
 
           <ResizableHandle withHandle />
