@@ -19,7 +19,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
-      - run: npm run type-check && npm run lint
+      - run: npm run type-check && npm run lint && npm test
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
@@ -57,6 +57,8 @@ jobs:
             || pip install "phase-diversity @ git+https://github.com/ricogendron/phase-diversity.git"
       - name: Install the app from the wheel
         run: pip install dist/*.whl
+      - name: Backend unit tests
+        run: pip install pytest && pytest backend/tests
       - name: Start the app
         run: |
           phase-diversity-app --no-browser --no-update-check &
@@ -71,3 +73,14 @@ jobs:
         run: |
           python docs/audit-2026-12/tools/gen_synthetic_data.py --out "$RUNNER_TEMP/pd-data"
           python docs/audit-2026-12/tools/api_smoke_test.py --data "$RUNNER_TEMP/pd-data" --quick
+
+  # Single check required by the protection of main: stays valid when the matrix
+  # above changes.
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        run: test "${{ needs.build.result }}" = success && test "${{ needs.test.result }}" = success
