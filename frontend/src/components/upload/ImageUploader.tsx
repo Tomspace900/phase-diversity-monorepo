@@ -121,7 +121,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onUploadComplete }) => {
           maxFiles={10}
           accept={{
             "application/fits": [".fits", ".fit"],
-            "application/octet-stream": [".fits", ".fit"],
+            "application/octet-stream": [".fits", ".fit", ".npy"],
           }}
           src={undefined}
           className="min-h-0 flex-1"
@@ -135,7 +135,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onUploadComplete }) => {
                 />
               }
               title={files.length > 0 ? "Add more files" : "Upload images"}
-              description="Click to browse or drag and drop FITS (.fits, .fit) files (2-10 images required)"
+              description="Click to browse or drag and drop FITS (.fits, .fit) or NumPy (.npy) files (2-10 images required)"
               accentColor="cyan"
             />
           </DropzoneEmptyState>

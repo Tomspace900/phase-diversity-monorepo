@@ -8,9 +8,62 @@ import {
 // Empty by default: same-origin requests, proxied to the backend by Vite (dev) or nginx (Docker)
 export const API_URL = import.meta.env.VITE_API_URL || "";
 
-interface ErrorResponse {
-  detail: string;
+interface ValidationErrorItem {
+  loc?: (string | number)[];
+  msg?: string;
 }
+
+// FastAPI errors: { detail: string } or, for 422, { detail: [{ loc, msg, ... }] }
+const formatErrorDetail = (detail: unknown): string | null => {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item: ValidationErrorItem) => {
+        const loc = (item.loc ?? []).filter((part) => part !== "body").join(".");
+        const msg = item.msg ?? JSON.stringify(item);
+        return loc ? `${loc}: ${msg}` : msg;
+      })
+      .join("; ");
+  }
+  return detail === undefined || detail === null ? null : JSON.stringify(detail);
+};
+
+/** API error with the backend's structured fields (code, warnings) when present */
+export class ApiError extends Error {
+  status: number;
+  code?: string; // e.g. "confirmation_required" (409), "memory_limit" (400)
+  warnings: string[];
+
+  constructor(message: string, status: number, code?: string, warnings: string[] = []) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.warnings = warnings;
+  }
+}
+
+// Error bodies may not be JSON (e.g. a plain-text 500 from a proxy)
+const throwApiError = async (response: Response, fallback: string): Promise<never> => {
+  const body = await response.text();
+  let message: string | null;
+  let code: string | undefined;
+  let warnings: string[] = [];
+  try {
+    const json = JSON.parse(body);
+    message = formatErrorDetail(json.detail);
+    if (typeof json.code === "string") code = json.code;
+    if (Array.isArray(json.warnings)) warnings = json.warnings.map(String);
+  } catch {
+    message = body.trim().slice(0, 300) || null;
+  }
+  throw new ApiError(
+    `${fallback} (HTTP ${response.status})${message ? `: ${message}` : ""}`,
+    response.status,
+    code,
+    warnings
+  );
+};
 
 export interface PreviewConfigRequest {
   images: number[][][];
@@ -29,6 +82,10 @@ export interface SearchPhaseRequest {
   illum_flag: boolean;
   objsize_flag: boolean;
   estimate_snr: boolean;
+  saturation_limit?: number | null;
+  nb_modes?: number | null;
+  force?: boolean; // answer "yes" to the algorithm's confirmation prompts (after a 409)
+  job_id?: string; // client-chosen id, used to cancel the computation
   verbose: boolean;
   tolerance: number;
 }
@@ -40,8 +97,7 @@ export const parseImages = async (formData: FormData): Promise<ParsedImages> => 
   });
 
   if (!response.ok) {
-    const error: ErrorResponse = await response.json();
-    throw new Error(error.detail || "Image parsing failed");
+    await throwApiError(response, "Image parsing failed");
   }
 
   return response.json();
@@ -59,8 +115,7 @@ export const previewConfig = async (
   });
 
   if (!response.ok) {
-    const error: ErrorResponse = await response.json();
-    throw new Error(error.detail || "Config preview failed");
+    await throwApiError(response, "Config preview failed");
   }
 
   return response.json();
@@ -76,11 +131,21 @@ export const searchPhase = async (request: SearchPhaseRequest): Promise<SearchPh
   });
 
   if (!response.ok) {
-    const error: ErrorResponse = await response.json();
-    throw new Error(error.detail || "Phase search failed");
+    await throwApiError(response, "Phase search failed");
   }
 
   return response.json();
+};
+
+/** Cancel a running computation: its pending request then fails with code "cancelled" */
+export const cancelJob = async (jobId: string): Promise<void> => {
+  const response = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: "POST",
+  });
+  // 404: the job already finished
+  if (!response.ok && response.status !== 404) {
+    await throwApiError(response, "Cancel failed");
+  }
 };
 
 export const connectLogsWebSocket = (onMessage: (message: string) => void): WebSocket => {

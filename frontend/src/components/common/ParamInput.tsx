@@ -20,10 +20,20 @@ export interface ParamInputProps {
   tooltip?: string;
   placeholder?: string;
   required?: boolean;
+  /** Numeric field that may be left empty: clearing it calls onChange("") */
+  optional?: boolean;
   validation?: ValidationResult;
   className?: string;
   disabled?: boolean;
 }
+
+/** Parse a typed number (scientific notation allowed): null if empty, undefined if invalid */
+const parseNumber = (text: string): number | null | undefined => {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : undefined;
+};
 
 const ParamInput: React.FC<ParamInputProps> = ({
   label,
@@ -38,21 +48,45 @@ const ParamInput: React.FC<ParamInputProps> = ({
   tooltip,
   placeholder,
   required = false,
+  optional = false,
   validation,
   className = "",
   disabled = false,
 }) => {
   const [showTooltip, setShowTooltip] = useState(false);
+  const isNumeric = type === "number" || type === "slider";
+
+  // Text being typed in a numeric field: only valid numbers are sent to onChange,
+  // so partial input such as "1e-" or an empty required field never reaches the config.
+  const [draft, setDraft] = useState(String(value));
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    if (parseNumber(draft) !== value) setDraft(String(value));
+  }
+  const draftNumber = parseNumber(draft);
+  const draftError = !isNumeric
+    ? undefined
+    : draftNumber === undefined
+      ? "Enter a valid number (e.g. 1e-6)"
+      : draftNumber === null && !optional
+        ? "A value is required"
+        : undefined;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const rawValue = e.target.value;
 
-    if (type === "number") {
-      // Support scientific notation (e.g., 5.5e-7)
-      const numValue = parseFloat(rawValue);
-      onChange(isNaN(numValue) ? rawValue : numValue);
-    } else {
+    if (!isNumeric) {
       onChange(rawValue);
+      return;
+    }
+
+    setDraft(rawValue);
+    const numValue = parseNumber(rawValue);
+    if (typeof numValue === "number") {
+      onChange(numValue);
+    } else if (numValue === null && optional) {
+      onChange("");
     }
   };
 
@@ -65,14 +99,14 @@ const ParamInput: React.FC<ParamInputProps> = ({
   };
 
   const validationClass = useMemo(() => {
-    if (validation && !validation.isValid) {
+    if (draftError || (validation && !validation.isValid)) {
       return "border-error focus-visible:ring-error";
     }
     if (validation?.warning) {
       return "border-yellow-500 focus-visible:ring-yellow-500";
     }
     return "";
-  }, [validation]);
+  }, [draftError, validation]);
 
   return (
     <div className={`space-y-2 ${className}`}>
@@ -113,7 +147,7 @@ const ParamInput: React.FC<ParamInputProps> = ({
               disabled={disabled}
               className="flex-1"
               variant={
-                validation && !validation.isValid
+                draftError || (validation && !validation.isValid)
                   ? "error"
                   : validation?.warning
                     ? "warning"
@@ -122,12 +156,10 @@ const ParamInput: React.FC<ParamInputProps> = ({
             />
             <div className="relative w-1/5 min-w-24">
               <Input
-                type="number"
-                value={value}
+                type="text"
+                inputMode="decimal"
+                value={draft}
                 onChange={handleInputChange}
-                min={min}
-                max={max}
-                step={step}
                 placeholder={placeholder}
                 disabled={disabled}
                 className={`${unit ? "pr-10" : ""} ${validationClass}`}
@@ -155,12 +187,10 @@ const ParamInput: React.FC<ParamInputProps> = ({
         ) : (
           <div className="relative flex-1">
             <Input
-              type={type}
-              value={value}
+              type="text"
+              inputMode={isNumeric ? "decimal" : undefined}
+              value={isNumeric ? draft : value}
               onChange={handleInputChange}
-              min={min}
-              max={max}
-              step={step}
               placeholder={placeholder}
               disabled={disabled}
               className={`w-full ${unit ? "pr-10" : ""} ${validationClass}`}
@@ -174,7 +204,14 @@ const ParamInput: React.FC<ParamInputProps> = ({
         )}
       </div>
 
-      {validation && (
+      {draftError && (
+        <p className="text-error flex items-start gap-1 text-xs">
+          <span>❌</span>
+          <span>{draftError}</span>
+        </p>
+      )}
+
+      {validation && !draftError && (
         <div className="space-y-1">
           {!validation.isValid && validation.error && (
             <p className="text-error flex items-start gap-1 text-xs">

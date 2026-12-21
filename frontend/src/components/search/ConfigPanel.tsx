@@ -1,6 +1,12 @@
-import { ArrowLeft01Icon, PlayIcon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
+import {
+  ArrowLeft01Icon,
+  Cancel01Icon,
+  PlayIcon,
+  RotateClockwiseIcon,
+} from "@hugeicons/core-free-icons";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ApiError } from "../../api";
 import { useSession } from "../../contexts/SessionContext";
 import { DEFAULT_SEARCH_FLAGS, type SearchFlags } from "../../types/session";
 import { Alert } from "../ui/alert";
@@ -10,31 +16,146 @@ import { CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Label } from "../ui/label";
 import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
+import { validateNbModes, validateSaturationLimit } from "../../utils/validation";
+import ParamInput from "../common/ParamInput";
 import { LogScaleSlider } from "./LogScaleSlider";
+
+type FitSwitches = Pick<
+  SearchFlags,
+  | "phase_flag"
+  | "optax_flag"
+  | "amplitude_flag"
+  | "background_flag"
+  | "defoc_z_flag"
+  | "focscale_flag"
+  | "illum_flag"
+  | "objsize_flag"
+>;
+
+const NONE: FitSwitches = {
+  phase_flag: false,
+  optax_flag: false,
+  amplitude_flag: false,
+  background_flag: false,
+  defoc_z_flag: false,
+  focscale_flag: false,
+  illum_flag: false,
+  objsize_flag: false,
+};
+
+const PRESETS = {
+  basic: { ...NONE, phase_flag: true, optax_flag: true, amplitude_flag: true },
+  full: {
+    phase_flag: true,
+    optax_flag: true,
+    amplitude_flag: true,
+    background_flag: true,
+    defoc_z_flag: true,
+    focscale_flag: true,
+    illum_flag: true,
+    objsize_flag: true,
+  },
+  "phase-only": { ...NONE, phase_flag: true },
+  illumination: {
+    ...NONE,
+    phase_flag: true,
+    optax_flag: true,
+    amplitude_flag: true,
+    illum_flag: true,
+  },
+} satisfies Record<string, FitSwitches>;
 
 interface ConfigPanelProps {
   hasContinuation: boolean;
-  parentRunId?: string;
 }
 
-export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, parentRunId }) => {
+export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => {
   const navigate = useNavigate();
   const {
+    currentSession,
     runAnalysis,
+    cancelAnalysis,
     resetToInitialConfig,
     isAnalysisLoading: isLoading,
-    currentSession,
   } = useSession();
   const [flags, setFlags] = useState<SearchFlags>(DEFAULT_SEARCH_FLAGS);
-  const [tolerance, setTolerance] = useState<number>(1e-5); // Default tolerance
   const [error, setError] = useState<string | null>(null);
+  // The algorithm asked for a confirmation (HTTP 409): its warnings, until "Run anyway"
+  const [confirmation, setConfirmation] = useState<string[] | null>(null);
 
-  const handleRunAnalysis = async () => {
+  const images = currentSession?.images?.images;
+  const config = currentSession?.currentConfig;
+
+  // Basis size: from the last preview when it matches the current basis, else from Jmax
+  const previewInfo = currentSession?.lastPreview?.preview.config_info;
+  const basisSize =
+    config?.basis === "zonal" || config?.basis === "eigenfull"
+      ? previewInfo?.basis_type === config.basis
+        ? (previewInfo.basis_size ?? previewInfo.phase_modes)
+        : undefined
+      : config
+        ? config.basis === "zernike"
+          ? config.Jmax - 1
+          : config.Jmax
+        : undefined;
+  // When continuing a run, the number of modes is that of the continued phase vector
+  const continuedModes = config?.initial_phase?.length;
+  const nbModesValidation = useMemo(
+    () =>
+      continuedModes !== undefined
+        ? {
+            isValid: true,
+            helperText: `${continuedModes} modes (continued run). Reset to the initial setup to change it.`,
+          }
+        : validateNbModes(flags.nb_modes ?? null, basisSize, config?.basis),
+    [continuedModes, flags.nb_modes, basisSize, config?.basis]
+  );
+
+  const dataMax = useMemo(() => {
+    if (!images) return undefined;
+    let max = -Infinity;
+    for (const img of images) for (const row of img) for (const v of row) if (v > max) max = v;
+    return max;
+  }, [images]);
+
+  const saturationValidation = useMemo(() => {
+    const limit = flags.saturation_limit;
+    if (!images || limit === null || !(limit > 0)) {
+      return validateSaturationLimit(limit, dataMax);
+    }
+    let above = 0;
+    let total = 0;
+    for (const img of images)
+      for (const row of img) {
+        total += row.length;
+        for (const v of row) if (v > limit) above++;
+      }
+    return validateSaturationLimit(limit, dataMax, above, total);
+  }, [images, dataMax, flags.saturation_limit]);
+
+  const handleRunAnalysis = async (force = false) => {
     setError(null);
+    setConfirmation(null);
+    if (!saturationValidation.isValid) {
+      setError(saturationValidation.error ?? "Invalid saturation limit");
+      return;
+    }
+    if (!nbModesValidation.isValid) {
+      setError(nbModesValidation.error ?? "Invalid number of modes");
+      return;
+    }
     try {
-      await runAnalysis(flags, parentRunId);
+      // A continued run fits as many modes as its initial phase vector
+      const runFlags = continuedModes !== undefined ? { ...flags, nb_modes: null } : flags;
+      await runAnalysis(runFlags, { force });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Analysis failed");
+      if (err instanceof ApiError && err.code === "confirmation_required") {
+        setConfirmation(err.warnings.length > 0 ? err.warnings : [err.message]);
+      } else if (err instanceof ApiError && err.code === "cancelled") {
+        setError("Analysis cancelled.");
+      } else {
+        setError(err instanceof Error ? err.message : "Analysis failed");
+      }
     }
   };
 
@@ -51,101 +172,17 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, paren
     setFlags((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Quick presets
-  const applyPreset = (presetName: string) => {
-    switch (presetName) {
-      case "basic":
-        setFlags({
-          phase_flag: true,
-          optax_flag: true,
-          amplitude_flag: true,
-          background_flag: false,
-          defoc_z_flag: false,
-          focscale_flag: false,
-          illum_flag: false,
-          objsize_flag: false,
-          estimate_snr: false,
-          verbose: false,
-          tolerance: tolerance,
-        });
-        break;
-      case "full":
-        setFlags({
-          phase_flag: true,
-          optax_flag: true,
-          amplitude_flag: true,
-          background_flag: true,
-          defoc_z_flag: true,
-          focscale_flag: true,
-          illum_flag: true,
-          objsize_flag: true,
-          estimate_snr: false,
-          verbose: false,
-          tolerance: tolerance,
-        });
-        break;
-      case "phase-only":
-        setFlags({
-          phase_flag: true,
-          optax_flag: false,
-          amplitude_flag: false,
-          background_flag: false,
-          defoc_z_flag: false,
-          focscale_flag: false,
-          illum_flag: false,
-          objsize_flag: false,
-          estimate_snr: false,
-          verbose: false,
-          tolerance: tolerance,
-        });
-        break;
-      case "illumination":
-        setFlags({
-          phase_flag: true,
-          illum_flag: true,
-          optax_flag: true,
-          amplitude_flag: true,
-          background_flag: false,
-          defoc_z_flag: false,
-          focscale_flag: false,
-          objsize_flag: false,
-          estimate_snr: false,
-          verbose: false,
-          tolerance: tolerance,
-        });
-        break;
-    }
+  // Quick presets: only the fitted-parameter switches; nb_modes, saturation limit and
+  // tolerance are kept as set
+  const applyPreset = (preset: keyof typeof PRESETS) => {
+    setFlags((prev) => ({ ...prev, ...PRESETS[preset] }));
   };
 
   // Contextual warnings
-  const { warnings } = useMemo(() => {
-    const aFlags = Object.entries(flags).filter(([, value]) => typeof value === "boolean" && value);
-    const w: string[] = [];
-
-    // Many flags active
-    if (aFlags.length > 6) {
-      w.push("Many flags active (>6) - may slow convergence");
-    }
-
-    // Parent run quality warnings
-    if (hasContinuation && parentRunId && currentSession?.runs) {
-      const parentRun = currentSession.runs.find((r) => r.id === parentRunId);
-      if (parentRun) {
-        const parentRMS = parentRun.response.results.rms_stats.weighted_notiltdef;
-        if (parentRMS < 50) {
-          w.push(
-            `Parent run has excellent RMS (${parentRMS.toFixed(1)} nm) - consider fewer flags for fine-tuning`
-          );
-        } else if (parentRMS > 200) {
-          w.push(
-            `Parent run has high RMS (${parentRMS.toFixed(1)} nm) - consider enabling more flags`
-          );
-        }
-      }
-    }
-
-    return { activeFlags: aFlags, warnings: w };
-  }, [flags, hasContinuation, parentRunId, currentSession]);
+  const warnings = useMemo(() => {
+    const activeFlags = Object.values(flags).filter((value) => value === true);
+    return activeFlags.length > 6 ? ["Many flags active (>6) - may slow convergence"] : [];
+  }, [flags]);
 
   return (
     <div className="flex h-full flex-col">
@@ -201,8 +238,8 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, paren
 
           {/* Tolerance Slider */}
           <LogScaleSlider
-            value={tolerance}
-            onChange={setTolerance}
+            value={flags.tolerance}
+            onChange={(tolerance) => setFlags((prev) => ({ ...prev, tolerance }))}
             label="Convergence Tolerance"
             className="py-2"
           />
@@ -313,6 +350,46 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, paren
             </div>
           </div>
 
+          {/* Number of fitted modes (length of the core's phase vector) */}
+          <ParamInput
+            label="Fitted Phase Modes"
+            value={continuedModes ?? flags.nb_modes ?? ""}
+            optional
+            disabled={continuedModes !== undefined || !flags.phase_flag}
+            onChange={(val) =>
+              setFlags((prev) => ({
+                ...prev,
+                nb_modes: typeof val === "number" ? val : null,
+              }))
+            }
+            type="number"
+            step={1}
+            min={3}
+            max={basisSize}
+            placeholder="10 (core default)"
+            tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10). Cannot exceed the basis size (Jmax, set in the setup)."
+            validation={nbModesValidation}
+          />
+
+          {/* Saturation management (core search_phase saturation_limit) */}
+          <ParamInput
+            label="Saturation Limit"
+            value={flags.saturation_limit ?? ""}
+            optional
+            onChange={(val) =>
+              setFlags((prev) => ({
+                ...prev,
+                saturation_limit: typeof val === "number" ? val : null,
+              }))
+            }
+            unit="ADU"
+            type="number"
+            min={0}
+            placeholder="No limit"
+            tooltip="Raw pixel value above which pixels are considered saturated / non-linear and excluded from the fit (weight = 0). Leave empty to use all pixels."
+            validation={saturationValidation}
+          />
+
           {/* Contextual Warnings */}
           {warnings.length > 0 && (
             <Alert variant="info" size="sm">
@@ -322,6 +399,34 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, paren
                     {warning}
                   </p>
                 ))}
+              </div>
+            </Alert>
+          )}
+
+          {confirmation && (
+            <Alert variant="warning" title="The algorithm asks for a confirmation" size="sm">
+              <div className="space-y-2">
+                {confirmation.map((message, idx) => (
+                  <p key={idx} className="text-xs whitespace-pre-wrap">
+                    {message}
+                  </p>
+                ))}
+                <p className="text-xs">
+                  Fix the setup, or run anyway if this configuration is intended.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    color="primary"
+                    onClick={() => handleRunAnalysis(true)}
+                    disabled={isLoading}
+                  >
+                    Run anyway
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setConfirmation(null)}>
+                    Cancel
+                  </Button>
+                </div>
               </div>
             </Alert>
           )}
@@ -340,13 +445,29 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation, paren
           icon={PlayIcon}
           color="primary"
           size="lg"
-          onClick={handleRunAnalysis}
+          onClick={() => handleRunAnalysis()}
           disabled={isLoading}
           loading={isLoading}
           className="w-full"
         >
           {isLoading ? "Running..." : "Run Analysis"}
         </Button>
+        {isLoading && (
+          <Button
+            icon={Cancel01Icon}
+            color="secondary"
+            variant="outline"
+            size="lg"
+            onClick={() =>
+              cancelAnalysis().catch((err) =>
+                setError(err instanceof Error ? err.message : "Cancel failed")
+              )
+            }
+            className="w-full"
+          >
+            Cancel
+          </Button>
+        )}
         <Button
           icon={ArrowLeft01Icon}
           color="secondary"
