@@ -1,0 +1,661 @@
+diff --git a/frontend/src/api.ts b/frontend/src/api.ts
+index a29de06..e3fcaab 100644
+--- a/frontend/src/api.ts
++++ b/frontend/src/api.ts
+@@ -43,7 +43,18 @@ export const parseImages = async (formData: FormData): Promise<ParsedImages> =>
+     throw new Error(error.detail || "Image parsing failed");
+   }
+ 
+-  return response.json();
++  const data = await response.json();
++  // Backend sends global_min/global_max/global_mean/global_std; the UI expects min/max/mean/std
++  // (otherwise "Dynamic Range", "Mean Flux", "Std Dev" display N/A).
++  const st = data.stats ?? {};
++  data.stats = {
++    ...st,
++    min: st.min ?? st.global_min,
++    max: st.max ?? st.global_max,
++    mean: st.mean ?? st.global_mean,
++    std: st.std ?? st.global_std,
++  };
++  return data as ParsedImages;
+ };
+ 
+ export const previewConfig = async (
+diff --git a/frontend/src/components/common/ColorbarLegend.tsx b/frontend/src/components/common/ColorbarLegend.tsx
+index 5752a26..88447c9 100644
+--- a/frontend/src/components/common/ColorbarLegend.tsx
++++ b/frontend/src/components/common/ColorbarLegend.tsx
+@@ -54,9 +54,13 @@ function getNiceNumber(value: number, round: boolean): number {
+   return niceFraction * Math.pow(10, exponent);
+ }
+ 
+-function generateNiceTicks(min: number, max: number, maxTicks: number = 5): string[] {
++function generateNiceTicks(
++  min: number,
++  max: number,
++  maxTicks: number = 5
++): { value: number; label: string }[] {
+   const range = max - min;
+-  if (range === 0) return [min.toString()];
++  if (range === 0) return [{ value: min, label: min.toString() }];
+ 
+   const roughStep = range / (maxTicks - 1);
+   const niceStep = getNiceNumber(roughStep, true);
+@@ -72,7 +76,7 @@ function generateNiceTicks(min: number, max: number, maxTicks: number = 5): stri
+   }
+ 
+   const decimals = Math.max(0, -Math.floor(Math.log10(niceStep)));
+-  return ticks.map((t) => t.toFixed(decimals));
++  return ticks.map((t) => ({ value: t, label: t.toFixed(decimals) }));
+ }
+ 
+ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
+@@ -97,7 +101,8 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
+       colors = [...colors].reverse();
+     }
+ 
+-    const direction = isHorizontal ? "to right" : "to bottom";
++    // Vertical bars grow upwards (min at the bottom), matching tick placement
++    const direction = isHorizontal ? "to right" : "to top";
+     return `linear-gradient(${direction}, ${colors.join(", ")})`;
+   }, [colorscale, reversescale, isHorizontal]);
+ 
+@@ -107,9 +112,16 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
+     return (
+       <div className="flex w-full flex-col gap-1">
+         <div className="h-3 w-full rounded-sm" style={{ background: gradient }} />
+-        <div className="text-foreground flex justify-between px-1 text-xs">
++        {/* Ticks positioned at their true value (not evenly spread) */}
++        <div className="text-foreground relative h-4 text-xs">
+           {ticks.map((tick, i) => (
+-            <span key={i}>{tick}</span>
++            <span
++              key={i}
++              className="absolute -translate-x-1/2 tabular-nums"
++              style={{ left: `${((tick.value - min) / (max - min || 1)) * 100}%` }}
++            >
++              {tick.label}
++            </span>
+           ))}
+         </div>
+         <div className="text-muted-foreground text-center text-xs">{title}</div>
+@@ -120,10 +132,14 @@ const ColorbarLegend: React.FC<ColorbarLegendProps> = ({
+   return (
+     <div className="flex h-full items-stretch gap-2">
+       <div className="w-3 shrink-0 rounded-sm" style={{ background: gradient }} />
+-      <div className="text-foreground flex shrink-0 flex-col justify-between text-xs">
+-        {[...ticks].reverse().map((tick, i) => (
+-          <span key={i} className="leading-none">
+-            {tick}
++      <div className="text-foreground relative w-8 shrink-0 text-xs">
++        {ticks.map((tick, i) => (
++          <span
++            key={i}
++            className="absolute -translate-y-1/2 leading-none tabular-nums"
++            style={{ top: `${(1 - (tick.value - min) / (max - min || 1)) * 100}%` }}
++          >
++            {tick.label}
+           </span>
+         ))}
+       </div>
+diff --git a/frontend/src/components/search/IlluminationPlot.tsx b/frontend/src/components/search/IlluminationPlot.tsx
+index 736101b..51f4ef0 100644
+--- a/frontend/src/components/search/IlluminationPlot.tsx
++++ b/frontend/src/components/search/IlluminationPlot.tsx
+@@ -83,7 +83,6 @@ export const IlluminationPlot: React.FC<IlluminationPlotProps> = ({ results, con
+           <div className="self-stretch">
+             <ColorbarLegend
+               colorscale="Greys"
+-              reversescale={true}
+               min={minVal}
+               max={maxVal}
+               title="Illumination"
+diff --git a/frontend/src/components/search/ImageComparisonGrid.tsx b/frontend/src/components/search/ImageComparisonGrid.tsx
+index 2e99f5b..ad5345a 100644
+--- a/frontend/src/components/search/ImageComparisonGrid.tsx
++++ b/frontend/src/components/search/ImageComparisonGrid.tsx
+@@ -1,5 +1,10 @@
+ import React, { useMemo, useState } from "react";
+-import { applyFFTShift, scientificPlotConfig } from "../../lib/plotUtils";
++import {
++  applyFFTShift,
++  scientificPlotConfig,
++  DIVERGING_COLORSCALE,
++  symmetricRange,
++} from "../../lib/plotUtils";
+ import type { AnalysisRun } from "../../types/session";
+ import { SquarePlot } from "../common";
+ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+@@ -18,7 +23,8 @@ export const ImageComparisonGrid: React.FC<ImageComparisonGridProps> = ({ run })
+   const baseLayout = useMemo(
+     () => ({
+       xaxis: { visible: false, scaleanchor: "y" as const, scaleratio: 1 },
+-      yaxis: { visible: false, autorange: "reversed" as const },
++      // origin="lower", as in diversity.visualize_images()
++      yaxis: { visible: false },
+       margin: { l: 0, r: 0, t: 0, b: 0 },
+       paper_bgcolor: "rgba(0,0,0,0)",
+       plot_bgcolor: "rgba(0,0,0,0)",
+@@ -43,6 +49,20 @@ export const ImageComparisonGrid: React.FC<ImageComparisonGridProps> = ({ run })
+     hovertemplate: "x: %{x}<br>y: %{y}<br>Value: %{z:.2f}<extra></extra>",
+   });
+ 
++  // Residuals: diverging colormap centred on 0 (white), symmetric range
++  const diffData = (z: number[][]) => {
++    const [zmin, zmax] = symmetricRange(z);
++    return {
++      z,
++      type: "heatmap" as const,
++      colorscale: DIVERGING_COLORSCALE,
++      zmin,
++      zmax,
++      showscale: false,
++      hovertemplate: "x: %{x}<br>y: %{y}<br>Residual: %{z:.2f}<extra></extra>",
++    };
++  };
++
+   return (
+     <div className="space-y-4">
+       <div className="bg-muted/30 space-y-3 rounded p-4">
+@@ -51,7 +71,8 @@ export const ImageComparisonGrid: React.FC<ImageComparisonGridProps> = ({ run })
+             <strong>Image Comparison</strong> - Observed vs Model vs Difference
+           </p>
+           <p className="text-muted-foreground mt-1 text-xs">
+-            FFT-shifted with optical axis overlay (red cross)
++            FFT-shifted with optical axis overlay (red cross). Difference: blue &lt; 0 &lt; red,
++            symmetric scale.
+           </p>
+         </div>
+ 
+@@ -138,7 +159,7 @@ export const ImageComparisonGrid: React.FC<ImageComparisonGridProps> = ({ run })
+                 </CardHeader>
+                 <CardContent className="p-4 pt-0">
+                   <SquarePlot
+-                    data={[heatmapData(diffShifted)]}
++                    data={[diffData(diffShifted)]}
+                     layout={layoutWithAnnotation}
+                     config={plotConfig}
+                   />
+diff --git a/frontend/src/components/search/PhaseMapPlot.tsx b/frontend/src/components/search/PhaseMapPlot.tsx
+index af6418e..ad7ec44 100644
+--- a/frontend/src/components/search/PhaseMapPlot.tsx
++++ b/frontend/src/components/search/PhaseMapPlot.tsx
+@@ -1,7 +1,14 @@
+ import React, { useMemo } from "react";
+ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+ import { StatsGrid, DataTable, SquarePlot, ColorbarLegend } from "../common";
+-import { transpose, createPhaseMapLayout, scientificPlotConfig } from "../../lib/plotUtils";
++import {
++  transpose,
++  createPhaseMapLayout,
++  scientificPlotConfig,
++  DIVERGING_COLORSCALE,
++  maskOutsidePupil,
++  symmetricRange,
++} from "../../lib/plotUtils";
+ import type { PhaseResults, ConfigInfo } from "../../types/session";
+ 
+ interface PhaseMapPlotProps {
+@@ -29,34 +36,28 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo
+ 
+   const pdiam = configInfo.pdiam;
+ 
+-  const notiltValues = useMemo(() => {
+-    if (!hasData) return [];
+-    return phaseNotiltT.flat().filter((v) => !isNaN(v) && isFinite(v));
+-  }, [hasData, phaseNotiltT]);
+-
+-  const notiltdefValues = useMemo(() => {
+-    if (!hasData) return [];
+-    return phaseNotiltdefT.flat().filter((v) => !isNaN(v) && isFinite(v));
+-  }, [hasData, phaseNotiltdefT]);
+-
+-  const minValNotilt = useMemo(
+-    () => (notiltValues.length > 0 ? Math.min(...notiltValues) : 0),
+-    [notiltValues]
++  // Mask outside the pupil (transparent) so the aperture & obscuration are visible
++  const pupilMaskT = useMemo(
++    () => (hasData && results.pupilmap ? transpose(results.pupilmap) : undefined),
++    [hasData, results.pupilmap]
+   );
+ 
+-  const maxValNotilt = useMemo(
+-    () => (notiltValues.length > 0 ? Math.max(...notiltValues) : 0),
+-    [notiltValues]
++  const notiltMasked = useMemo(
++    () => maskOutsidePupil(phaseNotiltT, pupilMaskT),
++    [phaseNotiltT, pupilMaskT]
+   );
+ 
+-  const minValNotiltdef = useMemo(
+-    () => (notiltdefValues.length > 0 ? Math.min(...notiltdefValues) : 0),
+-    [notiltdefValues]
++  const notiltdefMasked = useMemo(
++    () => maskOutsidePupil(phaseNotiltdefT, pupilMaskT),
++    [phaseNotiltdefT, pupilMaskT]
+   );
+ 
+-  const maxValNotiltdef = useMemo(
+-    () => (notiltdefValues.length > 0 ? Math.max(...notiltdefValues) : 0),
+-    [notiltdefValues]
++  // Symmetric range around 0 so that white = 0 nm (diverging colormap)
++  const [minValNotilt, maxValNotilt] = useMemo(() => symmetricRange(notiltMasked), [notiltMasked]);
++
++  const [minValNotiltdef, maxValNotiltdef] = useMemo(
++    () => symmetricRange(notiltdefMasked),
++    [notiltdefMasked]
+   );
+ 
+   const phaseCardLayout = useMemo(
+@@ -75,12 +76,14 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo
+     []
+   );
+ 
+-  const heatmapData = (z: number[][]) => ({
++  const heatmapData = (z: (number | null)[][], zmin: number, zmax: number) => ({
+     z,
+     type: "heatmap" as const,
+-    colorscale: "RdBu",
+-    reversescale: true,
++    colorscale: DIVERGING_COLORSCALE,
++    zmin,
++    zmax,
+     showscale: false,
++    hoverongaps: false,
+     hovertemplate: "x: %{x}<br>y: %{y}<br>Phase: %{z:.2f} nm<extra></extra>",
+   });
+ 
+@@ -105,13 +108,12 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo
+             </CardHeader>
+             <CardContent className="flex flex-col gap-4 p-4">
+               <SquarePlot
+-                data={[heatmapData(phaseNotiltT)]}
++                data={[heatmapData(notiltMasked, minValNotilt, maxValNotilt)]}
+                 layout={phaseCardLayout}
+                 config={cleanPlotConfig}
+               />
+               <ColorbarLegend
+-                colorscale="RdBu"
+-                reversescale={true}
++                colorscale={DIVERGING_COLORSCALE}
+                 min={minValNotilt}
+                 max={maxValNotilt}
+                 title="Phase (nm)"
+@@ -131,13 +133,12 @@ export const PhaseMapPlot: React.FC<PhaseMapPlotProps> = ({ results, configInfo
+             </CardHeader>
+             <CardContent className="flex flex-col gap-4 p-4">
+               <SquarePlot
+-                data={[heatmapData(phaseNotiltdefT)]}
++                data={[heatmapData(notiltdefMasked, minValNotiltdef, maxValNotiltdef)]}
+                 layout={phaseCardLayout}
+                 config={cleanPlotConfig}
+               />
+               <ColorbarLegend
+-                colorscale="RdBu"
+-                reversescale={true}
++                colorscale={DIVERGING_COLORSCALE}
+                 min={minValNotiltdef}
+                 max={maxValNotiltdef}
+                 title="Phase (nm)"
+diff --git a/frontend/src/components/search/RunsHistoryPanel.tsx b/frontend/src/components/search/RunsHistoryPanel.tsx
+index d586c7d..b021b38 100644
+--- a/frontend/src/components/search/RunsHistoryPanel.tsx
++++ b/frontend/src/components/search/RunsHistoryPanel.tsx
+@@ -7,6 +7,7 @@ import { Separator } from "../ui/separator";
+ import { useSession } from "../../contexts/SessionContext";
+ import { EmptyState, ConfirmDialog } from "../common";
+ import type { AnalysisRun } from "../../types/session";
++import { runWfeNm } from "../../lib/exportRun";
+ import { HugeiconsIcon } from "@hugeicons/react";
+ import { Clock01Icon, Clock04Icon, Delete01Icon, PlayIcon } from "@hugeicons/core-free-icons";
+ 
+@@ -66,6 +67,10 @@ export const RunsHistoryPanel: React.FC<RunsHistoryPanelProps> = ({
+           {sortedRuns.map((run, index) => {
+             const isSelected = selectedRunId === run.id || (selectedRunId === null && index === 0);
+             const runNumber = runs.length - index;
++            const wfe = runWfeNm(run);
++            const prevRun = index + 1 < sortedRuns.length ? sortedRuns[index + 1] : null;
++            const prevWfe = prevRun ? runWfeNm(prevRun) : null;
++            const delta = wfe !== null && prevWfe !== null ? wfe - prevWfe : null;
+ 
+             const activeFlags = Object.entries(run.flags)
+               .filter(([, value]) => typeof value === "boolean" && value)
+@@ -96,6 +101,23 @@ export const RunsHistoryPanel: React.FC<RunsHistoryPanelProps> = ({
+                     </div>
+                   </div>
+ 
++                  {/* Headline metric to compare runs at a glance */}
++                  <div
++                    className="flex items-baseline justify-between"
++                    title="Weighted RMS wavefront error without tip, tilt and defocus"
++                  >
++                    <span className="text-muted-foreground text-xs">WFE</span>
++                    <span className="font-mono text-sm font-semibold whitespace-nowrap tabular-nums">
++                      {wfe !== null ? `${wfe.toFixed(1)} nm` : "—"}
++                      {delta !== null && Math.abs(delta) >= 0.05 && (
++                        <span className="text-muted-foreground ml-1 text-xs font-normal">
++                          ({delta > 0 ? "+" : "−"}
++                          {Math.abs(delta).toFixed(1)})
++                        </span>
++                      )}
++                    </span>
++                  </div>
++
+                   {run.parent_run_id && (
+                     <Badge variant="outline" className="text-xs">
+                       Continued from previous
+diff --git a/frontend/src/components/search/VisualizationPanel.tsx b/frontend/src/components/search/VisualizationPanel.tsx
+index ff6153b..036af44 100644
+--- a/frontend/src/components/search/VisualizationPanel.tsx
++++ b/frontend/src/components/search/VisualizationPanel.tsx
+@@ -11,17 +11,40 @@ import { ImageComparisonGrid } from "./ImageComparisonGrid";
+ import { IlluminationPlot } from "./IlluminationPlot";
+ import type { AnalysisRun } from "../../types/session";
+ import { HugeiconsIcon } from "@hugeicons/react";
+-import { Chart03Icon } from "@hugeicons/core-free-icons";
++import { Chart03Icon, Csv01Icon, Download01Icon } from "@hugeicons/core-free-icons";
++import { Button } from "../ui/button";
++import { useLogs } from "../../contexts/LogsContext";
++import { exportCoefficientsCSV, exportRunJSON, modeLabel } from "../../lib/exportRun";
+ 
+ interface VisualizationPanelProps {
+   run: AnalysisRun | null;
+ }
+ 
+ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) => {
+-  const { isAnalysisLoading } = useSession();
++  const { isAnalysisLoading, currentSession } = useSession();
++  const { logs } = useLogs();
+ 
+-  if (isAnalysisLoading)
+-    return <LoadingState message="Analysis running..." className="h-full justify-center" />;
++  if (isAnalysisLoading) {
++    // Surface the optimiser progress (iterations / chi2) streamed over the logs websocket
++    const recent = logs.slice(-6);
++    return (
++      <div className="flex h-full flex-col items-center justify-center gap-4 p-8">
++        <LoadingState message="Analysis running…" className="p-0" />
++        {recent.length > 0 && (
++          <div
++            className="bg-muted/40 text-muted-foreground w-full max-w-xl rounded-md border p-3 font-mono text-xs"
++            aria-live="polite"
++          >
++            {recent.map((log) => (
++              <div key={log.id} className="truncate">
++                {log.message}
++              </div>
++            ))}
++          </div>
++        )}
++      </div>
++    );
++  }
+ 
+   if (!run) {
+     return (
+@@ -40,12 +63,32 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
+     <div className="flex h-full flex-col">
+       <CardContent className="flex-1 overflow-hidden p-6">
+         <Tabs defaultValue="phase" className="flex h-full flex-col">
+-          <TabsList className="grid w-full grid-cols-4">
+-            <TabsTrigger value="phase">Phase</TabsTrigger>
+-            <TabsTrigger value="pupil">Pupil</TabsTrigger>
+-            <TabsTrigger value="images">Images</TabsTrigger>
+-            <TabsTrigger value="params">Parameters</TabsTrigger>
+-          </TabsList>
++          <div className="flex items-center gap-2">
++            <TabsList className="grid flex-1 grid-cols-4">
++              <TabsTrigger value="phase">Phase</TabsTrigger>
++              <TabsTrigger value="pupil">Pupil</TabsTrigger>
++              <TabsTrigger value="images">Images</TabsTrigger>
++              <TabsTrigger value="params">Parameters</TabsTrigger>
++            </TabsList>
++            <Button
++              variant="outline"
++              size="sm"
++              icon={Download01Icon}
++              title="Export config, flags and fitted results as JSON (reproducibility)"
++              onClick={() => exportRunJSON(run, currentSession?.name)}
++            >
++              JSON
++            </Button>
++            <Button
++              variant="outline"
++              size="sm"
++              icon={Csv01Icon}
++              title="Export modal coefficients as CSV"
++              onClick={() => exportCoefficientsCSV(run, currentSession?.name)}
++            >
++              CSV
++            </Button>
++          </div>
+ 
+           <ScrollArea className="mt-4 flex-1">
+             <TabsContent value="phase" className="space-y-4 pr-4">
+@@ -63,16 +106,20 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ run }) =
+                       type: "number",
+                       precision: 0,
+                     },
++                    { key: "name", label: "", type: "text" },
+                     {
++                      // Coefficients of the (unit-norm) modal basis, not rad rms:
++                      // see rms_stats for physical values in nm.
+                       key: "coefficient",
+                       label: "Coefficient",
+                       type: "scientific",
+                       precision: 3,
+-                      unit: "rad",
++                      unit: "basis units",
+                     },
+                   ]}
+                   data={run.response.results.phase.map((coef, idx) => ({
+                     mode: idx + 1,
++                    name: modeLabel(idx + 1),
+                     coefficient: coef,
+                   }))}
+                   compact
+diff --git a/frontend/src/lib/exportRun.ts b/frontend/src/lib/exportRun.ts
+new file mode 100644
+index 0000000..a5f154d
+--- /dev/null
++++ b/frontend/src/lib/exportRun.ts
+@@ -0,0 +1,85 @@
++/**
++ * Export helpers for analysis runs (reproducibility / papers).
++ *
++ * - JSON: full optical config + search flags + scalar results (no images),
++ *   enough to re-run or cite the analysis.
++ * - CSV: modal coefficients, one row per mode.
++ */
++import type { AnalysisRun } from "../types/session";
++
++const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
++
++export const modeLabel = (mode: number): string => MODE_NAMES[mode] ?? "";
++
++const download = (content: string, filename: string, mime: string): void => {
++  const blob = new Blob([content], { type: mime });
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement("a");
++  a.href = url;
++  a.download = filename;
++  document.body.appendChild(a);
++  a.click();
++  a.remove();
++  URL.revokeObjectURL(url);
++};
++
++const baseName = (run: AnalysisRun, sessionName?: string): string => {
++  const stamp = run.timestamp.replace(/[:.]/g, "-");
++  const session = (sessionName || "session").replace(/[^\w-]+/g, "_");
++  return `phasediv_${session}_${stamp}`;
++};
++
++export const exportRunJSON = (run: AnalysisRun, sessionName?: string): void => {
++  const r = run.response.results;
++  const payload = {
++    format: "phase-diversity-run/v1",
++    exported_at: new Date().toISOString(),
++    session: sessionName ?? null,
++    run: {
++      id: run.id,
++      timestamp: run.timestamp,
++      parent_run_id: run.parent_run_id ?? null,
++      duration_ms: run.response.duration_ms,
++      warnings: run.response.warnings,
++    },
++    config: run.config,
++    flags: run.flags,
++    config_info: run.response.config_info,
++    results: {
++      phase_coefficients: r.phase,
++      rms_nm: r.rms_stats,
++      tiptilt_defocus: r.tiptilt_defocus_stats,
++      defoc_z_m: r.defoc_z,
++      focscale: r.focscale,
++      optax_x: r.optax_x,
++      optax_y: r.optax_y,
++      optax_pixels: r.optax_pixels,
++      amplitude: r.amplitude,
++      background: r.background,
++      illum: r.illum,
++      object_fwhm_pix: r.object_fwhm_pix,
++    },
++  };
++  download(
++    JSON.stringify(payload, null, 2),
++    `${baseName(run, sessionName)}.json`,
++    "application/json"
++  );
++};
++
++export const exportCoefficientsCSV = (run: AnalysisRun, sessionName?: string): void => {
++  const lines = ["mode,name,coefficient"];
++  run.response.results.phase.forEach((c, i) => {
++    lines.push(`${i + 1},${modeLabel(i + 1)},${c}`);
++  });
++  download(lines.join("\n") + "\n", `${baseName(run, sessionName)}_coefficients.csv`, "text/csv");
++};
++
++/** Headline wavefront error used to compare runs: weighted RMS without tip/tilt/defocus */
++export const runWfeNm = (run: AnalysisRun): number | null => {
++  const v = run.response.results.rms_stats?.weighted_notiltdef;
++  if (typeof v !== "number" || !Number.isFinite(v)) return null;
++  // Phase not fitted (and no inherited phase): 0 nm would be misleading
++  if (v === 0 && !run.flags.phase_flag) return null;
++  return v;
++};
+diff --git a/frontend/src/lib/plotUtils.ts b/frontend/src/lib/plotUtils.ts
+index f35a33c..2e05df5 100644
+--- a/frontend/src/lib/plotUtils.ts
++++ b/frontend/src/lib/plotUtils.ts
+@@ -8,10 +8,10 @@
+  */
+ export const createBasicSquareLayout = () => ({
+   xaxis: { visible: false, scaleanchor: "y" as const, constrain: "domain" as const },
++  // origin="lower" (DS9 / diversity.py imshow convention): row 0 at the bottom
+   yaxis: {
+     visible: false,
+     scaleratio: 1,
+-    autorange: "reversed" as const,
+     constrain: "domain" as const,
+   },
+   margin: { l: 0, r: 0, t: 0, b: 0 },
+@@ -92,7 +92,7 @@ const createPupilCircleShape = (N: number, pdiam: number) => ({
+   x1: N / 2 + pdiam / 2,
+   y1: N / 2 + pdiam / 2,
+   line: {
+-    color: "rgba(255, 255, 255, 0.5)",
++    color: "rgba(128, 128, 128, 0.6)",
+     width: 1,
+   },
+ });
+@@ -114,13 +114,18 @@ export const createPhaseMapLayout = (N: number, pdiam: number, title: string) =>
+       scaleanchor: "y" as const,
+       range: [zoomMin, zoomMax],
+       showticklabels: false,
++      showgrid: false,
++      zeroline: false,
+       constrain: "domain" as const,
+     },
+     yaxis: {
+       title: "",
+       scaleratio: 1,
+-      range: [zoomMax, zoomMin],
++      // origin="lower", as in diversity.py (imshow(phase.T, origin="lower"))
++      range: [zoomMin, zoomMax],
+       showticklabels: false,
++      showgrid: false,
++      zeroline: false,
+       constrain: "domain" as const,
+     },
+     shapes: [createPupilCircleShape(N, pdiam)],
+@@ -130,3 +135,43 @@ export const createPhaseMapLayout = (N: number, pdiam: number, title: string) =>
+     plot_bgcolor: "rgba(0,0,0,0)",
+   };
+ };
++
++/**
++ * Diverging colorscale (matplotlib "RdBu_r" stops): blue = negative, white = 0,
++ * red = positive. Neutral white centre, symmetric lightness on both sides.
++ * Always use it with a symmetric range (see symmetricRange) so 0 stays white.
++ */
++export const DIVERGING_COLORSCALE: [number, string][] = [
++  [0.0, "#053061"],
++  [0.1, "#2166ac"],
++  [0.2, "#4393c3"],
++  [0.3, "#92c5de"],
++  [0.4, "#d1e5f0"],
++  [0.5, "#f7f7f7"],
++  [0.6, "#fddbc7"],
++  [0.7, "#f4a582"],
++  [0.8, "#d6604d"],
++  [0.9, "#b2182b"],
++  [1.0, "#67001f"],
++];
++
++/** Symmetric [-m, m] range around zero, m = max |finite value| */
++export const symmetricRange = (z: (number | null)[][]): [number, number] => {
++  let m = 0;
++  for (const row of z) {
++    for (const v of row) {
++      if (v !== null && Number.isFinite(v)) m = Math.max(m, Math.abs(v));
++    }
++  }
++  if (m === 0) m = 1;
++  return [-m, m];
++};
++
++/**
++ * Replace values outside the pupil by null (rendered transparent by Plotly),
++ * so that the pupil shape and central obscuration are visible.
++ */
++export const maskOutsidePupil = (z: number[][], mask?: number[][]): (number | null)[][] => {
++  if (!mask || mask.length !== z.length || mask[0]?.length !== z[0]?.length) return z;
++  return z.map((row, i) => row.map((v, j) => (mask[i][j] > 0 ? v : null)));
++};
+diff --git a/frontend/src/pages/SessionsPage.tsx b/frontend/src/pages/SessionsPage.tsx
+index 61450e5..ac57163 100644
+--- a/frontend/src/pages/SessionsPage.tsx
++++ b/frontend/src/pages/SessionsPage.tsx
+@@ -263,14 +263,12 @@ const SessionsPage: React.FC = () => {
+                               </p>
+                             </div>
+                             <div>
+-                              <span className="text-muted-foreground">Phase RMS</span>
++                              <span className="text-muted-foreground">WFE (no TT/defoc)</span>
+                               <p className="text-foreground font-mono font-medium">
+-                                {lastRun.response.results.phase
+-                                  ? `${Math.sqrt(
+-                                      lastRun.response.results.phase
+-                                        .slice(3)
+-                                        .reduce((sum, c) => sum + c * c, 0)
+-                                    ).toFixed(2)} rad`
++                                {/* Physical RMS from the backend (nm), not the raw basis coefficients */}
++                                {typeof lastRun.response.results.rms_stats?.weighted_notiltdef ===
++                                "number"
++                                  ? `${lastRun.response.results.rms_stats.weighted_notiltdef.toFixed(1)} nm`
+                                   : "N/A"}
+                               </p>
+                             </div>
