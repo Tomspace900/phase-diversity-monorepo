@@ -5,7 +5,8 @@ import {
   type ParsedImages,
 } from "./types/session";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+// Empty by default: same-origin requests, proxied to the backend by Vite (dev) or nginx (Docker)
+export const API_URL = import.meta.env.VITE_API_URL || "";
 
 interface ErrorResponse {
   detail: string;
@@ -83,7 +84,9 @@ export const searchPhase = async (request: SearchPhaseRequest): Promise<SearchPh
 };
 
 export const connectLogsWebSocket = (onMessage: (message: string) => void): WebSocket => {
-  const wsUrl = API_URL.replace("http", "ws");
+  const wsUrl = API_URL
+    ? API_URL.replace(/^http/, "ws")
+    : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
   const ws = new WebSocket(`${wsUrl}/ws/logs`);
 
   ws.onmessage = (event: MessageEvent): void => {

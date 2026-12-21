@@ -1,34 +1,35 @@
-# Multi-stage build for Phase Diversity Backend
-FROM python:3.10-slim as base
+# Phase Diversity backend (FastAPI + Eric Gendron's core, used unmodified)
+#
+# Build from a checkout whose submodule is initialised:
+#   git submodule update --init --recursive
+FROM python:3.13-slim
 
-# Set working directory
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app \
+    MPLBACKEND=Agg \
+    PIP_NO_CACHE_DIR=1
 
-# Copy requirements first for better caching
+# Dependencies first for layer caching (all have manylinux wheels: no compiler needed)
 COPY requirements.txt .
+RUN pip install --upgrade pip && pip install -r requirements.txt
 
-# Install Python dependencies
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# Copy application code
+# Application code, including the core submodule (app/core)
 COPY app/ ./app/
 
-# Create storage directory
-RUN mkdir -p /app/app/storage
+# Fail the build early if the submodule is missing (empty app/core) or not importable
+RUN python -c "from app.core_loader import div; print('core OK:', div.__file__)"
 
-# Expose port
+# Unprivileged user (matplotlib needs a writable HOME for its cache)
+RUN useradd --create-home --uid 10001 app
+USER app
+
 EXPOSE 8000
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app
+# No curl in the slim image: use Python's urllib
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=5)"
 
-# Run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
