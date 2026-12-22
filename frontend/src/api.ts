@@ -162,6 +162,10 @@ export const connectLogsWebSocket = (onMessage: (message: string) => void): WebS
 export interface VersionInfo {
   app: string;
   core: string;
+  /** Folder the core is imported from */
+  core_path: string;
+  /** true: a working copy (pip install -e), false: the installed package */
+  core_local_copy: boolean;
   /** Latest phase-diversity-app release on PyPI, null if unknown (offline, check disabled) */
   latest_app: string | null;
 }

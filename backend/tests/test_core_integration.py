@@ -185,6 +185,19 @@ def test_continue_with_more_modes():
             assert e.status == 400
 
 
+def test_core_location():
+    from phase_diversity_app import core_loader
+
+    original = div.__file__
+    try:
+        for file, local in (("/env/lib/python3.13/site-packages/phase_diversity/diversity.py", False),
+                            ("/work/phase-diversity/diversity.py", True)):
+            div.__file__ = file
+            assert core_loader.core_location() == {"path": str(Path(file).parent), "local_copy": local}
+    finally:
+        div.__file__ = original
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

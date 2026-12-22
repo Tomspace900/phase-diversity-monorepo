@@ -132,9 +132,15 @@ def main(argv=None) -> int:
 
     import uvicorn
 
+    from .core_loader import core_location, core_version
     from .main import app
 
+    core = core_location()
     print(f"phase-diversity-app {__version__} running at {url}  (Ctrl+C to stop)")
+    print(
+        f"phase-diversity (algorithm) {core_version()}, "
+        f"{'local copy' if core['local_copy'] else 'installed package'}: {core['path']}"
+    )
     if not args.no_browser:
         _open_browser_when_ready(url)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info" if args.verbose else "warning")
