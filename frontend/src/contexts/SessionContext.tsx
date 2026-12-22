@@ -11,13 +11,15 @@ import { cancelJob, searchPhase } from "../api";
 import {
   IndexedDBError,
   deleteFavoriteConfig as deleteFavoriteConfigFromDB,
-  deleteSession as deleteSessionFromDB,
   getAllFavoriteConfigs,
-  getAllSessions,
+  listSessions,
   saveFavoriteConfig as saveFavoriteConfigToDB,
-  saveSession,
 } from "../lib/indexedDB";
-import { seedFromRun, withoutSeed } from "../lib/runStart";
+import { download } from "../lib/download";
+import { seedFromRun } from "../lib/runStart";
+import { backupToBlob, readSessionFile, sessionToBlob } from "../lib/sessionFile";
+import { SessionStore } from "../lib/sessionStore";
+import { summarizeSession } from "../lib/sessionSummary";
 import {
   type AnalysisRun,
   type CachedPreview,
@@ -26,6 +28,7 @@ import {
   type ParsedImages,
   type SearchFlags,
   type Session,
+  type SessionSummary,
 } from "../types/session";
 
 export interface RunOptions {
@@ -39,11 +42,12 @@ export interface RunOptions {
 
 interface SessionContextType {
   // Read-only state
-  sessions: Session[];
+  /** Every session, without its images and maps: only the current one is entirely in memory */
+  sessions: SessionSummary[];
   currentSession: Session | null;
   favoriteConfigs: FavoriteConfig[];
   isLoading: boolean;
-  /** The last change of the current session could not be written in the browser */
+  /** The browser refused to store the last changes of the current session (no space left) */
   isUnsaved: boolean;
 
   // Session management
@@ -73,9 +77,9 @@ interface SessionContextType {
   deleteFavoriteConfig: (id: string) => Promise<void>;
 
   // Import/Export
-  exportSession: (id: string) => void;
+  exportSession: (id: string) => Promise<void>;
   importSession: (file: File) => Promise<void>;
-  exportAllSessions: () => void;
+  exportAllSessions: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
@@ -91,84 +95,93 @@ const generateUUID = (): string => {
 };
 
 export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [favoriteConfigs, setFavoriteConfigs] = useState<FavoriteConfig[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [unsavedSessionId, setUnsavedSessionId] = useState<string | null>(null);
+  const [unsavedIds, setUnsavedIds] = useState<ReadonlySet<string>>(new Set());
   // Backend job id of the running analysis (to cancel it)
   const analysisJobIdRef = useRef<string | null>(null);
 
-  // Latest committed state, read by async actions without side effects in state updaters
-  const currentSessionRef = useRef<Session | null>(null);
-  const sessionsRef = useRef<Session[]>([]);
-  useEffect(() => {
-    currentSessionRef.current = currentSession;
-  }, [currentSession]);
-  useEffect(() => {
-    sessionsRef.current = sessions;
-  }, [sessions]);
+  // Latest state of the open sessions, read by async actions without side effects in state updaters
+  const [store] = useState(() => new SessionStore());
+  const currentIdRef = useRef<string | null>(null);
+  // Session of the running analysis: kept in memory until its result is there
+  const analysisSessionIdRef = useRef<string | null>(null);
   const favoriteConfigsRef = useRef<FavoriteConfig[]>([]);
   useEffect(() => {
     favoriteConfigsRef.current = favoriteConfigs;
   }, [favoriteConfigs]);
 
-  // Browsers refuse a session above about 130 MB: the user must know that it is not saved
-  const persist = useCallback((session: Session, errorLabel: string): void => {
-    saveSession(session)
-      .then(() => setUnsavedSessionId((id) => (id === session.id ? null : id)))
-      .catch((err) => {
-        console.error(errorLabel, err);
-        setUnsavedSessionId(session.id);
-      });
-  }, []);
+  const showSession = useCallback(
+    (session: Session | null): void => {
+      currentIdRef.current = session?.id ?? null;
+      store.release([currentIdRef.current, analysisSessionIdRef.current]);
+      setCurrentSession(session);
+      if (session) localStorage.setItem(CURRENT_SESSION_ID_KEY, session.id);
+      else localStorage.removeItem(CURRENT_SESSION_ID_KEY);
+    },
+    [store]
+  );
 
   /**
-   * Apply a change to the current session: React state + IndexedDB.
-   * The new session is computed from the latest committed state (refs) OUTSIDE any
-   * setState updater, so saveSession/setSessions never run inside an updater
-   * (React calls updaters twice in StrictMode). The refs are advanced immediately
-   * so that several updates in the same tick chain correctly.
+   * Change an open session: memory at once (several changes in the same tick chain correctly),
+   * React state, then the browser storage. Never inside a setState updater: React calls updaters
+   * twice in StrictMode.
    */
-  const updateCurrentSession = useCallback(
-    (change: (session: Session) => Session, errorLabel: string): void => {
-      const current = currentSessionRef.current;
-      if (!current) return;
-      const updated: Session = { ...change(current), updated_at: new Date().toISOString() };
-      currentSessionRef.current = updated;
-      sessionsRef.current = sessionsRef.current.map((s) => (s.id === updated.id ? updated : s));
+  const updateSession = useCallback(
+    (id: string | null, change: (session: Session) => Session, errorLabel: string): void => {
+      const session = id && store.get(id);
+      if (!session) return;
+      const updated: Session = { ...change(session), updated_at: new Date().toISOString() };
 
-      persist(updated, errorLabel);
-      setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      setCurrentSession(updated);
+      store
+        .update(updated)
+        .then(() =>
+          setUnsavedIds((ids) =>
+            ids.has(updated.id) ? new Set([...ids].filter((other) => other !== updated.id)) : ids
+          )
+        )
+        .catch((err) => {
+          console.error(errorLabel, err);
+          setUnsavedIds((ids) => new Set(ids).add(updated.id));
+        });
+
+      const summary = summarizeSession(updated);
+      setSessions((prev) => prev.map((s) => (s.id === updated.id ? summary : s)));
+      if (currentIdRef.current === updated.id) setCurrentSession(updated);
     },
-    [persist]
+    [store]
+  );
+
+  const updateCurrentSession = useCallback(
+    (change: (session: Session) => Session, errorLabel: string): void =>
+      updateSession(currentIdRef.current, change, errorLabel),
+    [updateSession]
   );
 
   useEffect(() => {
     const loadData = async () => {
       try {
         const [loadedSessions, loadedFavorites] = await Promise.all([
-          getAllSessions(),
+          listSessions(),
           getAllFavoriteConfigs(),
         ]);
 
-        const validSessions = loadedSessions.filter((session) => {
-          return session.images !== null || session.runs.length > 0;
-        });
+        const validSessions = loadedSessions.filter(
+          (session) => session.imageStats !== null || session.runCount > 0
+        );
 
         setSessions(validSessions);
         setFavoriteConfigs(loadedFavorites);
 
         const currentSessionId = localStorage.getItem(CURRENT_SESSION_ID_KEY);
         if (currentSessionId) {
-          const session = validSessions.find((s) => s.id === currentSessionId);
-          if (session) {
-            setCurrentSession(session);
-          } else {
-            setCurrentSession(null);
-            localStorage.removeItem(CURRENT_SESSION_ID_KEY);
-          }
+          const isListed = validSessions.some((s) => s.id === currentSessionId);
+          const session = isListed ? await store.open(currentSessionId) : null;
+          // Reading a large session takes a moment: the user may have left it meanwhile
+          if (localStorage.getItem(CURRENT_SESSION_ID_KEY) === currentSessionId)
+            showSession(session);
         }
       } catch (error) {
         console.error("Error loading data from IndexedDB:", error);
@@ -183,13 +196,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     loadData();
-  }, []);
-
-  useEffect(() => {
-    if (currentSession) {
-      localStorage.setItem(CURRENT_SESSION_ID_KEY, currentSession.id);
-    }
-  }, [currentSession]);
+  }, [showSession, store]);
 
   const createSession = useCallback(async (): Promise<Session> => {
     const newSession: Session = {
@@ -203,39 +210,32 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       runs: [],
     };
 
-    await saveSession(newSession);
-    sessionsRef.current = [...sessionsRef.current, newSession];
-    currentSessionRef.current = newSession;
-    setSessions((prev) => [...prev, newSession]);
-    setCurrentSession(newSession);
+    await store.add(newSession);
+    setSessions((prev) => [...prev, summarizeSession(newSession)]);
+    showSession(newSession);
 
     return newSession;
-  }, []);
+  }, [showSession, store]);
 
-  const loadSession = useCallback(async (id: string): Promise<void> => {
-    const session = sessionsRef.current.find((s) => s.id === id);
-    if (session) {
-      currentSessionRef.current = session;
-      setCurrentSession(session);
-    }
-  }, []);
+  const loadSession = useCallback(
+    async (id: string): Promise<void> => {
+      const session = await store.open(id);
+      if (!session) throw new Error("This session no longer exists");
+      showSession(session);
+    },
+    [showSession, store]
+  );
 
-  const unsetCurrentSession = useCallback(() => {
-    currentSessionRef.current = null;
-    setCurrentSession(null);
-    localStorage.removeItem(CURRENT_SESSION_ID_KEY);
-  }, []);
+  const unsetCurrentSession = useCallback(() => showSession(null), [showSession]);
 
-  const deleteSession = useCallback(async (id: string): Promise<void> => {
-    await deleteSessionFromDB(id);
-    sessionsRef.current = sessionsRef.current.filter((s) => s.id !== id);
-    setSessions((prev) => prev.filter((s) => s.id !== id));
-    if (currentSessionRef.current?.id === id) {
-      currentSessionRef.current = null;
-      localStorage.removeItem(CURRENT_SESSION_ID_KEY);
-      setCurrentSession(null);
-    }
-  }, []);
+  const deleteSession = useCallback(
+    async (id: string): Promise<void> => {
+      await store.delete(id);
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      if (currentIdRef.current === id) showSession(null);
+    },
+    [showSession, store]
+  );
 
   const updateSessionConfig = useCallback(
     async (config: OpticalConfig): Promise<void> => {
@@ -266,7 +266,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   const runAnalysis = useCallback(
     async (flags: SearchFlags, options: RunOptions): Promise<AnalysisRun> => {
-      const session = currentSessionRef.current;
+      const session = currentIdRef.current && store.get(currentIdRef.current);
       if (!session) throw new Error("No current session");
       if (!session.images || !session.images.images) {
         throw new Error("Images not loaded in the current session");
@@ -280,12 +280,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (options.startRunId && !parent) {
         throw new Error("The run to start from no longer exists");
       }
-      const config = parent
-        ? seedFromRun(session.currentConfig, parent)
-        : withoutSeed(session.currentConfig);
+      const config = parent ? seedFromRun(session.currentConfig, parent) : session.currentConfig;
 
       const jobId = generateUUID();
       analysisJobIdRef.current = jobId;
+      analysisSessionIdRef.current = session.id;
       try {
         const response = await searchPhase({
           images: session.images.images,
@@ -307,26 +306,20 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           log: log?.length ? log : undefined,
         };
 
-        // Append to the latest state of the session (edits made during the run are kept)
-        const updated_at = new Date().toISOString();
-        const appendRun = (s: Session): Session =>
-          s.id === session.id ? { ...s, runs: [...s.runs, run], updated_at } : s;
-
-        const latest = sessionsRef.current.find((s) => s.id === session.id);
-        sessionsRef.current = sessionsRef.current.map(appendRun);
-        if (currentSessionRef.current) {
-          currentSessionRef.current = appendRun(currentSessionRef.current);
-        }
-        if (latest) persist(appendRun(latest), "Failed to save analysis run:");
-        setSessions((prev) => prev.map(appendRun));
-        setCurrentSession((current) => (current ? appendRun(current) : current));
+        // Added to the latest state of the session: edits made during the run are kept
+        updateSession(
+          session.id,
+          (latest) => ({ ...latest, runs: [...latest.runs, run] }),
+          "Failed to save analysis run:"
+        );
 
         return run;
       } finally {
         analysisJobIdRef.current = null;
+        analysisSessionIdRef.current = null;
       }
     },
-    [persist]
+    [store, updateSession]
   );
 
   const cancelAnalysis = useCallback(async (): Promise<void> => {
@@ -372,7 +365,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!favorite) return;
       updateCurrentSession((current) => {
         const currentImageCount = current.images?.images.length ?? 0;
-        const configToApply = withoutSeed(favorite.config);
+        const configToApply = { ...favorite.config };
 
         // Adjust defoc_z array if image count doesn't match
         if (currentImageCount !== favorite.imageCount) {
@@ -404,65 +397,58 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, []);
 
   const exportSession = useCallback(
-    (id: string) => {
-      const session = sessions.find((s) => s.id === id);
+    async (id: string): Promise<void> => {
+      const session = await store.read(id);
       if (!session) return;
-
-      const dataStr = JSON.stringify(session, null, 2);
-      const blob = new Blob([dataStr], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `session_${session.name}_${new Date().toISOString()}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      download(
+        sessionToBlob(session),
+        `session_${session.name}_${new Date().toISOString()}.json`,
+        "application/json"
+      );
     },
-    [sessions]
+    [store]
   );
 
-  const importSession = useCallback(async (file: File): Promise<void> => {
-    try {
-      const text = await file.text();
-      const session: Session = JSON.parse(text);
+  const importSession = useCallback(
+    async (file: File): Promise<void> => {
+      try {
+        const session = await readSessionFile(file);
+        const imported: Session = {
+          ...session,
+          id: generateUUID(),
+          name: `${session.name} (imported)`,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
 
-      if (!session.id || !session.images || !session.currentConfig) {
-        throw new Error("Invalid session file format");
+        await store.add(imported);
+        setSessions((prev) => [...prev, summarizeSession(imported)]);
+        showSession(imported);
+      } catch (error) {
+        console.error("Error importing session:", error);
+        alert(
+          error instanceof IndexedDBError
+            ? "Failed to import session: the browser refused to store it (probably no space left)."
+            : "Failed to import session. Please check the file format."
+        );
       }
+    },
+    [showSession, store]
+  );
 
-      const imported: Session = {
-        ...session,
-        currentConfig: withoutSeed(session.currentConfig),
-        id: generateUUID(),
-        name: `${session.name} (imported)`,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-
-      await saveSession(imported);
-      sessionsRef.current = [...sessionsRef.current, imported];
-      currentSessionRef.current = imported;
-      setSessions((prev) => [...prev, imported]);
-      setCurrentSession(imported);
-    } catch (error) {
-      console.error("Error importing session:", error);
-      alert("Failed to import session. Please check the file format.");
+  const exportAllSessions = useCallback(async (): Promise<void> => {
+    async function* everySession(): AsyncGenerator<Session> {
+      for (const { id } of sessions) {
+        const session = await store.read(id);
+        if (session) yield session;
+      }
     }
-  }, []);
-
-  const exportAllSessions = useCallback(() => {
-    const dataStr = JSON.stringify({ sessions, favoriteConfigs }, null, 2);
-    const blob = new Blob([dataStr], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `phase_diversity_backup_${new Date().toISOString()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, [sessions, favoriteConfigs]);
+    download(
+      await backupToBlob(everySession(), favoriteConfigs),
+      `phase_diversity_backup_${new Date().toISOString()}.json`,
+      "application/json"
+    );
+  }, [sessions, favoriteConfigs, store]);
 
   const value: SessionContextType = {
     // Read-only state
@@ -470,7 +456,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     currentSession,
     favoriteConfigs,
     isLoading,
-    isUnsaved: unsavedSessionId !== null && unsavedSessionId === currentSession?.id,
+    isUnsaved: currentSession !== null && unsavedIds.has(currentSession.id),
 
     // Session management
     createSession,

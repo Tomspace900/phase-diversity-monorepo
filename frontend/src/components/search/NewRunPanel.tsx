@@ -60,15 +60,11 @@ const StartNotice: React.FC<{
   imageCount: number;
   onStartFromSetup: () => void;
 }> = ({ check, runNumber, nextNumber, imageCount, onStartFromSetup }) => {
-  const { replaced, basis, unknownBasis, imageCount: runImages } = check;
+  const { replaced, basis, imageCount: runImages } = check;
   const lines: string[] = [];
   if (runImages !== null)
     lines.push(
       `Run ${runNumber} was fitted on ${runImages} images, the session has ${imageCount}: run ${nextNumber} cannot start from it.`
-    );
-  else if (unknownBasis)
-    lines.push(
-      `Run ${runNumber} was computed by an old version: run ${nextNumber} cannot start from it.`
     );
   else if (basis.length > 0)
     lines.push(

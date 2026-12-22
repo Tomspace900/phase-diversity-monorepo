@@ -50,15 +50,10 @@ export function buildRunNodes(runs: AnalysisRun[]): RunNode[] {
     node.origin = "run";
     parent.children.push(node);
 
-    // χ² of the fit, only between runs fitted with the same weighting (old runs: none)
+    // χ² of the fit, only between runs fitted with the same weighting
     const parentChi2 = runChi2(parent.run);
     const chi2 = runChi2(node.run);
-    if (
-      parentChi2 !== null &&
-      chi2 !== null &&
-      parentChi2 > 0 &&
-      chi2Weighting(parent.run) === chi2Weighting(node.run)
-    ) {
+    if (parentChi2 > 0 && chi2Weighting(parent.run) === chi2Weighting(node.run)) {
       node.chi2DeltaPct = ((chi2 - parentChi2) / parentChi2) * 100;
       node.status = statusOf(node.chi2DeltaPct);
     }

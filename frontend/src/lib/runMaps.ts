@@ -13,13 +13,9 @@ const phaseCache = new WeakMap<number[][], DisplayMap>();
 /** Phase over the pupil (nm), transparent outside it */
 export const phaseDisplay = (results: PhaseResults, kind: PhaseKind = "notiltdef"): DisplayMap => {
   const map = phaseArray(results, kind);
-  if (!map?.length) return [];
   let z = phaseCache.get(map);
   if (!z) {
-    z = maskOutsidePupil(
-      toDisplay(map),
-      results.pupilmap?.length ? toDisplay(results.pupilmap) : undefined
-    );
+    z = maskOutsidePupil(toDisplay(map), toDisplay(results.pupilmap));
     phaseCache.set(map, z);
   }
   return z;

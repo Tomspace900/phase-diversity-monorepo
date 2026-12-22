@@ -12,7 +12,7 @@ import {
   ConfirmDialog,
   getCurrentSessionStatus,
 } from "../components/common";
-import type { Session } from "../types/session";
+import type { SessionSummary } from "../types/session";
 import { runWfeNm } from "../lib/runMetrics";
 import type { SessionStatus } from "@/components/common/StatusBadge";
 import { cn, getPupilTypeLabel, getBasisLabel } from "@/lib/utils";
@@ -82,14 +82,14 @@ const SessionsPage: React.FC = () => {
     }
   };
 
-  const getNextStep = (session: Session): string => {
+  const getNextStep = (session: SessionSummary): string => {
     const status = getCurrentSessionStatus(session);
     if (status === "needs-images") return "/upload";
-    if (status === "completed" || session.runs.length > 0) return "/search";
+    if (status === "completed") return "/search";
     return "/setup";
   };
 
-  const handleOpenSession = async (session: Session): Promise<void> => {
+  const handleOpenSession = async (session: SessionSummary): Promise<void> => {
     try {
       await loadSession(session.id);
       navigate(getNextStep(session));
@@ -98,7 +98,7 @@ const SessionsPage: React.FC = () => {
     }
   };
 
-  const getSessionStatus = (session: Session): { status: SessionStatus; label: string } => {
+  const getSessionStatus = (session: SessionSummary): { status: SessionStatus; label: string } => {
     const status = getCurrentSessionStatus(session);
 
     switch (status) {
@@ -147,7 +147,7 @@ const SessionsPage: React.FC = () => {
           {sortedSessions.map((session) => {
             const { status, label } = getSessionStatus(session);
             const config = session.currentConfig;
-            const lastRun = session.runs.length > 0 ? session.runs[session.runs.length - 1] : null;
+            const lastRun = session.lastRun;
             const lastRunWfe = lastRun ? runWfeNm(lastRun) : null;
 
             // Config labels
@@ -188,17 +188,17 @@ const SessionsPage: React.FC = () => {
                           <div className="flex items-center gap-1.5">
                             <HugeiconsIcon icon={Image02Icon} className="h-3 w-3" />
                             <span>
-                              {session.images
-                                ? `${session.images.stats.shape[0]} images (${session.images.stats.shape[1]}×${session.images.stats.shape[2]})`
+                              {session.imageStats
+                                ? `${session.imageStats.shape[0]} images (${session.imageStats.shape[1]}×${session.imageStats.shape[2]})`
                                 : "No images"}
                             </span>
                           </div>
-                          {session.runs.length > 0 && (
+                          {session.runCount > 0 && (
                             <div className="flex items-center gap-1.5">
                               <HugeiconsIcon icon={Chart03Icon} className="h-3 w-3" />
                               <span>
-                                {session.runs.length} run
-                                {session.runs.length > 1 ? "s" : ""}
+                                {session.runCount} run
+                                {session.runCount > 1 ? "s" : ""}
                               </span>
                             </div>
                           )}
@@ -289,7 +289,7 @@ const SessionsPage: React.FC = () => {
                             <div>
                               <span className="text-muted-foreground">Modes</span>
                               <p className="text-foreground font-mono font-medium">
-                                {lastRun.response.results.phase?.length || 0}
+                                {lastRun.response.results.phase.length}
                               </p>
                             </div>
                           </div>

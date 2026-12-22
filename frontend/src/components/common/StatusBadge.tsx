@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { type Session } from "@/types/session";
+import { type SessionSummary } from "@/types/session";
 import {
   CancelCircleIcon,
   Chart03Icon,
@@ -13,14 +13,11 @@ import React from "react";
 export type SessionStatus = "needs-images" | "ready" | "running" | "completed" | "error";
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const getCurrentSessionStatus = (session: Session | null): SessionStatus => {
+export const getCurrentSessionStatus = (session: SessionSummary | null): SessionStatus => {
   if (!session) return "error";
 
-  const hasImages = session.images !== null && session.images.images.length > 0;
-  const hasRuns = session.runs.length > 0;
-
-  if (hasRuns) return "completed";
-  if (hasImages) return "ready";
+  if (session.runCount > 0) return "completed";
+  if (session.imageStats) return "ready";
   return "needs-images";
 };
 

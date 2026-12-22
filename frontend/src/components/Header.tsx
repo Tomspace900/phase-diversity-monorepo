@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { getCurrentSessionStatus } from "@/components/common";
+import { summarizeSession } from "@/lib/sessionSummary";
 import { focusRingInset } from "@/components/kit/styles";
 import { FavoritesManager } from "@/components/setup";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -24,7 +25,7 @@ export const Header: React.FC = () => {
   const canAccessStep = (path: string): boolean => {
     if (path === "/") return true;
     if (!currentSession) return false;
-    const status = getCurrentSessionStatus(currentSession);
+    const status = getCurrentSessionStatus(summarizeSession(currentSession));
     if (path === "/upload") return true;
     if (path === "/setup") return status !== "needs-images";
     if (path === "/search") return status !== "needs-images" && status !== "error";

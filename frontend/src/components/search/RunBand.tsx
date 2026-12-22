@@ -58,7 +58,7 @@ const RunCell: React.FC<{
       </span>
       <span className="flex w-full items-center justify-between gap-2 font-mono text-[12px] leading-[18px] whitespace-nowrap">
         <span title={CHI2_TOOLTIP} className="truncate">
-          χ²/nfree {chi2 === null ? "n/a" : chi2Text(chi2)}
+          χ²/nfree {chi2Text(chi2)}
         </span>
         <Chi2Tag node={node} onPrimary={isOpen} />
       </span>

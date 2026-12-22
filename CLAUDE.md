@@ -119,7 +119,10 @@ phase-diversity/
 │   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
 │   │   │   └── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
 │   │   ├── lib/
-│   │   │   ├── indexedDB.ts   # IndexedDB wrapper utilities
+│   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
+│   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
+│   │   │   ├── storedArrays.ts  # Nested lists <-> typed arrays (storage only)
+│   │   │   ├── sessionFile.ts   # JSON export / import of sessions, run by run
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
 │   │   │   ├── raster.ts      # Same convention for the small canvas maps (+ vitest guard)
 │   │   │   ├── runMetrics.ts  # WFE (nm), χ², mode / Zernike names
@@ -173,7 +176,7 @@ default `localhost`). The command's options set the `PD_*` ones.
 **Tests:**
 
 ```bash
-cd frontend && npm test              # vitest (orientation guard, run tree, mode names)
+cd frontend && npm test              # vitest (orientation guard, run tree, storage)
 cd frontend && npm run check         # type-check + lint (0 warnings) + prettier
 MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in .venv
 MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
@@ -313,7 +316,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   1/variance with `estimate_snr`, 0 above `saturation_limit`); the UI shows the reduced χ² =
   χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, read
   from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. Runs are
-  only compared (Δ%, improved/degraded) with the same weighting; runs without it show "n/a" —
+  only compared (Δ%, improved/degraded) with the same weighting; otherwise "n/a" —
   never substitute another metric.
 - Fitted modes: 10 by default (`nb_modes`), mode 1-3 = tip, tilt, defocus; in the `zernike`
   basis fitted mode k is Noll Z(k+1) (the basis starts at Z2)
@@ -325,11 +328,33 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 **SessionContext** ([frontend/src/contexts/SessionContext.tsx](frontend/src/contexts/SessionContext.tsx)):
 
 - Central state manager using React Context API
-- Persists everything to IndexedDB (sessions, configs, runs, favorites)
+- Persists everything to IndexedDB (sessions, configs, runs, favorites), see "Browser storage"
+- `sessions` holds summaries (`SessionSummary`: no images, no maps); only `currentSession` is entirely in
+  memory (about 20 MB per run of 10 images of 256 × 256), read when it is opened
 - Only `current_session_id` stored in localStorage for quick access
 - Provides hooks: `useSession()` for all pages
 - All state update methods are async (await pattern)
-- Handles quota exceeded errors gracefully
+- `isUnsaved`: the browser refused to store the last changes (quota). They stay in memory and are tried
+  again with the next change
+
+**Browser storage** (`lib/indexedDB.ts`):
+
+- `sessions`: one light record (setup, preview, information about the images); `images`: one record per
+  uploaded image; `runs`: one record per run, key `[session_id, id]` (an imported session keeps its run
+  ids), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
+  runs or pixels back in the session record.
+- `saveSession(before, after)` writes what differs **by reference** from the last state that was really
+  written: never change a session, a run or an image in place. Go through `SessionStore`.
+- Typed arrays exist only in the database; the app, the exports and the API get plain nested lists.
+  Maps and images of the **results** (`RUN_ARRAY_KEYS`) are Float32: displayed and exported only,
+  relative error 6e-8. **Uploaded images** go back to the core at each run: Float32 only when it changes
+  no value, else Float64. Everything else (coefficients, fitted values, statistics) stays as is, in
+  double precision. A new large array of the results must be added to `RUN_ARRAY_KEYS`.
+- **No migration** while the app has no users: after a change of the schema or of the stored data,
+  increment `DB_VERSION`, everything stored is erased. No code for data or files of earlier versions, no
+  optional field for "old runs".
+- Exported session = plain JSON with one run per line, written and read run by run: 20 runs exceed the
+  longest string of the browser (no `JSON.stringify` or `file.text()` of a whole session).
 
 ### React Pages
 
@@ -342,8 +367,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   `SearchContext`, in memory: opening a run never writes the session.
 - **Start of a run**: `runAnalysis(flags, { startRunId })` seeds the config **at launch**
   (`seedFromRun`: the `initial_*` fields, basis fingerprint included) and sets `parent_run_id`.
-  `Session.currentConfig` is the setup alone: `withoutSeed` cleans it when a session or a favorite is
-  loaded and at each launch.
+  `Session.currentConfig` is the setup alone, it never holds `initial_*` values.
 - The fitted values of the opened run **replace** defocus, illumination and object size typed in
   Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
 - **Log**: the lines received during a run are stored with it (`AnalysisRun.log`, optional).
@@ -356,8 +380,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
   share one grey scale.
 - **Tag of χ²**: `runUtils` decides (parent only, same weighting, 5 % threshold), `Chi2Tag` draws.
-- Browsers refuse to store a session above about 130 MB (10 images of 256 × 256: 5 runs); the page
-  then says "Session not saved" (`isUnsaved`).
+- When the browser has no space left for the session, the page says "Session not saved" (`isUnsaved`).
 
 ### Styling
 

@@ -66,9 +66,7 @@ export const basisSizeOf = (
   previewInfo?: ConfigInfo
 ): number | undefined => {
   if (config.basis === "zonal" || config.basis === "eigenfull")
-    return previewInfo?.basis_type === config.basis
-      ? (previewInfo.basis_size ?? previewInfo.phase_modes)
-      : undefined;
+    return previewInfo?.basis_type === config.basis ? previewInfo.basis_size : undefined;
   return config.basis === "zernike" ? config.Jmax - 1 : config.Jmax;
 };
 

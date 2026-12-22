@@ -102,7 +102,7 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({
         },
         {
           label: "Basis Size",
-          value: previewData.config_info.basis_size ?? previewData.config_info.phase_modes,
+          value: previewData.config_info.basis_size,
           precision: 0,
           color: "purple",
         },
@@ -175,7 +175,7 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({
           {showPreview && <StatsGrid title="Configuration Info" stats={previewStats} columns={2} />}
 
           {/* Algorithm warnings (Shannon sampling, many phase points, Zernike basis...) */}
-          {showPreview && previewData.warnings && previewData.warnings.length > 0 && (
+          {showPreview && previewData.warnings.length > 0 && (
             <Alert variant="warning" title="Algorithm warnings" size="sm">
               <ul className="max-h-48 space-y-2 overflow-y-auto">
                 {previewData.warnings.map((warning, idx) => (

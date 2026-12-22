@@ -245,8 +245,8 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
         >
           <StatusTag tone="error">Session not saved</StatusTag>
           <span>
-            It is probably too large for the browser: the last runs will be lost when this page is
-            closed. Export the runs to keep (Parameters), or delete some.
+            The browser refused to store the last changes, probably for lack of space: they will be
+            lost when this page is closed. Export the runs to keep (Parameters), or delete some.
           </span>
         </p>
       )}

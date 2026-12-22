@@ -47,29 +47,15 @@ describe("equivalent mode pairs", () => {
 });
 
 describe("per-mode nm rms shown in the UI", () => {
-  const ttd = {
-    tip: { nm_rms: -3, lambda_D: 0, pixels: 0, mm: 0 },
-    tilt: { nm_rms: 7, lambda_D: 0, pixels: 0, mm: 0 },
-    defocus: { nm_rms: 1, pixels: 0, mm: 0 },
-  };
-  const make = (nm: PhaseResults["phase_nm_rms"]) =>
-    ({ phase_nm_rms: nm, tiptilt_defocus_stats: ttd }) as unknown as PhaseResults;
+  const make = (nm: PhaseResults["phase_nm_rms"]) => ({ phase_nm_rms: nm }) as PhaseResults;
 
-  it("uses the backend per_mode array when present", () => {
+  it("is the per_mode array of the backend", () => {
     expect(modeNmRms(make({ weighted: [1, 2, 3, 4], raw: [], per_mode: [9, 8, 7, 4] }))).toEqual([
       9, 8, 7, 4,
     ]);
   });
 
-  it("rebuilds modes 1-3 from the core's tip/tilt/defocus values for older runs", () => {
-    expect(modeNmRms(make({ weighted: [-3.2, 7.9, 0.9, 40, -12], raw: [] }))).toEqual([
-      -3, 7, 1, 40, -12,
-    ]);
-    expect(modeNmRms(make({ weighted: [5, 6], raw: [] }))).toEqual([-3, 7]);
-  });
-
-  it("has no values without per-mode nm rms (zonal basis, runs before Lot 3)", () => {
+  it("has no values in the zonal basis", () => {
     expect(modeNmRms(make(null))).toBeNull();
-    expect(modeNmRms(make(undefined))).toBeNull();
   });
 });

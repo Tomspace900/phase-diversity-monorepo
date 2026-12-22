@@ -27,14 +27,13 @@ describe("buildRunNodes", () => {
     expect([a.status, b.status]).toEqual(["neutral", "improved"]);
   });
 
-  it("never compares runs without χ² or fitted with another weighting", () => {
+  it("never compares runs fitted with another weighting", () => {
     const nodes = buildRunNodes([
-      makeRun("old", { chi2: null }),
-      makeRun("new", { parent: "old", chi2: 3 }),
+      makeRun("new", { chi2: 3 }),
       makeRun("snr", { parent: "new", chi2: 1, snr: true }),
       makeRun("snr2", { parent: "snr", chi2: 0.5, snr: true }),
     ]);
-    expect(nodes.map((n) => n.status)).toEqual([null, null, null, "improved"]);
+    expect(nodes.map((n) => n.status)).toEqual([null, null, "improved"]);
   });
 
   it("tells a deleted parent from the initial setup", () => {

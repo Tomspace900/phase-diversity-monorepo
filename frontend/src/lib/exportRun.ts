@@ -6,18 +6,8 @@
  * - CSV: modal coefficients, one row per mode.
  */
 import type { AnalysisRun, Session } from "../types/session";
+import { download } from "./download";
 import { CORE_NORMALISED_MODES, modeName, modeNmRms } from "./runMetrics";
-
-const download = (content: string, filename: string, mime: string): void => {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-};
 
 const baseName = (run: AnalysisRun, session: Session | null): string => {
   const stamp = run.timestamp.replace(/[:.]/g, "-");
@@ -49,12 +39,12 @@ export const exportRunJSON = (run: AnalysisRun, session: Session | null): void =
       phase_coefficients_basis_units: r.phase,
       // Signed RMS (nm) of each mode over the pupil: weighted by the pupil illumination (the core's
       // "Weighted" RMS, as rms_nm.weighted_*; the value shown in the UI) and raw (np.std)
-      phase_coefficients_nm_rms: r.phase_nm_rms ?? null,
+      phase_coefficients_nm_rms: r.phase_nm_rms,
       // nm rms per mode as shown in the UI: modes 1-3 = core's Zernike-normalised tip/tilt/defocus
       // (tiptilt_defocus), modes >= 4 = weighted
       phase_coefficients_nm_rms_displayed: modeNmRms(r),
       // Criterion minimised by search_phase: chi2 = Σ w·(observed − model)², reduced_chi2 = chi2/nfree
-      fit_criterion: r.fit_criterion ?? null,
+      fit_criterion: r.fit_criterion,
       rms_nm: r.rms_stats,
       tiptilt_defocus: r.tiptilt_defocus_stats,
       defoc_z_m: r.defoc_z,
@@ -75,8 +65,8 @@ export const exportRunJSON = (run: AnalysisRun, session: Session | null): void =
 export const exportCoefficientsCSV = (run: AnalysisRun, session: Session | null): void => {
   // nm_rms: value shown in the UI (modes 1-3 = core's Zernike-normalised tip/tilt/defocus,
   // modes >= 4 = weighted); nm_rms_weighted / nm_rms_raw: signed RMS of the mode's phase over the
-  // pupil for every mode (weighted by the pupil illumination / np.std). Empty for runs computed
-  // before they existed or for the zonal basis.
+  // pupil for every mode (weighted by the pupil illumination / np.std). Empty for the
+  // zonal basis.
   const results = run.response.results;
   const shown = modeNmRms(results);
   const nmRms = results.phase_nm_rms;

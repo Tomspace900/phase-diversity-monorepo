@@ -1,38 +1,13 @@
 /** Start of a run: from the initial setup, or from the result of a previous run */
 import type { AnalysisRun, OpticalConfig } from "../types/session";
 
-const SEED_KEYS = [
-  "initial_phase",
-  "initial_basis_fingerprint",
-  "initial_illum",
-  "initial_defoc_z",
-  "initial_optax_x",
-  "initial_optax_y",
-  "initial_focscale",
-  "initial_object_fwhm_pix",
-  "initial_amplitude",
-  "initial_background",
-] as const;
-
-/**
- * The setup alone. Sessions and favorites saved before the redesign may hold the values of a
- * continued run in their setup: they never start a run.
- */
-export const withoutSeed = (config: OpticalConfig): OpticalConfig => {
-  const clean: Record<string, unknown> = { ...config };
-  for (const key of [...SEED_KEYS, "continued_from_run_id"]) delete clean[key];
-  return clean as unknown as OpticalConfig;
-};
-
 /** The setup, started from the result of a run instead of its own initial values */
 export const seedFromRun = (config: OpticalConfig, run: AnalysisRun): OpticalConfig => {
   const { results, config_info } = run.response;
   return {
-    ...withoutSeed(config),
+    ...config,
     initial_phase: results.phase,
-    // Runs from before Lot 3 have no fingerprint: their (non-reproducible) basis cannot
-    // be matched, so the backend refuses to continue them
-    initial_basis_fingerprint: config_info.basis_fingerprint ?? "none",
+    initial_basis_fingerprint: config_info.basis_fingerprint,
     initial_illum: results.illum,
     initial_defoc_z: results.defoc_z,
     initial_optax_x: results.optax_x,
@@ -44,7 +19,7 @@ export const seedFromRun = (config: OpticalConfig, run: AnalysisRun): OpticalCon
   };
 };
 
-type SetupKey = Exclude<keyof OpticalConfig, (typeof SEED_KEYS)[number]>;
+type SetupKey = Exclude<keyof OpticalConfig, `initial_${string}`>;
 
 const SETUP_LABELS: Record<SetupKey, string> = {
   xc: "centre x",
@@ -140,8 +115,6 @@ export interface StartCheck {
   replaced: string[];
   /** Changes that put the modes of the run in another basis: the backend refuses such a start */
   basis: string[];
-  /** Run computed before reproducible bases: it cannot be continued */
-  unknownBasis: boolean;
   /** Images of the run, when the session no longer has the same number */
   imageCount: number | null;
 }
@@ -168,7 +141,6 @@ export const checkStart = (
         : SETUP_LABELS[key]
     ),
     basis: labels(basisKeys),
-    unknownBasis: !config_info.basis_fingerprint,
     imageCount: results.defoc_z.length !== imageCount ? results.defoc_z.length : null,
   };
 };

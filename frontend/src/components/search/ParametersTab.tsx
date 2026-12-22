@@ -100,9 +100,9 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
   const { rms_stats: rms, tiptilt_defocus_stats: ttd, fit_criterion: fit, saturation } = results;
   const nm = modeNmRms(results);
   const modes = fittedModes(run);
-  const limit = saturation?.limit ?? run.flags.saturation_limit ?? null;
+  const limit = saturation.limit;
   const fitted = FIT_FLAGS.filter((f) => run.flags[f.key]).map((f) => f.label.toLowerCase());
-  const basisSize = info.basis_size ?? info.phase_modes;
+  const basisSize = info.basis_size;
 
   return (
     <>
@@ -121,25 +121,18 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
 
         <Section title="Fit criterion">
           <Values>
-            {fit ? (
-              <div title={CHI2_TOOLTIP}>
-                <KeyValue
-                  label="χ²/nfree"
-                  value={fit.reduced_chi2 === null ? "n/a" : formatChi2(fit.reduced_chi2)}
-                />
-                <KeyValue label="χ² = Σ w·(observed − model)²" value={formatChi2(fit.chi2)} />
-                <KeyValue
-                  label="nfree = valid pixels − fitted values"
-                  value={`${fit.nfree} (${fit.nfit} fitted)`}
-                />
-                <KeyValue
-                  label="Weights"
-                  value={fit.uniform_weights ? "uniform, w = 1" : "1/variance, SNR estimated"}
-                />
-              </div>
-            ) : (
-              <KeyValue label="χ²/nfree" value="n/a, run of an old version" />
-            )}
+            <div title={CHI2_TOOLTIP}>
+              <KeyValue label="χ²/nfree" value={formatChi2(fit.reduced_chi2)} />
+              <KeyValue label="χ² = Σ w·(observed − model)²" value={formatChi2(fit.chi2)} />
+              <KeyValue
+                label="nfree = valid pixels − fitted values"
+                value={`${fit.nfree} (${fit.nfit} fitted)`}
+              />
+              <KeyValue
+                label="Weights"
+                value={fit.uniform_weights ? "uniform, w = 1" : "1/variance, SNR estimated"}
+              />
+            </div>
           </Values>
         </Section>
 
@@ -201,7 +194,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
               "Amplitude",
               "Background, ADU",
               "Optical axis x, y, px",
-              ...(saturation && limit !== null ? ["Excluded px"] : []),
+              ...(limit !== null ? ["Excluded px"] : []),
             ]}
             rows={results.defoc_z.map((z, i) => [
               <span key="defocus" className="font-mono">
@@ -212,7 +205,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
               results.optax_pixels
                 ? `${fixed(results.optax_pixels.x[i], 2)}, ${fixed(results.optax_pixels.y[i], 2)}`
                 : "n/a",
-              ...(saturation && limit !== null ? [saturation.saturated_pixels[i]] : []),
+              ...(limit !== null ? [saturation.saturated_pixels[i]] : []),
             ])}
           />
         </Section>

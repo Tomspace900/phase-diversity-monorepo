@@ -1,4 +1,4 @@
-import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
+import type { AnalysisRun, ConfigInfo, PhaseResults, RunSummary } from "../types/session";
 import { signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
@@ -7,9 +7,8 @@ const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" }
 export const modeLabel = (mode: number): string => MODE_NAMES[mode] ?? "";
 
 /** Headline wavefront error used to compare runs: weighted RMS without tip/tilt/defocus (nm) */
-export const runWfeNm = (run: AnalysisRun): number | null => {
-  const v = run.response.results.rms_stats?.weighted_notiltdef;
-  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+export const runWfeNm = (run: RunSummary): number | null => {
+  const v = run.response.results.rms_stats.weighted_notiltdef;
   // Phase not fitted (and no inherited phase): 0 nm would be misleading
   if (v === 0 && !run.flags.phase_flag) return null;
   return v;
@@ -17,17 +16,15 @@ export const runWfeNm = (run: AnalysisRun): number | null => {
 
 /**
  * Reduced χ² of the fit: the criterion minimised by search_phase (Σ w·(observed − model)² /
- * nfree, as lmfit prints it). Null for runs computed before it was returned.
+ * nfree, as lmfit prints it).
  */
-export const runChi2 = (run: AnalysisRun): number | null => {
-  const v = run.response.results.fit_criterion?.reduced_chi2;
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-};
+export const runChi2 = (run: AnalysisRun): number =>
+  run.response.results.fit_criterion.reduced_chi2;
 
 /** Fit weighting of a run (uniform or SNR weights, pixels excluded): χ² only compare within one */
-export const chi2Weighting = (run: AnalysisRun): string | null => {
+export const chi2Weighting = (run: AnalysisRun): string => {
   const fc = run.response.results.fit_criterion;
-  return fc ? `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}` : null;
+  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}`;
 };
 
 export const CHI2_TOOLTIP =
@@ -91,7 +88,7 @@ export const modeName = (mode: number, basis: string): string => {
 
 /** Warning when fitting n modes keeps only one mode of an equivalent pair, else null */
 export const pairSplitWarning = (n: number, info: ConfigInfo | undefined): string | null =>
-  info?.pair_splitting_modes?.includes(n)
+  info?.pair_splitting_modes.includes(n)
     ? `Modes ${n} and ${n + 1} are an equivalent pair: fitting only mode ${n} makes the result ` +
       `depend on an arbitrary choice. Prefer ${n - 1} or ${n + 1} modes.`
     : null;
@@ -102,26 +99,17 @@ export const CORE_NORMALISED_MODES = 3;
 /**
  * Per-mode nm rms shown in the UI and exports (decision of the core's author): modes 1-3 =
  * the core's tip/tilt/defocus values (Zernike-normalised, tiptilt_defocus_stats), modes ≥ 4 =
- * weighted RMS of the mode over the pupil. Backend `phase_nm_rms.per_mode`; rebuilt from the
- * same fields for runs stored before it existed. Null without nm values (zonal, before Lot 3).
+ * weighted RMS of the mode over the pupil. Null for the zonal basis.
  */
-export const modeNmRms = (results: PhaseResults): number[] | null => {
-  const nm = results.phase_nm_rms;
-  if (!nm || !Array.isArray(nm.weighted)) return null;
-  if (Array.isArray(nm.per_mode)) return nm.per_mode;
-  const ttd = results.tiptilt_defocus_stats;
-  const core = [ttd?.tip?.nm_rms, ttd?.tilt?.nm_rms, ttd?.defocus?.nm_rms];
-  return nm.weighted.map((v, i) =>
-    i < CORE_NORMALISED_MODES && typeof core[i] === "number" ? (core[i] as number) : v
-  );
-};
+export const modeNmRms = (results: PhaseResults): number[] | null =>
+  results.phase_nm_rms?.per_mode ?? null;
 
 export interface ModeValues {
   values: number[];
   unit: "nm rms" | "basis units";
 }
 
-/** nm rms per mode, or the raw coefficients of the runs that have none (zonal, old runs) */
+/** nm rms per mode, or the raw coefficients in the zonal basis */
 export const modeValues = (results: PhaseResults): ModeValues => {
   const nm = modeNmRms(results);
   return nm && nm.length === results.phase.length

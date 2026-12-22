@@ -1,19 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { AnalysisRun } from "../types/session";
+import { makeRun } from "./__fixtures__/runs";
 import { laneLabels, layoutLanes } from "./runLanes";
 import { buildRunNodes, flattenRunTree, originText } from "./runUtils";
 
 /** parents[i] = number of the parent of run i + 1, 0 = initial setup, −1 = deleted run */
 const nodesOf = (parents: number[]) =>
   buildRunNodes(
-    parents.map(
-      (parent, i) =>
-        ({
-          id: `r${i + 1}`,
-          parent_run_id: parent === 0 ? undefined : parent < 0 ? "gone" : `r${parent}`,
-          flags: {},
-          response: { results: {} },
-        }) as unknown as AnalysisRun
+    parents.map((parent, i) =>
+      makeRun(`r${i + 1}`, {
+        parent: parent === 0 ? undefined : parent < 0 ? "gone" : `r${parent}`,
+      })
     )
   );
 

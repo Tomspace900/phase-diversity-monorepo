@@ -100,11 +100,11 @@ export interface ConfigInfo {
   data_format: string;
   basis_type: string;
   phase_modes: number; // size of the modal basis (same as basis_size)
-  basis_size?: number; // absent in runs stored before Lot 2
-  fitted_modes?: number; // modes actually fitted (core default 10); absent before Lot 2
-  basis_fingerprint?: string; // identifies the modal basis ("Continue" needs the same); absent before Lot 3
+  basis_size: number;
+  fitted_modes: number; // modes actually fitted (core default 10)
+  basis_fingerprint: string; // identifies the modal basis ("Continue" needs the same)
   // Numbers of fitted modes n that separate two equivalent modes (n and n + 1)
-  pair_splitting_modes?: number[];
+  pair_splitting_modes: number[];
 }
 
 export interface PreviewConfigResponse {
@@ -112,7 +112,7 @@ export interface PreviewConfigResponse {
   config_info: ConfigInfo;
   pupil_image: string; // base64 PNG
   illumination_image: string; // base64 PNG
-  warnings?: string[]; // algorithm warnings (absent in previews cached before Lot 2)
+  warnings: string[]; // algorithm warnings
 }
 
 export interface PhaseResults {
@@ -120,21 +120,20 @@ export interface PhaseResults {
   // Signed RMS (nm) of each fitted mode's phase over the pupil (sign = sign of the coefficient):
   // weighted = core's "Weighted" RMS (pupil-illumination weighted), raw = np.std; per_mode =
   // what the UI shows: modes 1-3 = core's Zernike-normalised tip/tilt/defocus
-  // (tiptilt_defocus_stats), modes >= 4 = weighted (use modeNmRms(), absent before 2026-12-21).
-  // Null for the zonal basis, absent in runs computed before Lot 3.
-  phase_nm_rms?: { weighted: number[]; raw: number[]; per_mode?: number[] } | null;
+  // (tiptilt_defocus_stats), modes >= 4 = weighted (use modeNmRms()).
+  // Null for the zonal basis.
+  phase_nm_rms: { weighted: number[]; raw: number[]; per_mode: number[] } | null;
   // Criterion minimised by search_phase (lmfit): chi2 = Σ w·(observed − model)² over all pixels,
   // w = fit weights (1, or 1/variance with estimate_snr; 0 above the saturation limit);
   // reduced_chi2 = chi2 / nfree, nfree = count(w ≠ 0) − nfit (the value lmfit prints).
-  // Absent in runs computed before 2026-12-21 (no other metric is substituted).
-  fit_criterion?: {
+  fit_criterion: {
     chi2: number;
     nfree: number;
     nfit: number;
-    reduced_chi2: number | null;
+    reduced_chi2: number;
     zero_weight_pixels: number;
     uniform_weights: boolean;
-  } | null;
+  };
   phase_map: number[][]; // 2D phase map (full, with tip-tilt-defocus)
   phase_map_notilt: number[][]; // 2D phase map without tip-tilt
   phase_map_notiltdef: number[][]; // 2D phase map without tip-tilt-defocus
@@ -152,8 +151,7 @@ export interface PhaseResults {
   origin_images: number[][][]; // processed input images used by diversity
   model_images: number[][][]; // fitted/retrieved PSF images
   image_differences: number[][][]; // input - retrieved differences (clipped to saturation limit if set)
-  saturation?: {
-    // absent in runs computed before the saturation feature
+  saturation: {
     limit: number | null; // raw ADU, null = no limit
     saturated_pixels: number[]; // per image, pixels excluded from the fit
     pixels_per_image: number; // size of the (cropped) image used by the fit
@@ -180,7 +178,7 @@ export interface SearchPhaseResponse {
   illumination_image: string; // base64 PNG
   results: PhaseResults;
   duration_ms: number;
-  warnings?: string[]; // non-blocking algorithm warnings (absent in runs stored before Lot 2)
+  warnings: string[]; // non-blocking algorithm warnings
 }
 
 export interface CachedPreview {
@@ -196,7 +194,7 @@ export interface AnalysisRun {
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
   notes?: string; // User notes about this run
-  log?: string[]; // lines printed by the core during the run (absent before the redesign)
+  log?: string[]; // lines printed by the core during the run (absent if none was received)
 }
 
 export interface Session {
@@ -216,6 +214,31 @@ export interface Session {
 
   // History of all analysis runs
   runs: AnalysisRun[];
+}
+
+export type RunArrayKey =
+  | "phase_map"
+  | "phase_map_notilt"
+  | "phase_map_notiltdef"
+  | "pupilmap"
+  | "pupillum"
+  | "origin_images"
+  | "model_images"
+  | "image_differences";
+
+/** A run without its maps and images */
+export type RunSummary = Omit<AnalysisRun, "response"> & {
+  response: Omit<SearchPhaseResponse, "results"> & { results: Omit<PhaseResults, RunArrayKey> };
+};
+
+/** A session of the list: only the opened session is entirely in memory */
+export interface SessionSummary extends Pick<
+  Session,
+  "id" | "name" | "created_at" | "updated_at" | "currentConfig"
+> {
+  imageStats: DatasetStats | null; // null = no images
+  runCount: number;
+  lastRun: RunSummary | null;
 }
 
 export interface FavoriteConfig {

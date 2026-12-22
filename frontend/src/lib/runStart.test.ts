@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { generateDefaultConfig, type OpticalConfig } from "../types/session";
+import { generateDefaultConfig } from "../types/session";
 import { makeRun } from "./__fixtures__/runs";
-import { checkStart, seedFromRun, setupChanges, withoutSeed } from "./runStart";
+import { checkStart, seedFromRun, setupChanges } from "./runStart";
 
 const config = generateDefaultConfig(2);
 
@@ -23,30 +23,10 @@ describe("seedFromRun", () => {
       initial_background: results.background,
     });
   });
-
-  it("lets the backend refuse a run without fingerprint", () => {
-    const run = makeRun("old", { fingerprint: null });
-    expect(seedFromRun(config, run).initial_basis_fingerprint).toBe("none");
-  });
-
-  it("replaces a seed left in the setup by an old continuation", () => {
-    const stale = seedFromRun(config, makeRun("a", { modes: 30 }));
-    expect(seedFromRun(stale, makeRun("b", { modes: 10 })).initial_phase).toHaveLength(10);
-  });
-});
-
-describe("withoutSeed", () => {
-  it("keeps the setup only, old continuation marker included", () => {
-    const stale = {
-      ...seedFromRun(config, makeRun("a")),
-      continued_from_run_id: "a",
-    } as OpticalConfig;
-    expect(withoutSeed(stale)).toEqual(config);
-  });
 });
 
 describe("checkStart", () => {
-  const nothing = { replaced: [], basis: [], unknownBasis: false, imageCount: null };
+  const nothing = { replaced: [], basis: [], imageCount: null };
 
   it("says nothing when only the fit changed the values", () => {
     const run = makeRun("a", { defocus: [-0.0112, 0.01], focscale: 0.97 });
@@ -91,11 +71,9 @@ describe("checkStart", () => {
     expect(checkStart([run], run, { ...config, N: 256 }, 2).basis).toEqual(["computation size"]);
   });
 
-  it("detects old runs and another number of images", () => {
-    const run = makeRun("a", { fingerprint: null });
-    const check = checkStart([run], run, config, 3);
-    expect(check.unknownBasis).toBe(true);
-    expect(check.imageCount).toBe(2);
+  it("detects another number of images", () => {
+    const run = makeRun("a");
+    expect(checkStart([run], run, config, 3).imageCount).toBe(2);
   });
 });
 

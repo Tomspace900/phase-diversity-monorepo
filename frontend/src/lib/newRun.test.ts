@@ -111,7 +111,7 @@ describe("tolerance, saturation, flags", () => {
 
 describe("basisSizeOf", () => {
   it("depends on the basis", () => {
-    const info = { basis_type: "zonal", phase_modes: 1236 } as ConfigInfo;
+    const info = { basis_type: "zonal", basis_size: 1236 } as ConfigInfo;
     expect(basisSizeOf(config)).toBe(55);
     expect(basisSizeOf({ ...config, basis: "zernike" })).toBe(54);
     expect(basisSizeOf({ ...config, basis: "zonal" }, info)).toBe(1236);

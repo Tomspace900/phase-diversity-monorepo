@@ -1,11 +1,41 @@
-import { withoutSeed } from "./runStart";
-import { type Session, type FavoriteConfig, type DatasetStats } from "../types/session";
+/**
+ * Browser storage. One record per run and per uploaded image, and one light record per session:
+ * Chromium refuses a record above about 130 MB, and a change of the setup must not rewrite the runs.
+ */
+import {
+  type AnalysisRun,
+  type FavoriteConfig,
+  type ParsedImages,
+  type Session,
+  type SessionSummary,
+} from "../types/session";
+import { summarizeRun } from "./sessionSummary";
+import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 1;
+const DB_VERSION = 3;
 
 const STORE_SESSIONS = "sessions";
+const STORE_IMAGES = "images";
+const STORE_RUNS = "runs";
 const STORE_FAVORITES = "favorite_configs";
+const INDEX_TIMESTAMP = "timestamp";
+
+/** Session without its runs and without the pixels of its images */
+interface SessionRecord extends Omit<Session, "images" | "runs"> {
+  images: Omit<ParsedImages, "images"> | null;
+}
+
+interface ImageRecord {
+  session_id: string;
+  index: number;
+  pixels: PackedArray;
+}
+
+/** The key holds the session: an imported session keeps the run ids of the original one */
+interface RunRecord extends AnalysisRun {
+  session_id: string;
+}
 
 export class IndexedDBError extends Error {
   constructor(
@@ -17,9 +47,34 @@ export class IndexedDBError extends Error {
   }
 }
 
+/** Every key [sessionId, …] */
+const ofSession = (id: string): IDBKeyRange => IDBKeyRange.bound([id], [id, []]);
+
+const toSessionRecord = (session: Session): SessionRecord => {
+  const { images: parsed, runs: _runs, ...light } = session;
+  if (!parsed) return { ...light, images: null };
+  const { images: _pixels, ...info } = parsed;
+  return { ...light, images: info };
+};
+
+const toImageRecords = (session: Session): ImageRecord[] =>
+  (session.images?.images ?? []).map((image, index) => ({
+    session_id: session.id,
+    index,
+    // Sent back to the core at each run: never rounded
+    pixels: packArray(image, "exact"),
+  }));
+
+const toRunRecord = (session_id: string, run: AnalysisRun): RunRecord => ({
+  ...packRun(run),
+  session_id,
+});
+
+const toRun = ({ session_id: _session, ...run }: RunRecord): AnalysisRun => unpackRun(run);
+
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (!window.indexedDB) {
+    if (!globalThis.indexedDB) {
       reject(
         new IndexedDBError(
           "IndexedDB not available. Please use a modern browser or disable private browsing mode."
@@ -38,207 +93,178 @@ function openDB(): Promise<IDBDatabase> {
       resolve(request.result);
     };
 
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
+    // No migration while the app is in development: a new schema starts from an empty storage
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
 
-      if (!db.objectStoreNames.contains(STORE_SESSIONS)) {
-        const sessionsStore = db.createObjectStore(STORE_SESSIONS, {
-          keyPath: "id",
-        });
-        sessionsStore.createIndex("updated_at", "updated_at", {
-          unique: false,
-        });
-        sessionsStore.createIndex("created_at", "created_at", {
-          unique: false,
-        });
-      }
-
-      if (!db.objectStoreNames.contains(STORE_FAVORITES)) {
-        const favoritesStore = db.createObjectStore(STORE_FAVORITES, {
-          keyPath: "id",
-        });
-        favoritesStore.createIndex("created_at", "created_at", {
-          unique: false,
-        });
-      }
+      db.createObjectStore(STORE_SESSIONS, { keyPath: "id" });
+      db.createObjectStore(STORE_FAVORITES, { keyPath: "id" });
+      db.createObjectStore(STORE_IMAGES, { keyPath: ["session_id", "index"] });
+      // The order of the runs (their numbers) is the one of their timestamps
+      db.createObjectStore(STORE_RUNS, { keyPath: ["session_id", "id"] }).createIndex(
+        INDEX_TIMESTAMP,
+        ["session_id", "timestamp"]
+      );
     };
   });
 }
 
-// Sessions saved before the backend renamed global_min/max/mean/std to
-// min/max/mean/std would otherwise show NaN dataset stats.
-function migrateStats(session: Session): Session {
-  const stats = session.images?.stats as (Record<string, unknown> & DatasetStats) | undefined;
-  if (!session.images || !stats || stats.min !== undefined) return session;
-  return {
-    ...session,
-    images: {
-      ...session.images,
-      stats: {
-        ...stats,
-        min: stats.global_min as number,
-        max: stats.global_max as number,
-        mean: stats.global_mean as number,
-        std: stats.global_std as number,
-      },
-    },
-  };
-}
+const resultOf = <T>(request: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
 
-// Until the redesign, "Continue" copied the result of a run into the setup itself
-const migrateSession = (stored: Session): Session => {
-  const session = migrateStats(stored);
-  return session.currentConfig
-    ? { ...session, currentConfig: withoutSeed(session.currentConfig) }
-    : session;
+/** Resolves once the transaction is committed: the quota is only checked at its end */
+const inTransaction = async <T>(
+  stores: string[],
+  mode: IDBTransactionMode,
+  errorLabel: string,
+  work: (transaction: IDBTransaction) => Promise<T>
+): Promise<T> => {
+  const db = await openDB();
+  try {
+    const transaction = db.transaction(stores, mode);
+    const committed = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+    const worked = work(transaction).catch((error) => {
+      // An exception outside a request (record too large) would let the rest be committed
+      try {
+        transaction.abort();
+      } catch {
+        // Already aborted by the request that failed
+      }
+      throw error;
+    });
+    const [result] = await Promise.all([worked, committed]);
+    return result;
+  } catch (error) {
+    throw new IndexedDBError(errorLabel, error);
+  } finally {
+    db.close();
+  }
 };
 
-export async function getAllSessions(): Promise<Session[]> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_SESSIONS, "readonly");
-    const store = transaction.objectStore(STORE_SESSIONS);
-    const request = store.getAll();
+export const listSessions = (): Promise<SessionSummary[]> =>
+  inTransaction(
+    [STORE_SESSIONS, STORE_RUNS],
+    "readonly",
+    "Failed to get all sessions",
+    async (transaction) => {
+      const records: SessionRecord[] = await resultOf(
+        transaction.objectStore(STORE_SESSIONS).getAll()
+      );
+      const byTimestamp = transaction.objectStore(STORE_RUNS).index(INDEX_TIMESTAMP);
+      const summaries: SessionSummary[] = [];
+      for (const { images, lastPreview: _preview, ...record } of records) {
+        const runCount = await resultOf(byTimestamp.count(ofSession(record.id)));
+        const last = await resultOf(byTimestamp.openCursor(ofSession(record.id), "prev"));
+        summaries.push({
+          ...record,
+          imageStats: images?.stats ?? null,
+          runCount,
+          lastRun: last ? summarizeRun(last.value as RunRecord) : null,
+        });
+      }
+      return summaries;
+    }
+  );
 
-    request.onsuccess = () => {
-      resolve((request.result as Session[]).map(migrateSession));
-    };
+export const getSession = (id: string): Promise<Session | null> =>
+  inTransaction(
+    [STORE_SESSIONS, STORE_IMAGES, STORE_RUNS],
+    "readonly",
+    "Failed to get session",
+    async (transaction) => {
+      const record: SessionRecord | undefined = await resultOf(
+        transaction.objectStore(STORE_SESSIONS).get(id)
+      );
+      if (!record) return null;
 
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to get all sessions", request.error));
-    };
+      // One record at a time: the whole session at once would double the memory needed
+      const imageStore = transaction.objectStore(STORE_IMAGES);
+      const pixels: number[][][] = [];
+      if (record.images)
+        for (const key of await resultOf(imageStore.getAllKeys(ofSession(id)))) {
+          const image: ImageRecord = await resultOf(imageStore.get(key));
+          pixels.push(unpackArray(image.pixels));
+        }
 
-    transaction.oncomplete = () => {
-      db.close();
-    };
+      const runStore = transaction.objectStore(STORE_RUNS);
+      const runs: AnalysisRun[] = [];
+      for (const key of await resultOf(runStore.index(INDEX_TIMESTAMP).getAllKeys(ofSession(id))))
+        runs.push(toRun(await resultOf(runStore.get(key))));
+
+      return { ...record, images: record.images && { ...record.images, images: pixels }, runs };
+    }
+  );
+
+/**
+ * Write what differs between two states of a session, compared by reference: `before` is the last
+ * state written (null = new session).
+ */
+export const saveSession = async (before: Session | null, after: Session): Promise<void> => {
+  const { id } = after;
+  const known = new Set(before?.runs);
+  const kept = new Set(after.runs.map((run) => run.id));
+  const newRuns = after.runs.filter((run) => !known.has(run));
+  const deletedRuns = (before?.runs ?? []).filter((run) => !kept.has(run.id));
+  const hasNewImages = after.images?.images !== before?.images?.images;
+
+  // Committed first: when the browser is full, a refused run must not cancel the deletions that
+  // would make room for it
+  if (deletedRuns.length > 0)
+    await inTransaction([STORE_RUNS], "readwrite", "Failed to delete runs", async (transaction) => {
+      const store = transaction.objectStore(STORE_RUNS);
+      for (const run of deletedRuns) await resultOf(store.delete([id, run.id]));
+    });
+
+  const stores = [STORE_SESSIONS];
+  if (hasNewImages) stores.push(STORE_IMAGES);
+  if (newRuns.length > 0) stores.push(STORE_RUNS);
+
+  await inTransaction(stores, "readwrite", "Failed to save session", async (transaction) => {
+    await resultOf(transaction.objectStore(STORE_SESSIONS).put(toSessionRecord(after)));
+
+    if (hasNewImages) {
+      const store = transaction.objectStore(STORE_IMAGES);
+      await resultOf(store.delete(ofSession(id)));
+      for (const record of toImageRecords(after)) await resultOf(store.put(record));
+    }
+
+    if (newRuns.length > 0) {
+      const store = transaction.objectStore(STORE_RUNS);
+      for (const run of newRuns) await resultOf(store.put(toRunRecord(id, run)));
+    }
   });
-}
+};
 
-export async function getSession(id: string): Promise<Session | null> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_SESSIONS, "readonly");
-    const store = transaction.objectStore(STORE_SESSIONS);
-    const request = store.get(id);
+export const deleteSession = (id: string): Promise<void> =>
+  inTransaction(
+    [STORE_SESSIONS, STORE_IMAGES, STORE_RUNS],
+    "readwrite",
+    "Failed to delete session",
+    async (transaction) => {
+      await resultOf(transaction.objectStore(STORE_SESSIONS).delete(id));
+      await resultOf(transaction.objectStore(STORE_IMAGES).delete(ofSession(id)));
+      await resultOf(transaction.objectStore(STORE_RUNS).delete(ofSession(id)));
+    }
+  );
 
-    request.onsuccess = () => {
-      resolve(request.result || null);
-    };
+export const getAllFavoriteConfigs = (): Promise<FavoriteConfig[]> =>
+  inTransaction([STORE_FAVORITES], "readonly", "Failed to get all favorite configs", (t) =>
+    resultOf(t.objectStore(STORE_FAVORITES).getAll())
+  );
 
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to get session", request.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
+export const saveFavoriteConfig = (config: FavoriteConfig): Promise<void> =>
+  inTransaction([STORE_FAVORITES], "readwrite", "Failed to save favorite config", async (t) => {
+    await resultOf(t.objectStore(STORE_FAVORITES).put(config));
   });
-}
 
-export async function saveSession(session: Session): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_SESSIONS, "readwrite");
-    const store = transaction.objectStore(STORE_SESSIONS);
-    const request = store.put(session);
-
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to save session", request.error));
-    };
-
-    // The quota is only checked when the transaction ends
-    transaction.onabort = () => {
-      db.close();
-      reject(new IndexedDBError("Failed to save session", transaction.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-  });
-}
-
-export async function deleteSession(id: string): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_SESSIONS, "readwrite");
-    const store = transaction.objectStore(STORE_SESSIONS);
-    const request = store.delete(id);
-
-    request.onsuccess = () => {
-      resolve();
-    };
-
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to delete session", request.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
-  });
-}
-
-export async function getAllFavoriteConfigs(): Promise<FavoriteConfig[]> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_FAVORITES, "readonly");
-    const store = transaction.objectStore(STORE_FAVORITES);
-    const request = store.getAll();
-
-    request.onsuccess = () => {
-      resolve(request.result as FavoriteConfig[]);
-    };
-
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to get all favorite configs", request.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
-  });
-}
-
-export async function saveFavoriteConfig(config: FavoriteConfig): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_FAVORITES, "readwrite");
-    const store = transaction.objectStore(STORE_FAVORITES);
-    const request = store.put(config);
-
-    request.onsuccess = () => {
-      resolve();
-    };
-
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to save favorite config", request.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
-  });
-}
-
-export async function deleteFavoriteConfig(id: string): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_FAVORITES, "readwrite");
-    const store = transaction.objectStore(STORE_FAVORITES);
-    const request = store.delete(id);
-
-    request.onsuccess = () => {
-      resolve();
-    };
-
-    request.onerror = () => {
-      reject(new IndexedDBError("Failed to delete favorite config", request.error));
-    };
-
-    transaction.oncomplete = () => {
-      db.close();
-    };
-  });
-}
+export const deleteFavoriteConfig = (id: string): Promise<void> =>
+  inTransaction([STORE_FAVORITES], "readwrite", "Failed to delete favorite config", (t) =>
+    resultOf(t.objectStore(STORE_FAVORITES).delete(id))
+  );

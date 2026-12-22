@@ -29,7 +29,7 @@ interface ViewerProps {
 
 export const Viewer: React.FC<ViewerProps> = React.memo(
   ({ node, runCount, nextRunNumber, isRunning, tab, onTabChange, contrast }) => {
-    const warnings = node?.run.response.warnings?.length ?? 0;
+    const warnings = node?.run.response.warnings.length ?? 0;
 
     return (
       <section aria-label="Result" className="flex min-w-0 flex-1 flex-col">

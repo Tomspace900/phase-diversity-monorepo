@@ -351,8 +351,8 @@ export const CompareView: React.FC<CompareViewProps> = ({
               nodes={nodes}
               height={25}
               cell={({ run }) => (
-                <span title={run.response.warnings?.join("\n\n")} className="font-mono">
-                  {run.response.warnings?.length ?? 0}
+                <span title={run.response.warnings.join("\n\n")} className="font-mono">
+                  {run.response.warnings.length}
                 </span>
               )}
             />

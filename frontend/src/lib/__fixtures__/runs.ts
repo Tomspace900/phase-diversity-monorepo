@@ -9,7 +9,7 @@ import {
 interface RunOptions {
   parent?: string;
   modes?: number;
-  chi2?: number | null;
+  chi2?: number;
   snr?: boolean;
   wfe?: number;
   flags?: Partial<SearchFlags>;
@@ -17,7 +17,7 @@ interface RunOptions {
   focscale?: number;
   defocus?: number[];
   basis?: string;
-  fingerprint?: string | null;
+  fingerprint?: string;
 }
 
 /** A stored run with the few fields read by the code under test */
@@ -34,7 +34,7 @@ export const makeRun = (id: string, options: RunOptions = {}): AnalysisRun => {
       duration_ms: 1000,
       config_info: {
         basis_type: options.basis ?? "eigen",
-        basis_fingerprint: fingerprint ?? undefined,
+        basis_fingerprint: fingerprint,
         data_format: "128x128",
       },
       results: {
@@ -49,9 +49,7 @@ export const makeRun = (id: string, options: RunOptions = {}): AnalysisRun => {
         background: [1, 2],
         rms_stats: { weighted_notiltdef: options.wfe ?? 80 },
         fit_criterion:
-          chi2 === null
-            ? undefined
-            : { reduced_chi2: chi2, uniform_weights: !snr, zero_weight_pixels: 0 },
+{ reduced_chi2: chi2, uniform_weights: !snr, zero_weight_pixels: 0 },
       },
     },
   } as unknown as AnalysisRun;
