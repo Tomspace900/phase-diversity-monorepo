@@ -28,7 +28,7 @@ from . import compute
 from . import __version__
 from .core_loader import core_location, core_version
 from .jobs import JOB_ID_PATTERN, jobs
-from .updates import latest_release, update_command
+from .updates import check_release, update_command
 
 logging.basicConfig(
     level=os.environ.get("PD_LOG_LEVEL", "INFO"),
@@ -448,16 +448,22 @@ async def health():
 
 
 @app.get("/api/version")
-async def version_info():
-    """Installed versions, where the core comes from, and the latest release on PyPI (None if unknown/offline)."""
-    latest = await run_in_threadpool(latest_release)
+async def version_info(refresh: bool = False):
+    """
+    Installed versions, where the core comes from, and the latest release on PyPI.
+
+    PyPI is asked once per server run, and again with ``refresh=true``. ``update_check`` is
+    "ok", "unreachable" (offline) or "disabled" (--no-update-check); ``latest_app`` is then None.
+    """
+    check = await run_in_threadpool(check_release, refresh)
     location = core_location()
     return {
         "app": __version__,
         "core": core_version(),
         "core_path": location["path"],
         "core_local_copy": location["local_copy"],
-        "latest_app": latest,
+        "latest_app": check.latest,
+        "update_check": check.status,
         "update_command": update_command(),
     }
 

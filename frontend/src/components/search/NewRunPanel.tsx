@@ -60,7 +60,7 @@ const StartNotice: React.FC<{
   imageCount: number;
   onStartFromSetup: () => void;
 }> = ({ check, runNumber, nextNumber, imageCount, onStartFromSetup }) => {
-  const { replaced, basis, imageCount: runImages } = check;
+  const { replaced, basis, imageCount: runImages, otherImages } = check;
   const lines: string[] = [];
   if (runImages !== null)
     lines.push(
@@ -70,6 +70,8 @@ const StartNotice: React.FC<{
     lines.push(
       `Setup changed since run ${runNumber}: ${basis.join(", ")}. Its modes belong to another basis: run ${nextNumber} cannot start from it.`
     );
+  if (otherImages && runImages === null)
+    lines.push(`Run ${runNumber} was fitted on other images than those of the session now.`);
   if (replaced.length > 0)
     lines.push(
       `Not used from Configure: ${replaced.join(", ")}. Run ${nextNumber} starts with the values of run ${runNumber}.`

@@ -5,23 +5,26 @@ export interface DatasetStats {
   max: number;
   mean: number;
   std: number;
-  original_dtype: string;
-  shape_consistent: boolean; // Confirme que toutes les images avaient la même taille
+  original_dtype: string; // Of each file, "uint16, float32" if they differ
 }
 
 // Interface pour les infos SPECIFIQUES à chaque image
 export interface ImageInfo {
   source_file: string; // Nom du fichier d'origine
   source_hdu_index: number; // Index du HDU dans ce fichier
+  file_id: string; // One per file added: two files can have the same name
+  dtype: string; // Type of the values in the file
   header: Record<string, unknown>; // Le header FITS sérialisé
 }
+
+/** Where an image comes from, enough to tell whether two runs used the same images */
+export type ImageSource = Pick<ImageInfo, "file_id" | "source_file" | "source_hdu_index">;
 
 // L'objet de réponse final
 export interface ParsedImages {
   images: number[][][]; // Le gros tableau 3D [N, H, W]
   stats: DatasetStats; // Stats globales
   image_info: ImageInfo[]; // Liste d'infos [N], indexée comme le tableau 'images'
-  warning: string | null; // Pour le "max 10 images" etc.
 }
 
 export interface OpticalConfig {
@@ -184,12 +187,14 @@ export interface SearchPhaseResponse {
 export interface CachedPreview {
   preview: PreviewConfigResponse;
   config: OpticalConfig; // Config used to generate this preview
+  log: string[]; // Lines printed by the core
 }
 
 export interface AnalysisRun {
   id: string; // UUID
   timestamp: string; // ISO timestamp
   parent_run_id?: string; // ID of parent run if this is a continuation
+  images: ImageSource[]; // images used, in order: those of the session may have changed since
   config: OpticalConfig; // snapshot of config used
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
@@ -226,29 +231,26 @@ export type RunArrayKey =
   | "model_images"
   | "image_differences";
 
-/** A run without its maps and images */
-export type RunSummary = Omit<AnalysisRun, "response"> & {
-  response: Omit<SearchPhaseResponse, "results"> & { results: Omit<PhaseResults, RunArrayKey> };
-};
+/** A map ready to draw (row 0 at the bottom of the screen), NaN outside the pupil */
+export interface Thumbnail {
+  shape: number[]; // [rows, columns]
+  data: Float32Array;
+  range: [number, number]; // scale
+}
 
 /** A session of the list: only the opened session is entirely in memory */
-export interface SessionSummary extends Pick<
-  Session,
-  "id" | "name" | "created_at" | "updated_at" | "currentConfig"
-> {
-  imageStats: DatasetStats | null; // null = no images
+export interface SessionSummary extends Pick<Session, "id" | "name" | "created_at" | "updated_at"> {
+  imageCount: number;
   runCount: number;
-  lastRun: RunSummary | null;
+  wfe: number | null; // of the last run, null = no run, or phase not fitted
+  observed: Thumbnail | null; // first image
+  phase: Thumbnail | null; // last run
 }
 
 export interface FavoriteConfig {
   id: string; // UUID
   name: string;
-  description?: string;
   config: OpticalConfig;
-  imageCount: number; // Number of images this config was created for
-  tags?: string[];
-  created_at: string; // ISO timestamp
 }
 
 // Default optical configuration used as a base for generating configs

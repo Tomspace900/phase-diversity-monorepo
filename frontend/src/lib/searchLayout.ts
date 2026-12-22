@@ -1,14 +1,12 @@
 /** Widths of the Search panels, in px. The preferences are kept, and fitted to the window. */
-export interface SearchSizes {
+export type SearchSizes = {
   left: number;
   modes: number;
   images: number;
   log: number;
-}
+};
 
 export const DEFAULT_SIZES: SearchSizes = { left: 264, modes: 240, images: 528, log: 235 };
-
-export const MIN_PAGE_WIDTH = 1120;
 
 const MIN = { left: 240, modes: 200, images: 300, viewer: 350 };
 const MAX = { left: 420, modes: 460 };
@@ -38,25 +36,3 @@ export const fitSizes = (sizes: SearchSizes, width: number): FittedSizes => {
 };
 
 export const MIN_SIZES = MIN;
-
-const STORAGE_KEY = "search_sizes";
-
-export const loadSizes = (): SearchSizes => {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    const sizes = { ...DEFAULT_SIZES };
-    for (const key of Object.keys(sizes) as (keyof SearchSizes)[])
-      if (Number.isFinite(stored?.[key])) sizes[key] = stored[key];
-    return sizes;
-  } catch {
-    return DEFAULT_SIZES;
-  }
-};
-
-export const saveSizes = (sizes: SearchSizes): void => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sizes));
-  } catch {
-    // Not remembered, that is all
-  }
-};

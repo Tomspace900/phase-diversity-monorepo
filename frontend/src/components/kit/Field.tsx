@@ -46,7 +46,14 @@ export const Field: React.FC<FieldProps> = ({
         {label}
       </label>
       {error && (
-        <span id={`${id}-error`} className="text-error min-w-0 text-right text-[12px]">
+        <span
+          id={`${id}-error`}
+          className={cn(
+            "text-error min-w-0 text-right text-[12px]",
+            // The slider gives way
+            slider && "shrink-0"
+          )}
+        >
           {error}
         </span>
       )}
@@ -60,7 +67,7 @@ export const Field: React.FC<FieldProps> = ({
           value={value.trim() !== "" && Number.isFinite(number) ? number : slider.min}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
-          className={cn("range-square w-[130px] shrink-0 cursor-pointer", focusRing)}
+          className={cn("range-square w-[130px] min-w-10 cursor-pointer", focusRing)}
         />
       )}
       <input
@@ -99,6 +106,8 @@ export interface SelectFieldProps extends Omit<
   options: { value: string; label: string }[];
   value: string;
   onChange: (value: string) => void;
+  /** Of the select, e.g. another width */
+  selectClassName?: string;
 }
 
 export const SelectField: React.FC<SelectFieldProps> = ({
@@ -108,6 +117,7 @@ export const SelectField: React.FC<SelectFieldProps> = ({
   onChange,
   disabled,
   className,
+  selectClassName,
   ...props
 }) => {
   const id = useId();
@@ -129,7 +139,8 @@ export const SelectField: React.FC<SelectFieldProps> = ({
         disabled={disabled}
         className={cn(
           "border-field bg-background text-foreground h-6 w-28 cursor-pointer border-b font-medium disabled:cursor-default",
-          focusRingInset
+          focusRingInset,
+          selectClassName
         )}
       >
         {options.map((option) => (

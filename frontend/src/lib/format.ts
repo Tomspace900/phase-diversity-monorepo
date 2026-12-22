@@ -36,11 +36,22 @@ export const compact = (v: number, digits = 3): string => {
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** "79 871" */
+export const integer = (v: number): string =>
+  fixed(v, 0).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+
+/** Pixel value: "13.2", "1 055.6", "79 871" */
+export const adu = (v: number): string => {
+  const size = Math.abs(v);
+  if (v !== 0 && (size >= 1e9 || size < 1)) return compact(v, 4);
+  const digits = size >= 1e4 || Number.isInteger(v) ? 0 : 1;
+  const [whole, decimals] = fixed(Math.abs(v), digits).split(".");
+  return `${v < 0 ? MINUS : ""}${integer(Number(whole))}${decimals ? `.${decimals}` : ""}`;
+};
+
 /** χ²/nfree at a glance: "105 578", "774.9", "1.034" */
 export const chi2Text = (v: number): string => {
   if (Math.abs(v) >= 1e9 || (v !== 0 && Math.abs(v) < 1e-3)) return compact(v, 4);
   if (Math.abs(v) < 1000) return String(Number(v.toPrecision(4)));
-  return Math.round(v)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  return integer(v);
 };

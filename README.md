@@ -35,10 +35,11 @@ phase-diversity-app
 The browser opens on http://127.0.0.1:8765. Press `Ctrl+C` in the terminal to
 stop the app.
 
-1. **Upload** your defocused images (FITS or NPY)
-2. **Setup**: the optical configuration (pupil, wavelength, defocus...), with a
-   preview of the pupil
-3. **Search**: run the phase retrieval, follow the algorithm's logs live, and read the results:
+1. **Sessions**: open a previous session, or start a new one
+2. **Upload** your defocused images (FITS or NPY), 2 to 10 images of the same size
+3. **Configure**: the optical setup (defocus, wavelength, pupil...), with a preview of the pupil made by the
+   algorithm. A setup can be kept as a favorite
+4. **Search**: run the phase retrieval, follow the algorithm's logs live, and read the results:
    phase map, modal coefficients, model vs data; compare the runs; export as JSON/CSV
 
 Sessions are kept by your browser, for this address (same browser, same port).
@@ -47,8 +48,8 @@ Sessions are kept by your browser, for this address (same browser, same port).
 
 - **Orientation**: every image and map (uploaded images, observed/model/residual
   PSFs, phase, illumination, pupil) is displayed exactly like the figures of
-  `diversity.py`, i.e. `imshow(A.T, origin='lower')`: the core's axis 0 (x, *Center X*,
-  tip, optical axis x) runs left → right and axis 1 (y, *Center Y*, tilt) bottom → top.
+  `diversity.py`, i.e. `imshow(A.T, origin='lower')`: the core's axis 0 (x, *Centre x*,
+  tip, optical axis x) runs left → right and axis 1 (y, *Centre y*, tilt) bottom → top.
 - **Modal coefficients**: the table shows, for each fitted mode, the RMS of its phase
   over the pupil in **nm rms** (weighted by the pupil illumination, the definition of the
   total RMS values; sign = sign of the coefficient), next to the raw basis coefficient.
@@ -80,7 +81,8 @@ pip install -U phase-diversity-app      # installed with pip
 pipx upgrade phase-diversity-app        # installed with pipx
 ```
 
-The update check is one request to pypi.org at start-up; nothing about you or
+The update check is one request to pypi.org at start-up, and one each time you press
+"Check for updates" on the About page; nothing about you or
 your images is sent. `--no-update-check` disables it.
 
 ## Versions
@@ -144,6 +146,7 @@ python backend/tests/test_orientation.py        # core figures vs UI convention 
 python backend/tests/test_core_integration.py   # reproducible bases, confirmations
 python backend/tests/test_fit_criterion.py      # chi2 identical to lmfit's
 python backend/tests/test_zernike_modes.py
+python backend/tests/test_updates.py            # update check
 ```
 
 CI (`.github/workflows/ci.yml`) builds the wheel, installs it on Linux and

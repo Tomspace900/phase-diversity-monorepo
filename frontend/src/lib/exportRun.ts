@@ -21,7 +21,7 @@ export const exportRunJSON = (run: AnalysisRun, session: Session | null): void =
     format: "phase-diversity-run/v1",
     exported_at: new Date().toISOString(),
     session: session?.name ?? null,
-    source_files: session?.images?.image_info.map((info) => ({
+    source_files: run.images.map((info) => ({
       file: info.source_file,
       hdu: info.source_hdu_index,
     })),

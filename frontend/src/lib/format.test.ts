@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scaleBound } from "./runMaps";
-import { chi2Text, compact, defocusMm, fixed, pythonNumber, signed } from "./format";
+import { adu, chi2Text, compact, defocusMm, fixed, pythonNumber, signed } from "./format";
 
 describe("numbers", () => {
   it("never writes −0", () => {
@@ -33,4 +33,17 @@ describe("scaleBound", () => {
     expect(scaleBound([0.0123])).toBe(0.013);
     expect(scaleBound([])).toBe(1);
   });
+});
+
+it("adu writes pixel values with thousands apart", () => {
+  expect([13.24, 1055.6, 79871.3, 65535, 0, -1234.5, 0.012345, 162].map(adu)).toEqual([
+    "13.2",
+    "1\u00a0055.6",
+    "79\u00a0871",
+    "65\u00a0535",
+    "0",
+    "−1\u00a0234.5",
+    "0.01235",
+    "162",
+  ]);
 });

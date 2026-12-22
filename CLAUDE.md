@@ -111,31 +111,34 @@ phase-diversity/
 ├── frontend/                   # React + TypeScript Frontend
 │   ├── src/
 │   │   ├── main.tsx           # Entry point
-│   │   ├── App.tsx            # Root with SessionProvider + routing
+│   │   ├── App.tsx            # Providers, notices, header, routes
 │   │   ├── api.ts             # Typed API client (stateless calls)
 │   │   ├── types/
 │   │   │   └── session.ts     # Complete type definitions
 │   │   ├── contexts/
 │   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
-│   │   │   └── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
+│   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only)
+│   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
+│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
 │   │   ├── lib/
 │   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
 │   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
 │   │   │   ├── storedArrays.ts  # Nested lists <-> typed arrays (storage only)
+│   │   │   ├── sessionSummary.ts  # What a card of Sessions shows, thumbnails included
 │   │   │   ├── sessionFile.ts   # JSON export / import of sessions, run by run
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
 │   │   │   ├── raster.ts      # Same convention for the small canvas maps (+ vitest guard)
+│   │   │   ├── dataset.ts, readImageFiles.ts  # Upload: files, statistics, defocus of the kept images
+│   │   │   ├── setupFields.ts # Table of the fields of Configure: label, unit, scale, bounds
+│   │   │   ├── favorites.ts   # Favorite in use, favorite made for another number of images
 │   │   │   ├── runMetrics.ts  # WFE (nm), χ², mode / Zernike names
 │   │   │   ├── runStart.ts    # Start of a run: seed from a run, what the setup changed since
 │   │   │   ├── runUtils.ts    # Run nodes: number, parent, χ² change
 │   │   │   ├── runLanes.ts    # Lanes of the Tree view
 │   │   │   └── newRun.ts, pythonCall.ts, failure.ts…  # Pure logic of the Search page, tested
-│   │   ├── pages/             # TypeScript pages
-│   │   │   ├── UploadPage.tsx
-│   │   │   ├── SetupPage.tsx
-│   │   │   ├── SearchPage.tsx
-│   │   │   └── SessionsPage.tsx
-│   │   └── components/        # Reusable React components (kit/ = new design system)
+│   │   ├── hooks/             # usePanelSizes (remembered widths), useVersionInfo
+│   │   ├── pages/             # Sessions, Upload, Setup (Configure), Search, About
+│   │   └── components/        # kit/ = design system, maps/ = canvas maps, one folder per page
 │   ├── package.json           # React 18.3, TS 5.7, Vite 8, Plotly 4
 │   ├── tsconfig.json
 │   └── vite.config.ts
@@ -145,6 +148,7 @@ phase-diversity/
 │   ├── dev.sh                # Start both servers
 │   ├── gen_synthetic_data.py # Test images with known aberrations
 │   ├── api_smoke_test.py     # API checks against a running backend
+│   ├── generate_about_images.py  # Images of the About page
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
@@ -155,7 +159,7 @@ phase-diversity/
 
 **Backend:** Python 3.11+, FastAPI, NumPy/SciPy, Pydantic, astropy (see `pyproject.toml`)
 
-**Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, shadcn/ui, Plotly.js (see `frontend/package.json`)
+**Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, Plotly.js (see `frontend/package.json`)
 
 ## Quick Start
 
@@ -182,6 +186,7 @@ MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo roo
 MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
+python backend/tests/test_updates.py   # update check, without network
 python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
@@ -228,6 +233,7 @@ every test and the API smoke test, then release the app. For an unreleased versi
 POST /api/parse-images        # Parse FITS / .npy → JSON arrays
 POST /api/preview-config      # Preview pupil WITHOUT search_phase (worker process)
 POST /api/search-phase        # Full analysis WITH search_phase (worker process)
+GET  /api/version             # Versions, latest release on PyPI (?refresh=true asks PyPI again)
 GET  /api/jobs                # Running computations
 POST /api/jobs/{job_id}/cancel  # Cancel a computation (kills its worker process)
 WS   /ws/logs                 # Real-time logging broadcast
@@ -333,13 +339,16 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   memory (about 20 MB per run of 10 images of 256 × 256), read when it is opened
 - Only `current_session_id` stored in localStorage for quick access
 - Provides hooks: `useSession()` for all pages
+- A session is `untitled` until its first file gives it its name; "New session" opens again the one that
+  still has no images
 - All state update methods are async (await pattern)
 - `isUnsaved`: the browser refused to store the last changes (quota). They stay in memory and are tried
   again with the next change
 
 **Browser storage** (`lib/indexedDB.ts`):
 
-- `sessions`: one light record (setup, preview, information about the images); `images`: one record per
+- `sessions`: one light record (setup, preview, information about the images, and `summary` = the card of
+  the Sessions page with its two small maps: the list never reads a run or an image); `images`: one record per
   uploaded image; `runs`: one record per run, key `[session_id, id]` (an imported session keeps its run
   ids), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
   runs or pixels back in the session record.
@@ -358,7 +367,29 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 ### React Pages
 
-**Workflow:** SessionsPage → UploadPage → SetupPage → SearchPage
+**Workflow:** Sessions → Upload → Configure → Search. Configure and Search need 2 images
+(`components/OpenSession.tsx`).
+
+### Sessions and Upload pages
+
+- The Sessions page closes the open session: the other steps are then disabled in the header.
+- Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
+  hide the good ones. `/api/parse-images` wants 2 images at least: a file with a single one is sent twice.
+- Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
+  the last one, statistics have the backend's definitions. With existing runs, the page asks first.
+
+### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
+
+- **Units**: metres and radians, everywhere (Eric Gendron has not decided yet about nm, µm, mm, nor about
+  spider widths, which the core takes relative to the pupil diameter). Label, unit, scale and bounds of each
+  field are in **one table**, `FIELDS` in `lib/setupFields.ts`: another unit = `unit` and `scale` of one line.
+- Three levels: `refused` (the server would refuse it: never written to the setup, blocks Search), `error` (red,
+  but the core accepts it: never blocking), `note`.
+- **The preview always comes from the core** (`usePreview`), never from a pupil drawn in TypeScript. It is
+  computed 500 ms after a change listed in `lib/configUtils.ts`; a request for an older setup is aborted, which
+  also stops its computation. None is sent during a run: its lines would be mixed into the log of the run.
+- The `Opticsetup(...)` call (`lib/pythonCall.ts`) is checked by a test against `compute.build_opticsetup`.
+- **Favorites exist only in its top bar.** The one shown is found by comparing values (`lib/favorites.ts`).
 
 ### Search page (`pages/SearchPage.tsx`, `components/search/`)
 
@@ -372,28 +403,25 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
 - **Log**: the lines received during a run are stored with it (`AnalysisRun.log`, optional).
   `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
-  websocket has no job id: a preview or another tab running meanwhile mixes its lines in.
+  websocket has no job id: another tab running meanwhile mixes its lines in.
 - **Python call** of the ActionBar = what `compute.run_search` really executes; change
   `lib/pythonCall.ts` with it.
 - **Maps**: `PlotArea` (Plotly: hover, zoom) for the large viewer, `MapCanvas` for the small ones. Both
   only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
   share one grey scale.
-- **Tag of χ²**: `runUtils` decides (parent only, same weighting, 5 % threshold), `Chi2Tag` draws.
-- When the browser has no space left for the session, the page says "Session not saved" (`isUnsaved`).
+- **Images of a run**: the images of a session can change after a run, so each run stores its own sources
+  (`AnalysisRun.images`). Never read `session.images` to say what a run used.
+- **Tag of χ²**: `runUtils` decides (parent only, same images and weighting, 5 % threshold), `Chi2Tag` draws.
+- When the browser has no space left for the session, every page says "Session not saved" (`UnsavedNotice`).
 
 ### Styling
-
-**New design system (redesign in progress, December 2026).** Three steps: foundations (done),
-Search page (done), then Configure / Upload / Sessions / About. Until step 3 the pages not redesigned yet
-run on the old components (`components/ui/`, `components/common/`, next section).
 
 - **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
   Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
   state, never decoration, always with a word or a number. Text on violet, green and blue is
   `primary-foreground` (black). As text or link colour, use `ring`: `primary` and `success` are
-  unreadable on white. The LEGACY block at the end of the file goes away in step 3: never use its
-  names (`accent-*`, `card`, `warning`, `chart-*`…) in new code.
+  unreadable on white.
 - **Two line levels**, both 1 px: `border-rule` between panels and big sections, `border-border` inside
   them.
 - Square shapes, no shadow, no gradient (except data scales), **no icon**: a word, or a typographic
@@ -401,48 +429,13 @@ run on the old components (`components/ui/`, `components/common/`, next section)
 - **Fonts** bundled in `src/fonts.css` (the app runs offline, no font CDN): `font-sans` (default),
   `font-display` (titles, main figures), `font-mono` (values, units, code, logs). They have no Greek
   letters: χ, λ, α, Σ come from system fallbacks.
-- **Components**: `frontend/src/components/kit/` (import from `@/components/kit`), for every new or
-  redesigned page. They are presentational: no scientific decision, no context. All of them, in all
-  their states: `npm run dev`, then `/kit` (development only, deleted in step 3).
-
-Old pages: shadcn/ui components, installed locally in `frontend/src/components/ui/`.
-
-### UI Component Guidelines (old pages, until step 3 of the redesign)
-
-**IMPORTANT: Always use existing components before writing raw HTML/CSS.**
-
-**Reusable Components** (`frontend/src/components/common/`):
-
-- `StatsGrid` - Display key-value statistics in grid layout
-- `DataTable` - Tabular data with consistent styling
-- `EmptyState` - Empty state placeholders with icons
-- `LoadingState` - Loading indicators
-- `SquarePlot` - Plotly.js wrapper for scientific plots
-- `ColorbarLegend` - Colorbar legends for heatmaps
-
-**shadcn/ui Components** (`frontend/src/components/ui/`):
-
-- `Card`, `CardHeader`, `CardTitle`, `CardContent` - Container cards
-- `Button`, `Badge`, `Label` - Interactive elements
-- `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` - Tab navigation
-- `ScrollArea`, `Separator` - Layout utilities
-- And many more (see directory)
-
-**Rules:**
-
-1. ✅ **Use existing components** - Check `components/common/` and `components/ui/` before creating new markup
-2. ✅ **Preserve component structure** - Keep Card/CardHeader/CardTitle patterns
-3. ✅ **Maintain accent color system** - Use `border-accent-{color}/20`, `bg-accent-{color}/5`, `text-accent-{color}`
-4. ✅ **Create reusable components** - If you write the same HTML pattern 2+ times, extract to a component
-5. ❌ **Avoid raw HTML tables** - Use `DataTable` or `StatsGrid` for structured data
-6. ❌ **Don't reinvent styling** - shadcn/ui provides most UI patterns needed
-
-**When to create a new component:**
-
-- You're repeating the same HTML structure 2+ times
-- You're writing complex nested divs with many Tailwind classes
-- The pattern could be reused elsewhere in the app
-- It improves readability and maintainability
+- **Components**: `frontend/src/components/kit/` (import from `@/components/kit`). They are presentational: no
+  scientific decision, no context. Use them before writing new markup; a pattern written twice goes there.
+- **Pages that fill the window** (Upload, Configure, Search): `h-full` flex column with an `ActionBar` at the
+  bottom, never `calc(100vh…)` (notices take room above). Widths of the panels: `usePanelSizes`.
+- **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
+- Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.
+- UI texts in English, short, nothing implicit: say what is outdated, ignored, adapted or refused.
 
 ## Code Style
 

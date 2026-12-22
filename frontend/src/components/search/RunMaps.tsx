@@ -3,8 +3,8 @@ import { compact, defocusMm } from "@/lib/format";
 import { cropToPupil, phaseDisplay, psfDisplay } from "@/lib/runMaps";
 import { runWfeNm } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
-import { LazyMap } from "./LazyMap";
-import { MapCanvas } from "./MapCanvas";
+import { LazyMap } from "@/components/maps/LazyMap";
+import { MapCanvas } from "@/components/maps/MapCanvas";
 
 const PhaseCanvas: React.FC<{ node: RunNode; bound: number }> = ({ node, bound }) => {
   const { results, config_info } = node.run.response;

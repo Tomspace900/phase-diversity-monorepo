@@ -85,7 +85,7 @@ def _welcome_when_ready(url: str, open_browser: bool) -> None:
 
     def welcome() -> None:
         from .core_loader import core_location, core_version
-        from .updates import is_newer, latest_release, update_command
+        from .updates import check_release, is_newer, update_command
 
         for _ in range(100):  # up to ~20 s
             if _running_app_version(url):
@@ -102,7 +102,7 @@ def _welcome_when_ready(url: str, open_browser: bool) -> None:
         if open_browser:
             _open_browser(url)
         print("  Keep this terminal open while you work. Press Ctrl+C to stop.\n", flush=True)
-        latest = latest_release()
+        latest = check_release().latest
         if latest and is_newer(latest, __version__):
             print(f"  {_style(f'Version {latest} is available.', '1;33')} To update, stop the app and run:")
             print(f"  {update_command()}\n", flush=True)

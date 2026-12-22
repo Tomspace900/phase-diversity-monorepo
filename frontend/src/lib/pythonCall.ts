@@ -1,5 +1,5 @@
-/** The call executed by the backend (compute.run_search), as an astronomer would type it */
-import type { SearchFlags } from "../types/session";
+/** The calls executed by the backend (compute.py), as an astronomer would type them */
+import type { OpticalConfig, SearchFlags } from "../types/session";
 import { pythonNumber } from "./format";
 import { FIT_FLAGS } from "./newRun";
 
@@ -55,3 +55,44 @@ export const searchCall = (flags: SearchFlags, start: CallStart): SearchCall => 
   args.push(["tolerance", pythonNumber(flags.tolerance)], ["verbose", "True"]);
   return { before: beforeLine(flags, start), args };
 };
+
+type SetupArgument = Exclude<keyof OpticalConfig, `initial_${string}`>;
+
+/** Order of compute.build_opticsetup. Values in SI units, as they are sent. */
+const SETUP_ARGUMENTS: SetupArgument[] = [
+  "xc",
+  "yc",
+  "N",
+  "defoc_z",
+  "pupilType",
+  "flattening",
+  "obscuration",
+  "angle",
+  "nedges",
+  "spiderAngle",
+  "spiderArms",
+  "spiderOffset",
+  "illum",
+  "wvl",
+  "fratio",
+  "pixelSize",
+  "edgeblur_percent",
+  "object_fwhm_pix",
+  "object_shape",
+  "basis",
+  "Jmax",
+];
+
+const pythonValue = (value: OpticalConfig[SetupArgument]): string =>
+  value === null || value === undefined
+    ? "None"
+    : Array.isArray(value)
+      ? `[${value.map(pythonNumber).join(", ")}]`
+      : typeof value === "string"
+        ? `"${value}"`
+        : pythonNumber(value);
+
+export const setupCall = (config: OpticalConfig): SearchCall["args"] => [
+  ["img_collection", "img"],
+  ...SETUP_ARGUMENTS.map((name): [string, string] => [name, pythonValue(config[name])]),
+];

@@ -1,8 +1,9 @@
 import {
   type PreviewConfigResponse,
   type SearchPhaseResponse,
+  type DatasetStats,
+  type ImageInfo,
   type OpticalConfig,
-  type ParsedImages,
 } from "./types/session";
 
 // Same-origin requests: the app is served by the backend; in dev, the Vite server
@@ -99,7 +100,15 @@ export interface SearchPhaseRequest {
   tolerance: number;
 }
 
-export const parseImages = async (formData: FormData): Promise<ParsedImages> => {
+export interface ParseImagesResponse {
+  images: number[][][];
+  stats: DatasetStats;
+  image_info: Omit<ImageInfo, "file_id" | "dtype">[];
+  /** Set when the images beyond the 10th are ignored */
+  warning: string | null;
+}
+
+export const parseImages = async (formData: FormData): Promise<ParseImagesResponse> => {
   const response = await fetch("/api/parse-images", {
     method: "POST",
     body: formData,
@@ -113,7 +122,8 @@ export const parseImages = async (formData: FormData): Promise<ParsedImages> => 
 };
 
 export const previewConfig = async (
-  request: PreviewConfigRequest
+  request: PreviewConfigRequest,
+  signal?: AbortSignal
 ): Promise<PreviewConfigResponse> => {
   const response = await fetch("/api/preview-config", {
     method: "POST",
@@ -121,6 +131,7 @@ export const previewConfig = async (
       "Content-Type": "application/json",
     },
     body: JSON.stringify(request),
+    signal,
   });
 
   if (!response.ok) {
@@ -172,14 +183,17 @@ export const connectLogsWebSocket = (onMessage: (message: string) => void): WebS
 export interface VersionInfo {
   app: string;
   core: string;
-  /** Latest phase-diversity-app release on PyPI, null if unknown (offline, check disabled) */
+  /** Latest phase-diversity-app release on PyPI, null if unknown */
   latest_app: string | null;
+  /** disabled: the app was started with --no-update-check */
+  update_check: "ok" | "unreachable" | "disabled";
   /** Command that updates this installation (pip, pipx or uv) */
   update_command: string;
 }
 
-export const getVersionInfo = async (): Promise<VersionInfo> => {
-  const response = await fetch("/api/version");
+/** PyPI is asked once per start of the server, and again with `refresh` */
+export const getVersionInfo = async (refresh = false): Promise<VersionInfo> => {
+  const response = await fetch(`/api/version${refresh ? "?refresh=true" : ""}`);
   if (!response.ok) {
     await throwApiError(response, "Version check failed");
   }

@@ -1,13 +1,11 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { getCurrentSessionStatus } from "@/components/common";
-import { summarizeSession } from "@/lib/sessionSummary";
 import { focusRingInset } from "@/components/kit/styles";
-import { FavoritesManager } from "@/components/setup";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
-import { WORKFLOW_ORDER, WORKFLOW_STEPS } from "@/constants/workflow";
-import { useLogs } from "@/contexts/LogsContext";
 import { useSession } from "@/contexts/SessionContext";
+import { useSetup } from "@/contexts/SetupContext";
+import { MIN_IMAGES } from "@/lib/dataset";
+import { toCorrect } from "@/lib/setupFields";
 import { cn } from "@/lib/utils";
 
 const itemClass = cn(
@@ -17,19 +15,28 @@ const itemClass = cn(
 const activeClass =
   "bg-primary text-primary-foreground hover:bg-primary focus-visible:-outline-offset-4 focus-visible:outline-primary-foreground";
 
+const STEPS = [
+  { path: "/", label: "Sessions" },
+  { path: "/upload", label: "Upload" },
+  { path: "/setup", label: "Configure" },
+  { path: "/search", label: "Search" },
+];
+
 export const Header: React.FC = () => {
   const { pathname } = useLocation();
   const { currentSession } = useSession();
-  const { toggleDrawer, unreadCount } = useLogs();
+  const { check } = useSetup();
 
-  const canAccessStep = (path: string): boolean => {
-    if (path === "/") return true;
-    if (!currentSession) return false;
-    const status = getCurrentSessionStatus(summarizeSession(currentSession));
-    if (path === "/upload") return true;
-    if (path === "/setup") return status !== "needs-images";
-    if (path === "/search") return status !== "needs-images" && status !== "error";
-    return false;
+  /** Why a step cannot be opened, null if it can */
+  const blockedBy = (path: string): string | null => {
+    if (path === "/") return null;
+    if (!currentSession) return "Open a session first";
+    if (path === "/upload") return null;
+    if ((currentSession.images?.images.length ?? 0) < MIN_IMAGES)
+      return `${MIN_IMAGES} images needed at least`;
+    if (path === "/search" && check && check.refusedCount > 0)
+      return `${toCorrect(check.refusedCount)} in Configure`;
+    return null;
   };
 
   return (
@@ -39,11 +46,11 @@ export const Header: React.FC = () => {
       </h1>
 
       <nav aria-label="Steps" className="flex shrink-0 items-stretch">
-        {["/", ...WORKFLOW_ORDER].map((path) => {
-          const label = WORKFLOW_STEPS[path].shortTitle;
+        {STEPS.map(({ path, label }) => {
           const isCurrent = path === pathname;
+          const reason = isCurrent ? null : blockedBy(path);
 
-          return isCurrent || canAccessStep(path) ? (
+          return reason === null ? (
             <Link
               key={path}
               to={path}
@@ -57,6 +64,7 @@ export const Header: React.FC = () => {
               key={path}
               role="link"
               aria-disabled="true"
+              title={reason}
               className="text-disabled flex shrink-0 items-center px-[22px] font-medium"
             >
               {label}
@@ -73,13 +81,6 @@ export const Header: React.FC = () => {
         )}
       </div>
 
-      <FavoritesManager triggerClassName={itemClass} />
-      {/* The Search page has its own log */}
-      {pathname !== "/search" && (
-        <button type="button" onClick={toggleDrawer} className={itemClass}>
-          Logs{unreadCount > 0 && ` (${unreadCount > 99 ? "99+" : unreadCount})`}
-        </button>
-      )}
       <Link
         to="/about"
         aria-current={pathname === "/about" ? "page" : undefined}

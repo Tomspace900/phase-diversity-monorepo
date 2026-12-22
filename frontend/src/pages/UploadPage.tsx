@@ -1,122 +1,247 @@
-import { CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LoadingState, StatsGrid, type Stat } from "../components/common";
-import { Button } from "../components/ui/button";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../components/ui/resizable";
-import { ImagePlotGrid } from "../components/upload/ImagePlotGrid";
-import ImageUploader from "../components/upload/ImageUploader";
-import { useSession } from "../contexts/SessionContext";
-import { type ParsedImages } from "../types/session";
-const UploadPage: React.FC = () => {
+import {
+  ActionBar,
+  Button,
+  EmptyPanel,
+  PixelResizeHandle,
+  PythonCall,
+  TextButton,
+} from "@/components/kit";
+import { DatasetPanel } from "@/components/upload/DatasetPanel";
+import { DropZone } from "@/components/upload/DropZone";
+import { ImageGrid } from "@/components/upload/ImageGrid";
+import { useSession } from "@/contexts/SessionContext";
+import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
+import {
+  addFiles,
+  loadingCode,
+  loadingLog,
+  MIN_IMAGES,
+  removeFile,
+  type DatasetChange,
+} from "@/lib/dataset";
+import { plural } from "@/lib/format";
+import { ACCEPTED_FILES, readImageFiles } from "@/lib/readImageFiles";
+import { cn } from "@/lib/utils";
+import type { Session } from "@/types/session";
+
+const DEFAULT_SIZES = { side: 320, log: 130, logOpen: 0 };
+const MIN_SIDE = 260;
+const MAX_SIDE = 560;
+
+const isOffline = !!import.meta.env.VITE_NO_BACKEND;
+
+const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const navigate = useNavigate();
-  const { currentSession, updateSessionImages, isLoading: isSessionLoading } = useSession();
-
-  const [uploadData, setUploadData] = useState<ParsedImages | null>(null);
-
+  const { updateSessionImages } = useSession();
+  const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
+  const [isReading, setIsReading] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  // Waits for an answer when runs were made with the current images
+  const [pending, setPending] = useState<DatasetChange | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isShown = useRef(true);
   useEffect(() => {
-    if (!isSessionLoading && !currentSession) navigate("/");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSession, isSessionLoading]);
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
 
-  useEffect(() => {
-    if (currentSession?.images) {
-      setUploadData(currentSession.images);
-    }
-  }, [currentSession]);
+  const { images: dataset, runs } = session;
+  const count = dataset?.images.length ?? 0;
 
-  if (isSessionLoading || !currentSession) {
-    return <LoadingState message="Loading session..." />;
-  }
-
-  const handleUploadComplete = async (images: ParsedImages) => {
-    await updateSessionImages(images);
-    setUploadData(images);
+  const propose = (change: DatasetChange) => {
+    if (runs.length > 0) setPending(change);
+    else void updateSessionImages(change);
   };
 
-  const stats: Stat[] = uploadData
-    ? [
-        {
-          label: "Images",
-          value: uploadData.stats.shape[0],
-          precision: 0,
-        },
-        {
-          label: "Dimensions",
-          value: `${uploadData.stats.shape[1]} × ${uploadData.stats.shape[2]}`,
-          unit: "px",
-        },
-        {
-          label: "Data Type",
-          value: uploadData.stats.original_dtype,
-        },
-        {
-          label: "Dynamic Range",
-          value: uploadData.stats.max - uploadData.stats.min,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 2,
-        },
-        {
-          label: "Mean Flux",
-          value: uploadData.stats.mean,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 3,
-        },
-        {
-          label: "Std Dev",
-          value: uploadData.stats.std,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 3,
-        },
-      ]
-    : [];
+  const read = async (chosen: File[]) => {
+    setIsReading(true);
+    setProblems([]);
+    const { files, problems: unread } = await readImageFiles(chosen);
+    if (!isShown.current) return;
+    setIsReading(false);
+    const change = addFiles(dataset, files);
+    setProblems([...unread, ...change.problems]);
+    if ((change.images?.images.length ?? 0) > count) propose(change);
+  };
+
+  const choose = () => inputRef.current?.click();
+  const isBusy = isReading || pending !== null || isOffline;
 
   return (
-    <div className="h-[calc(100vh-8rem)]">
-      {!uploadData ? (
-        <ImageUploader onUploadComplete={handleUploadComplete} />
-      ) : (
-        <ResizablePanelGroup direction="horizontal" className="h-full rounded-lg border">
-          <ResizablePanel defaultSize={70} minSize={50} maxSize={85}>
-            <div className="flex h-full flex-col">
-              <CardHeader className="shrink-0 pb-0">
-                <CardTitle className="text-lg">Uploaded Images</CardTitle>
-              </CardHeader>
-              <div className="min-h-0 flex-1 p-6">
-                <ImagePlotGrid images={uploadData.images} imageInfo={uploadData.image_info} />
-              </div>
-            </div>
-          </ResizablePanel>
+    <div
+      ref={pageRef}
+      style={{ minWidth: MIN_PAGE_WIDTH }}
+      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept={ACCEPTED_FILES}
+        aria-label="Image files"
+        className="hidden"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          // The same file can be chosen again
+          e.target.value = "";
+          if (files.length > 0) void read(files);
+        }}
+      />
 
-          <ResizableHandle withHandle />
-
-          <ResizablePanel defaultSize={30} minSize={15} maxSize={50}>
-            <div className="flex h-full flex-col">
-              <div className="flex-1 overflow-auto p-4">
-                <StatsGrid title="Dataset Information" stats={stats} columns={1} />
-              </div>
-
-              <div className="border-t p-4">
-                <Button
-                  icon={ArrowRight01Icon}
-                  color="primary"
-                  iconPosition="right"
-                  size="lg"
-                  onClick={() => navigate("/setup")}
-                  className="w-full"
-                >
-                  Continue to Setup
-                </Button>
-              </div>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+      {pending && (
+        <div
+          role="alert"
+          className="border-rule flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b px-6 py-3 text-[13px]"
+        >
+          <span>
+            {plural(runs.length, "run")} made with the current images.{" "}
+            {runs.length === 1 ? "It is" : "They are"} kept, with the images{" "}
+            {runs.length === 1 ? "it" : "they"} used.
+          </span>
+          <TextButton
+            onClick={() => {
+              void updateSessionImages(pending);
+              setPending(null);
+            }}
+          >
+            Change the images
+          </TextButton>
+          <TextButton variant="muted" onClick={() => setPending(null)}>
+            Cancel
+          </TextButton>
+        </div>
       )}
+      {problems.length > 0 && (
+        <div
+          role="alert"
+          className="border-rule flex shrink-0 items-start gap-5 border-b px-6 py-3 text-[13px]"
+        >
+          <ul className="text-error min-w-0 flex-1 space-y-1">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+          <TextButton variant="muted" onClick={() => setProblems([])}>
+            Close
+          </TextButton>
+        </div>
+      )}
+
+      <DropZone disabled={isBusy} onFiles={(files) => void read(files)} className="min-h-0 flex-1">
+        {(isOver) =>
+          dataset ? (
+            <>
+              <section
+                aria-label="Images"
+                className={cn("min-w-0 flex-1 overflow-y-auto p-6", isOver && "bg-drop")}
+              >
+                {isReading && (
+                  <p role="status" className="pb-4 text-[13px]">
+                    Reading the files…
+                  </p>
+                )}
+                <ImageGrid dataset={dataset} />
+              </section>
+              <aside
+                aria-label="Dataset"
+                style={{ width: sizes.side }}
+                className="relative shrink-0"
+              >
+                <div className="h-full overflow-y-auto p-6">
+                  <DatasetPanel
+                    dataset={dataset}
+                    disabled={isBusy}
+                    onAdd={choose}
+                    onRemove={(id) => {
+                      setProblems([]);
+                      propose(removeFile(dataset, id));
+                    }}
+                  />
+                </div>
+                <PixelResizeHandle
+                  label="Resize dataset"
+                  side="left"
+                  value={sizes.side}
+                  min={MIN_SIDE}
+                  max={MAX_SIDE}
+                  onChange={(value) => setSize("side", value)}
+                  onReset={() => setSize("side", DEFAULT_SIZES.side)}
+                />
+              </aside>
+            </>
+          ) : (
+            <div
+              className={cn(
+                "flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center",
+                isOver ? "bg-drop" : "bg-muted"
+              )}
+            >
+              <strong className="font-display text-[42px] leading-[48px] font-medium tracking-[-0.02em]">
+                {isReading ? "Reading the files…" : "Drop your images here"}
+              </strong>
+              <span>2 to 10 images of the same size, FITS (.fits, .fit) or NumPy (.npy)</span>
+              {isOffline ? (
+                <span className="text-muted-foreground text-[13px]">
+                  Not available online: the files are read by the app installed on your machine.
+                </span>
+              ) : (
+                <Button onClick={choose} disabled={isBusy} className="mt-3">
+                  Choose files
+                </Button>
+              )}
+            </div>
+          )
+        }
+      </DropZone>
+
+      <ActionBar
+        action={{
+          title: "Go to Configure",
+          subtitle:
+            count >= MIN_IMAGES
+              ? `${count} images loaded`
+              : count === 1
+                ? "1 image loaded, 2 needed at least"
+                : "2 images needed at least",
+          onClick: () => navigate("/setup"),
+          state: count >= MIN_IMAGES ? "idle" : "disabled",
+        }}
+        log={dataset ? loadingLog(dataset).join("\n") : "No image loaded."}
+        logTitle="Images read"
+        logOpen={sizes.logOpen === 1}
+        onLogOpenChange={(open) => setSize("logOpen", open ? 1 : 0)}
+        logHeight={sizes.log}
+        onLogHeightChange={(height) => setSize("log", height)}
+        defaultLogHeight={DEFAULT_SIZES.log}
+      >
+        <PythonCall>
+          {dataset ? (
+            `img = np.array([${loadingCode(dataset).join(", ")}])`
+          ) : (
+            <span className="text-terminal-muted"># no image loaded</span>
+          )}
+        </PythonCall>
+      </ActionBar>
     </div>
+  );
+};
+
+const UploadPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { currentSession, isLoading } = useSession();
+
+  useEffect(() => {
+    if (!isLoading && !currentSession) navigate("/");
+  }, [currentSession, isLoading, navigate]);
+
+  return isLoading || !currentSession ? (
+    <EmptyPanel className="h-full">Loading the session…</EmptyPanel>
+  ) : (
+    <Upload key={currentSession.id} session={currentSession} />
   );
 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeRun } from "./__fixtures__/runs";
+import { makeRun, makeSources } from "./__fixtures__/runs";
 import { buildRunNodes } from "./runUtils";
 
 describe("buildRunNodes", () => {
@@ -32,6 +32,16 @@ describe("buildRunNodes", () => {
       makeRun("new", { chi2: 3 }),
       makeRun("snr", { parent: "new", chi2: 1, snr: true }),
       makeRun("snr2", { parent: "snr", chi2: 0.5, snr: true }),
+    ]);
+    expect(nodes.map((n) => n.status)).toEqual([null, null, "improved"]);
+  });
+
+  it("never compares runs fitted on other images", () => {
+    const images = makeSources(2, "file-b");
+    const nodes = buildRunNodes([
+      makeRun("a", { chi2: 3 }),
+      makeRun("b", { parent: "a", chi2: 1, images }),
+      makeRun("c", { parent: "b", chi2: 0.5, images }),
     ]);
     expect(nodes.map((n) => n.status)).toEqual([null, null, "improved"]);
   });

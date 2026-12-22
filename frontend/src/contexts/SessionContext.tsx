@@ -15,9 +15,12 @@ import {
   listSessions,
   saveFavoriteConfig as saveFavoriteConfigToDB,
 } from "../lib/indexedDB";
+import { configForImages, imageSources, type DatasetChange } from "../lib/dataset";
 import { download } from "../lib/download";
+import { newId } from "../lib/newId";
 import { seedFromRun } from "../lib/runStart";
 import { backupToBlob, readSessionFile, sessionToBlob } from "../lib/sessionFile";
+import { sessionName, UNTITLED } from "../lib/sessionName";
 import { SessionStore } from "../lib/sessionStore";
 import { summarizeSession } from "../lib/sessionSummary";
 import {
@@ -25,7 +28,6 @@ import {
   type CachedPreview,
   type FavoriteConfig,
   type OpticalConfig,
-  type ParsedImages,
   type SearchFlags,
   type Session,
   type SessionSummary,
@@ -47,19 +49,24 @@ interface SessionContextType {
   currentSession: Session | null;
   favoriteConfigs: FavoriteConfig[];
   isLoading: boolean;
+  /** The sessions stored in the browser could not be read */
+  loadError: string | null;
   /** The browser refused to store the last changes of the current session (no space left) */
   isUnsaved: boolean;
 
   // Session management
-  createSession: () => Promise<Session>;
+  /** Open a new session, without images: the one already waiting for its first file, if any */
+  createSession: () => Promise<void>;
   loadSession: (id: string) => Promise<void>;
   unsetCurrentSession: () => void;
   deleteSession: (id: string) => Promise<void>;
 
   // Session data updates
   updateSessionConfig: (config: OpticalConfig) => Promise<void>;
-  updateSessionImages: (images: ParsedImages) => Promise<void>;
-  updateSessionPreview: (preview: CachedPreview | null) => Promise<void>;
+  /** Replace the images; the defocus follows, and the first file gives its name to the session */
+  updateSessionImages: (change: DatasetChange) => Promise<void>;
+  /** For the session it was computed for, which may no longer be the open one */
+  updateSessionPreview: (sessionId: string, preview: CachedPreview) => Promise<void>;
 
   // Analysis
   runAnalysis: (flags: SearchFlags, options: RunOptions) => Promise<AnalysisRun>;
@@ -67,13 +74,8 @@ interface SessionContextType {
   deleteRun: (runId: string) => Promise<void>;
 
   // Favorites
-  saveFavoriteConfig: (
-    name: string,
-    config: OpticalConfig,
-    imageCount: number,
-    description?: string
-  ) => Promise<void>;
-  loadFavoriteConfig: (id: string) => Promise<void>;
+  /** Returns the id of the new favorite */
+  saveFavoriteConfig: (name: string, config: OpticalConfig) => Promise<string>;
   deleteFavoriteConfig: (id: string) => Promise<void>;
 
   // Import/Export
@@ -86,19 +88,12 @@ const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 const CURRENT_SESSION_ID_KEY = "current_session_id";
 
-const generateUUID = (): string => {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === "x" ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-};
-
 export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [favoriteConfigs, setFavoriteConfigs] = useState<FavoriteConfig[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [unsavedIds, setUnsavedIds] = useState<ReadonlySet<string>>(new Set());
   // Backend job id of the running analysis (to cancel it)
   const analysisJobIdRef = useRef<string | null>(null);
@@ -108,10 +103,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const currentIdRef = useRef<string | null>(null);
   // Session of the running analysis: kept in memory until its result is there
   const analysisSessionIdRef = useRef<string | null>(null);
-  const favoriteConfigsRef = useRef<FavoriteConfig[]>([]);
+  const sessionsRef = useRef<SessionSummary[]>([]);
   useEffect(() => {
-    favoriteConfigsRef.current = favoriteConfigs;
-  }, [favoriteConfigs]);
+    sessionsRef.current = sessions;
+  }, [sessions]);
 
   const showSession = useCallback(
     (session: Session | null): void => {
@@ -168,16 +163,12 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           getAllFavoriteConfigs(),
         ]);
 
-        const validSessions = loadedSessions.filter(
-          (session) => session.imageStats !== null || session.runCount > 0
-        );
-
-        setSessions(validSessions);
+        setSessions(loadedSessions);
         setFavoriteConfigs(loadedFavorites);
 
         const currentSessionId = localStorage.getItem(CURRENT_SESSION_ID_KEY);
         if (currentSessionId) {
-          const isListed = validSessions.some((s) => s.id === currentSessionId);
+          const isListed = loadedSessions.some((s) => s.id === currentSessionId);
           const session = isListed ? await store.open(currentSessionId) : null;
           // Reading a large session takes a moment: the user may have left it meanwhile
           if (localStorage.getItem(CURRENT_SESSION_ID_KEY) === currentSessionId)
@@ -185,11 +176,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
       } catch (error) {
         console.error("Error loading data from IndexedDB:", error);
-        if (error instanceof IndexedDBError) {
-          alert(`Failed to load data: ${error.message}. The app may not work correctly.`);
-        } else {
-          alert("Failed to load data. Please refresh the page.");
-        }
+        setLoadError(error instanceof Error ? error.message : String(error));
       } finally {
         setIsLoading(false);
       }
@@ -198,23 +185,26 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     loadData();
   }, [showSession, store]);
 
-  const createSession = useCallback(async (): Promise<Session> => {
-    const newSession: Session = {
-      id: generateUUID(),
-      name: `Session ${new Date().toLocaleString("fr-FR")}`,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+  const createSession = useCallback(async (): Promise<void> => {
+    const waiting = sessionsRef.current.find((s) => s.imageCount === 0 && s.runCount === 0);
+    if (waiting) {
+      showSession(await store.open(waiting.id));
+      return;
+    }
+    const now = new Date().toISOString();
+    const session: Session = {
+      id: newId(),
+      name: UNTITLED,
+      created_at: now,
+      updated_at: now,
       images: null,
       currentConfig: null,
       lastPreview: null,
       runs: [],
     };
-
-    await store.add(newSession);
-    setSessions((prev) => [...prev, summarizeSession(newSession)]);
-    showSession(newSession);
-
-    return newSession;
+    await store.add(session);
+    setSessions((prev) => [...prev, summarizeSession(session)]);
+    showSession(session);
   }, [showSession, store]);
 
   const loadSession = useCallback(
@@ -248,20 +238,40 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   );
 
   const updateSessionImages = useCallback(
-    async (images: ParsedImages): Promise<void> => {
-      updateCurrentSession((current) => ({ ...current, images }), "Failed to save session images:");
+    async (change: DatasetChange): Promise<void> => {
+      const { images } = change;
+      updateCurrentSession((current) => {
+        const taken = sessionsRef.current.filter((s) => s.id !== current.id).map((s) => s.name);
+        const isNamed = current.name !== UNTITLED;
+        const sameSize =
+          String(images?.stats.shape.slice(1)) === String(current.images?.stats.shape.slice(1));
+        return {
+          ...current,
+          images,
+          currentConfig: configForImages(current.currentConfig, change),
+          lastPreview: sameSize ? current.lastPreview : null,
+          name: images
+            ? isNamed
+              ? current.name
+              : sessionName(images.image_info[0].source_file, taken)
+            : current.runs.length > 0
+              ? current.name
+              : UNTITLED,
+        };
+      }, "Failed to save session images:");
     },
     [updateCurrentSession]
   );
 
   const updateSessionPreview = useCallback(
-    async (preview: CachedPreview | null): Promise<void> => {
-      updateCurrentSession(
+    async (sessionId: string, preview: CachedPreview): Promise<void> => {
+      updateSession(
+        sessionId,
         (current) => ({ ...current, lastPreview: preview }),
         "Failed to save session preview:"
       );
     },
-    [updateCurrentSession]
+    [updateSession]
   );
 
   const runAnalysis = useCallback(
@@ -282,7 +292,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
       const config = parent ? seedFromRun(session.currentConfig, parent) : session.currentConfig;
 
-      const jobId = generateUUID();
+      const jobId = newId();
       analysisJobIdRef.current = jobId;
       analysisSessionIdRef.current = session.id;
       try {
@@ -297,9 +307,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         const log = await options.collectLog?.();
 
         const run: AnalysisRun = {
-          id: generateUUID(),
+          id: newId(),
           timestamp: new Date().toISOString(),
           parent_run_id: parent?.id,
+          images: imageSources(session.images),
           config,
           flags: { ...flags },
           response,
@@ -338,57 +349,13 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   );
 
   const saveFavoriteConfig = useCallback(
-    async (
-      name: string,
-      config: OpticalConfig,
-      imageCount: number,
-      description?: string
-    ): Promise<void> => {
-      const favorite: FavoriteConfig = {
-        id: generateUUID(),
-        name,
-        description,
-        config: { ...config },
-        imageCount,
-        created_at: new Date().toISOString(),
-      };
-
+    async (name: string, config: OpticalConfig): Promise<string> => {
+      const favorite: FavoriteConfig = { id: newId(), name, config };
       await saveFavoriteConfigToDB(favorite);
       setFavoriteConfigs((prev) => [...prev, favorite]);
+      return favorite.id;
     },
     []
-  );
-
-  const loadFavoriteConfig = useCallback(
-    async (id: string): Promise<void> => {
-      const favorite = favoriteConfigsRef.current.find((f) => f.id === id);
-      if (!favorite) return;
-      updateCurrentSession((current) => {
-        const currentImageCount = current.images?.images.length ?? 0;
-        const configToApply = { ...favorite.config };
-
-        // Adjust defoc_z array if image count doesn't match
-        if (currentImageCount !== favorite.imageCount) {
-          const currentDefocZ = configToApply.defoc_z;
-
-          if (currentImageCount > favorite.imageCount) {
-            // More images now - pad with last value or 0
-            const lastValue =
-              currentDefocZ.length > 0 ? currentDefocZ[currentDefocZ.length - 1] : 0;
-            configToApply.defoc_z = [
-              ...currentDefocZ,
-              ...Array(currentImageCount - favorite.imageCount).fill(lastValue),
-            ];
-          } else {
-            // Fewer images now - truncate
-            configToApply.defoc_z = currentDefocZ.slice(0, currentImageCount);
-          }
-        }
-
-        return { ...current, currentConfig: configToApply };
-      }, "Failed to save loaded favorite config:");
-    },
-    [updateCurrentSession]
   );
 
   const deleteFavoriteConfig = useCallback(async (id: string): Promise<void> => {
@@ -415,7 +382,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         const session = await readSessionFile(file);
         const imported: Session = {
           ...session,
-          id: generateUUID(),
+          id: newId(),
           name: `${session.name} (imported)`,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -456,6 +423,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     currentSession,
     favoriteConfigs,
     isLoading,
+    loadError,
     isUnsaved: currentSession !== null && unsavedIds.has(currentSession.id),
 
     // Session management
@@ -476,7 +444,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     // Favorites
     saveFavoriteConfig,
-    loadFavoriteConfig,
     deleteFavoriteConfig,
 
     // Import/Export

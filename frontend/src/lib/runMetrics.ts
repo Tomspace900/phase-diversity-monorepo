@@ -1,4 +1,4 @@
-import type { AnalysisRun, ConfigInfo, PhaseResults, RunSummary } from "../types/session";
+import type { AnalysisRun, ConfigInfo, ImageSource, PhaseResults } from "../types/session";
 import { signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
@@ -7,7 +7,7 @@ const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" }
 export const modeLabel = (mode: number): string => MODE_NAMES[mode] ?? "";
 
 /** Headline wavefront error used to compare runs: weighted RMS without tip/tilt/defocus (nm) */
-export const runWfeNm = (run: RunSummary): number | null => {
+export const runWfeNm = (run: AnalysisRun): number | null => {
   const v = run.response.results.rms_stats.weighted_notiltdef;
   // Phase not fitted (and no inherited phase): 0 nm would be misleading
   if (v === 0 && !run.flags.phase_flag) return null;
@@ -21,10 +21,19 @@ export const runWfeNm = (run: RunSummary): number | null => {
 export const runChi2 = (run: AnalysisRun): number =>
   run.response.results.fit_criterion.reduced_chi2;
 
-/** Fit weighting of a run (uniform or SNR weights, pixels excluded): χ² only compare within one */
-export const chi2Weighting = (run: AnalysisRun): string => {
+const imagesKey = (images: ImageSource[]): string =>
+  images.map(({ file_id, source_hdu_index }) => `${file_id}:${source_hdu_index}`).join();
+
+export const sameImages = (a: ImageSource[], b: ImageSource[]): boolean =>
+  imagesKey(a) === imagesKey(b);
+
+/**
+ * Images and fit weighting (uniform or SNR weights, pixels excluded) of a run: χ² only compare
+ * within one group
+ */
+export const chi2Group = (run: AnalysisRun): string => {
   const fc = run.response.results.fit_criterion;
-  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}`;
+  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels} ${imagesKey(run.images)}`;
 };
 
 export const CHI2_TOOLTIP =

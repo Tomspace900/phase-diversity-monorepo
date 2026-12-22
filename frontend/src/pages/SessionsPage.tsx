@@ -1,339 +1,115 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSession } from "../contexts/SessionContext";
-import { Button } from "../components/ui/button";
-import { Card } from "../components/ui/card";
-import { Badge } from "../components/ui/badge";
-import { Separator } from "../components/ui/separator";
-import {
-  StatusBadge,
-  EmptyState,
-  LoadingState,
-  ConfirmDialog,
-  getCurrentSessionStatus,
-} from "../components/common";
-import type { SessionSummary } from "../types/session";
-import { runWfeNm } from "../lib/runMetrics";
-import type { SessionStatus } from "@/components/common/StatusBadge";
-import { cn, getPupilTypeLabel, getBasisLabel } from "@/lib/utils";
-import {
-  Add01Icon,
-  ArrowRight01Icon,
-  CameraLensIcon,
-  Chart03Icon,
-  Clock01Icon,
-  Delete01Icon,
-  Image02Icon,
-  Layers01Icon,
-  RadioButtonIcon,
-  WaveIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@/components/kit";
+import { focusRing } from "@/components/kit/styles";
+import { SessionCard } from "@/components/SessionCard";
+import { useSearch } from "@/contexts/SearchContext";
+import { useSession } from "@/contexts/SessionContext";
+import { cn } from "@/lib/utils";
 
 const SessionsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { sessions, loadSession, createSession, deleteSession, unsetCurrentSession, isLoading } =
-    useSession();
+  const {
+    sessions,
+    isLoading,
+    loadError,
+    loadSession,
+    createSession,
+    deleteSession,
+    unsetCurrentSession,
+  } = useSession();
+  const { running } = useSearch();
+  const [query, setQuery] = useState("");
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const findId = useId();
 
-  // Reset current session when landing on sessions page
+  // The list closes the open session
   useEffect(() => {
     unsetCurrentSession();
   }, [unsetCurrentSession]);
 
-  // State for delete confirmation
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
-  const [sessionToDelete, setSessionToDelete] = React.useState<{
-    id: string;
-    name: string;
-  } | null>(null);
+  const found = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return sessions
+      .filter(({ name }) => name.toLowerCase().includes(text))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  }, [sessions, query]);
 
-  // Sort sessions by last updated (newest first)
-  const sortedSessions = React.useMemo(() => {
-    return [...sessions].sort(
-      (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-    );
-  }, [sessions]);
-
-  const handleCreateNewSession = async () => {
-    await createSession();
-    navigate("/upload");
-  };
-
-  const handleDeleteSession = (
-    e: React.MouseEvent,
-    sessionId: string,
-    sessionName: string
-  ): void => {
-    e.stopPropagation();
-    setSessionToDelete({ id: sessionId, name: sessionName });
-    setIsDeleteDialogOpen(true);
-  };
-
-  const confirmDelete = async () => {
-    if (sessionToDelete) {
-      try {
-        await deleteSession(sessionToDelete.id);
-      } catch (err) {
-        alert(
-          "Failed to delete session: " + (err instanceof Error ? err.message : "Unknown error")
-        );
-      }
-      setSessionToDelete(null);
-    }
-  };
-
-  const getNextStep = (session: SessionSummary): string => {
-    const status = getCurrentSessionStatus(session);
-    if (status === "needs-images") return "/upload";
-    if (status === "completed") return "/search";
-    return "/setup";
-  };
-
-  const handleOpenSession = async (session: SessionSummary): Promise<void> => {
+  const go = async (path: string, open: () => Promise<void>) => {
+    if (openingId) return;
+    setError(null);
     try {
-      await loadSession(session.id);
-      navigate(getNextStep(session));
-    } catch (err) {
-      alert("Failed to load session: " + (err instanceof Error ? err.message : "Unknown error"));
+      await open();
+      navigate(path);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      setOpeningId(null);
     }
   };
 
-  const getSessionStatus = (session: SessionSummary): { status: SessionStatus; label: string } => {
-    const status = getCurrentSessionStatus(session);
-
-    switch (status) {
-      case "completed":
-        return { status: "completed", label: "Completed" };
-      case "ready":
-        return { status: "ready", label: "Ready" };
-      case "needs-images":
-        return { status: "needs-images", label: "New" };
-      default:
-        return { status: "error", label: "Error" };
-    }
-  };
-
-  if (isLoading) {
-    return <LoadingState message="Loading sessions..." />;
-  }
+  const message = isLoading
+    ? "Loading the sessions…"
+    : sessions.length === 0
+      ? "No session yet. A session keeps your images, their setup and the runs."
+      : found.length === 0
+        ? "No session with this name"
+        : null;
+  const problem =
+    error ??
+    (loadError && `The sessions of this browser could not be read: ${loadError}. Reload the page.`);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header with New Session button */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-foreground text-2xl font-bold">Your Sessions</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {sortedSessions.length === 0
-              ? "Start your first phase diversity analysis"
-              : `${sortedSessions.length} session${sortedSessions.length > 1 ? "s" : ""} available`}
-          </p>
+    <div className="flex min-h-full flex-col px-8 pt-8 pb-6 text-[14px] leading-[1.4]">
+      <div className="mb-7 flex flex-wrap items-end gap-x-8 gap-y-2">
+        <h2 className="font-display flex-1 text-[42px] leading-[44px] font-medium tracking-[-0.02em]">
+          Sessions
+        </h2>
+        <div className="flex h-11 items-center gap-2.5 text-[13px]">
+          <label htmlFor={findId}>Find</label>
+          <input
+            id={findId}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="session name"
+            className={cn(
+              "border-rule placeholder:text-muted-foreground h-7 w-[220px] border-b bg-transparent text-[14px]",
+              focusRing
+            )}
+          />
         </div>
-        <Button icon={Add01Icon} color="primary" size="md" onClick={handleCreateNewSession}>
-          New Session
+        <Button onClick={() => void go("/upload", createSession)} disabled={isLoading}>
+          New session
         </Button>
       </div>
 
-      {/* Sessions list */}
-      {sortedSessions.length === 0 ? (
-        <EmptyState
-          icon={<HugeiconsIcon icon={Image02Icon} className="text-muted-foreground/50 h-16 w-16" />}
-          title="No sessions yet"
-          description="Create your first session to start analyzing phase diversity data."
-          accentColor="cyan"
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {sortedSessions.map((session) => {
-            const { status, label } = getSessionStatus(session);
-            const config = session.currentConfig;
-            const lastRun = session.lastRun;
-            const lastRunWfe = lastRun ? runWfeNm(lastRun) : null;
-
-            // Config labels
-            const pupilTypeLabel = config ? getPupilTypeLabel(config.pupilType) : "Not configured";
-            const basisLabel = config ? getBasisLabel(config.basis) : "Not configured";
-
-            return (
-              <Card
-                key={session.id}
-                className={cn(
-                  "group relative overflow-hidden transition-all duration-200",
-                  "hover:border-primary/30 cursor-pointer hover:shadow-lg"
-                )}
-                onClick={() => handleOpenSession(session)}
-              >
-                <div className="flex items-start gap-6 p-6">
-                  {/* Main info section */}
-                  <div className="min-w-0 flex-1 space-y-4">
-                    {/* Header */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-foreground mb-1 truncate text-lg font-semibold">
-                          {session.name || `Session ${session.id.substring(0, 8)}`}
-                        </h3>
-                        <div className="text-muted-foreground flex items-center gap-3 text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <HugeiconsIcon icon={Clock01Icon} className="h-3 w-3" />
-                            <span>
-                              {new Date(session.updated_at).toLocaleDateString("fr-FR", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <HugeiconsIcon icon={Image02Icon} className="h-3 w-3" />
-                            <span>
-                              {session.imageStats
-                                ? `${session.imageStats.shape[0]} images (${session.imageStats.shape[1]}×${session.imageStats.shape[2]})`
-                                : "No images"}
-                            </span>
-                          </div>
-                          {session.runCount > 0 && (
-                            <div className="flex items-center gap-1.5">
-                              <HugeiconsIcon icon={Chart03Icon} className="h-3 w-3" />
-                              <span>
-                                {session.runCount} run
-                                {session.runCount > 1 ? "s" : ""}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <StatusBadge status={status} customLabel={label} />
-                    </div>
-
-                    {/* Configuration overview */}
-                    {config ? (
-                      <div className="space-y-2">
-                        <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                          Configuration
-                        </h4>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge variant="outline" className="text-xs">
-                            <HugeiconsIcon icon={CameraLensIcon} className="mr-1 h-3 w-3" />
-                            {pupilTypeLabel}
-                          </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            <HugeiconsIcon icon={WaveIcon} className="mr-1 h-3 w-3" />λ ={" "}
-                            {(config.wvl * 1e9).toFixed(0)} nm
-                          </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            <HugeiconsIcon icon={RadioButtonIcon} className="mr-1 h-3 w-3" />
-                            f/{config.fratio}
-                          </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            <HugeiconsIcon icon={Layers01Icon} className="mr-1 h-3 w-3" />
-                            {basisLabel} (Jmax {config.Jmax})
-                          </Badge>
-                          {config.defoc_z && config.defoc_z.length > 0 && (
-                            <Badge variant="outline" className="text-xs">
-                              Defocus:{" "}
-                              {config.defoc_z.map((d) => `${(d * 1000).toFixed(2)}mm`).join(", ")}
-                            </Badge>
-                          )}
-                          {config.obscuration > 0 && (
-                            <Badge variant="outline" className="text-xs">
-                              Obscur: {(config.obscuration * 100).toFixed(0)}%
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-muted-foreground text-sm italic">
-                        Configuration not set up yet
-                      </div>
-                    )}
-
-                    {/* Runs summary */}
-                    {lastRun && (
-                      <>
-                        <Separator />
-                        <div className="space-y-2">
-                          <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                            Latest Analysis
-                          </h4>
-                          <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
-                            <div>
-                              <span className="text-muted-foreground">Duration</span>
-                              <p className="text-foreground font-mono font-medium">
-                                {(lastRun.response.duration_ms / 1000).toFixed(2)}s
-                              </p>
-                            </div>
-                            <div>
-                              <span
-                                className="text-muted-foreground"
-                                title="Weighted RMS wavefront error without tip, tilt and defocus"
-                              >
-                                WFE
-                              </span>
-                              <p className="text-foreground font-mono font-medium">
-                                {lastRunWfe !== null ? `${lastRunWfe.toFixed(1)} nm` : "N/A"}
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground">Active Flags</span>
-                              <p className="text-foreground font-medium">
-                                {
-                                  Object.entries(lastRun.flags).filter(
-                                    ([key, val]) =>
-                                      typeof val === "boolean" && val && key.endsWith("_flag")
-                                  ).length
-                                }
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground">Modes</span>
-                              <p className="text-foreground font-mono font-medium">
-                                {lastRun.response.results.phase.length}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex shrink-0 items-center gap-3">
-                    <HugeiconsIcon
-                      icon={ArrowRight01Icon}
-                      className="text-muted-foreground/50 group-hover:text-primary h-5 w-5 transition-all group-hover:translate-x-1"
-                    />
-
-                    <Button
-                      variant="icon"
-                      size="sm"
-                      color="error"
-                      onClick={(e) => handleDeleteSession(e, session.id, session.name)}
-                      className="hover:bg-error/10 hover:text-error opacity-0 transition-opacity group-hover:opacity-100"
-                      icon={Delete01Icon}
-                    />
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+      {problem && (
+        <p role="alert" className="text-error pb-6">
+          {problem}
+        </p>
       )}
+      {message && !problem && <p>{message}</p>}
 
-      <ConfirmDialog
-        open={isDeleteDialogOpen}
-        onOpenChange={setIsDeleteDialogOpen}
-        title="Delete Session?"
-        description={
-          sessionToDelete
-            ? `Are you sure you want to delete "${sessionToDelete.name}"? This action cannot be undone.`
-            : ""
-        }
-        confirmLabel="Delete"
-        onConfirm={confirmDelete}
-        variant="destructive"
-      />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(400px,1fr))] gap-x-8 gap-y-10">
+        {found.map((session) => (
+          <SessionCard
+            key={session.id}
+            session={session}
+            runningRun={running?.sessionId === session.id ? running.runNumber : null}
+            isOpening={openingId === session.id}
+            onOpen={(path) => {
+              setOpeningId(session.id);
+              void go(path, () => loadSession(session.id));
+            }}
+            onDelete={() => deleteSession(session.id)}
+          />
+        ))}
+      </div>
+
+      <p className="text-muted-foreground mt-auto pt-8 text-[13px]">
+        Stored in this browser only. Clearing its data deletes the sessions.
+      </p>
     </div>
   );
 };

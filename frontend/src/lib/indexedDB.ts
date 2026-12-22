@@ -9,11 +9,11 @@ import {
   type Session,
   type SessionSummary,
 } from "../types/session";
-import { summarizeRun } from "./sessionSummary";
+import { summarizeSession } from "./sessionSummary";
 import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORE_SESSIONS = "sessions";
 const STORE_IMAGES = "images";
@@ -24,6 +24,8 @@ const INDEX_TIMESTAMP = "timestamp";
 /** Session without its runs and without the pixels of its images */
 interface SessionRecord extends Omit<Session, "images" | "runs"> {
   images: Omit<ParsedImages, "images"> | null;
+  /** Written with the session, so that the list never reads a run or an image */
+  summary: SessionSummary;
 }
 
 interface ImageRecord {
@@ -51,7 +53,8 @@ export class IndexedDBError extends Error {
 const ofSession = (id: string): IDBKeyRange => IDBKeyRange.bound([id], [id, []]);
 
 const toSessionRecord = (session: Session): SessionRecord => {
-  const { images: parsed, runs: _runs, ...light } = session;
+  const { images: parsed, runs: _runs, ...rest } = session;
+  const light = { ...rest, summary: summarizeSession(session) };
   if (!parsed) return { ...light, images: null };
   const { images: _pixels, ...info } = parsed;
   return { ...light, images: info };
@@ -149,29 +152,10 @@ const inTransaction = async <T>(
 };
 
 export const listSessions = (): Promise<SessionSummary[]> =>
-  inTransaction(
-    [STORE_SESSIONS, STORE_RUNS],
-    "readonly",
-    "Failed to get all sessions",
-    async (transaction) => {
-      const records: SessionRecord[] = await resultOf(
-        transaction.objectStore(STORE_SESSIONS).getAll()
-      );
-      const byTimestamp = transaction.objectStore(STORE_RUNS).index(INDEX_TIMESTAMP);
-      const summaries: SessionSummary[] = [];
-      for (const { images, lastPreview: _preview, ...record } of records) {
-        const runCount = await resultOf(byTimestamp.count(ofSession(record.id)));
-        const last = await resultOf(byTimestamp.openCursor(ofSession(record.id), "prev"));
-        summaries.push({
-          ...record,
-          imageStats: images?.stats ?? null,
-          runCount,
-          lastRun: last ? summarizeRun(last.value as RunRecord) : null,
-        });
-      }
-      return summaries;
-    }
-  );
+  inTransaction([STORE_SESSIONS], "readonly", "Failed to get all sessions", async (t) => {
+    const records: SessionRecord[] = await resultOf(t.objectStore(STORE_SESSIONS).getAll());
+    return records.map((record) => record.summary);
+  });
 
 export const getSession = (id: string): Promise<Session | null> =>
   inTransaction(
@@ -198,7 +182,8 @@ export const getSession = (id: string): Promise<Session | null> =>
       for (const key of await resultOf(runStore.index(INDEX_TIMESTAMP).getAllKeys(ofSession(id))))
         runs.push(toRun(await resultOf(runStore.get(key))));
 
-      return { ...record, images: record.images && { ...record.images, images: pixels }, runs };
+      const { summary: _summary, images, ...light } = record;
+      return { ...light, images: images && { ...images, images: pixels }, runs };
     }
   );
 

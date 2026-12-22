@@ -6,7 +6,7 @@ import { DIVERGING_COLORSCALE, toDisplay } from "@/lib/plotUtils";
 import { differenceBound, greyRange, mapStats, psfDisplay } from "@/lib/runMaps";
 import type { AnalysisRun, OpticalConfig, ParsedImages } from "@/types/session";
 import { cn } from "@/lib/utils";
-import { MapCanvas } from "./MapCanvas";
+import { MapCanvas } from "@/components/maps/MapCanvas";
 
 const Tag: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,

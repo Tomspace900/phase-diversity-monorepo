@@ -14,7 +14,7 @@ export interface PackedArray {
  * 7 digits (relative error 6e-8), far below what is shown. Every other value of a run (coefficients,
  * fitted values, statistics) is stored as is, in double precision.
  */
-export const RUN_ARRAY_KEYS: RunArrayKey[] = [
+const RUN_ARRAY_KEYS: RunArrayKey[] = [
   "phase_map",
   "phase_map_notilt",
   "phase_map_notiltdef",

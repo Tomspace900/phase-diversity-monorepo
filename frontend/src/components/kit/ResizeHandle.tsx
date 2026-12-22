@@ -1,5 +1,4 @@
 import React, { useRef, useState } from "react";
-import { PanelResizeHandle } from "react-resizable-panels";
 import { cn } from "@/lib/utils";
 
 /**
@@ -32,31 +31,7 @@ export const ResizeGrip: React.FC<{
   </span>
 );
 
-export interface ResizeHandleProps {
-  label: string;
-  /** Same as the direction of the PanelGroup */
-  direction: "horizontal" | "vertical";
-  /** Double-click: put the default layout back, e.g. groupRef.current?.setLayout([20, 80]) */
-  onReset: () => void;
-}
-
-/** Handle of `react-resizable-panels`, drawn on the main line between two panels */
-export const ResizeHandle: React.FC<ResizeHandleProps> = ({ label, direction, onReset }) => (
-  <PanelResizeHandle
-    aria-label={label}
-    title="Drag to resize, double-click to reset"
-    onDoubleClick={onReset}
-    hitAreaMargins={{ coarse: 12, fine: 5 }}
-    className={cn(
-      "group/handle bg-rule relative shrink-0 outline-none",
-      direction === "horizontal" ? "w-px" : "h-px"
-    )}
-  >
-    <ResizeGrip orientation={direction === "horizontal" ? "vertical" : "horizontal"} />
-  </PanelResizeHandle>
-);
-
-export interface PixelResizeHandleProps {
+interface PixelResizeHandleProps {
   label: string;
   /** Width of the panel, in px */
   value: number;

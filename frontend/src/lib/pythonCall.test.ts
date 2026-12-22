@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SEARCH_FLAGS, type SearchFlags } from "../types/session";
-import { searchCall, type CallStart } from "./pythonCall";
+import computeSource from "../../../backend/phase_diversity_app/compute.py?raw";
+import { DEFAULT_SEARCH_FLAGS, generateDefaultConfig, type SearchFlags } from "../types/session";
+import { searchCall, setupCall, type CallStart } from "./pythonCall";
 
 const INITIAL: CallStart = { runNumber: null, modeCount: 10 };
 
@@ -50,5 +51,29 @@ describe("searchCall", () => {
     expect(text({}, { ...INITIAL, modeCount: null })[0]).toBe(
       "# starts from zero phase, every pupil point is fitted"
     );
+  });
+});
+
+describe("setupCall", () => {
+  it("has the arguments that the backend gives to Opticsetup, in the same order", () => {
+    const call = /div\.Opticsetup\(([\s\S]*?)\n {8}\)/.exec(computeSource)?.[1] ?? "";
+    const sent = [...call.matchAll(/^ +(\w+)=/gm)].map(([, name]) => name);
+    // The last two answer the confirmations of the core
+    expect(setupCall(generateDefaultConfig(2)).map(([name]) => name)).toEqual(
+      sent.filter((name) => !["interactive", "assume_yes"].includes(name))
+    );
+  });
+
+  it("writes Python values in SI units", () => {
+    const call = Object.fromEntries(setupCall({ ...generateDefaultConfig(2), yc: 64 }));
+    expect(call).toMatchObject({
+      xc: "None",
+      yc: "64",
+      defoc_z: "[-0.01, 0.01]",
+      wvl: "8e-7",
+      pixelSize: "7.4e-6",
+      spiderArms: "[]",
+      object_shape: '"gaussian"',
+    });
   });
 });

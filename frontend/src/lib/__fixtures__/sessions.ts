@@ -23,6 +23,7 @@ export const makeFullRun = (id: string, seed = 1): AnalysisRun => {
     image_differences: [makeMap(seed + 9), makeMap(seed + 10)],
   };
   Object.assign(run.response.results, maps);
+  run.response.config_info.pdiam = 3;
   return { ...run, timestamp: new Date(Date.UTC(2026, 11, 22, 10, seed)).toISOString() };
 };
 
@@ -40,10 +41,14 @@ export const makeSession = (id: string, runIds: string[] = []): Session => ({
       mean: 0.5,
       std: 0.1,
       original_dtype: "float64",
-      shape_consistent: true,
     },
-    image_info: [{ source_file: "a.fits", source_hdu_index: 0, header: { EXPTIME: 1.5 } }],
-    warning: null,
+    image_info: [0, 1].map((source_hdu_index) => ({
+      source_file: "a.fits",
+      source_hdu_index,
+      file_id: "file-a",
+      dtype: "float64",
+      header: { EXPTIME: 1.5 },
+    })),
   },
   currentConfig: makeRun("config").config,
   lastPreview: null,

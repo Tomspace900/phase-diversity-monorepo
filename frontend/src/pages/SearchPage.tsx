@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { EmptyPanel, PixelResizeHandle, StatusTag } from "@/components/kit";
-import { focusRing } from "@/components/kit/styles";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { EmptyPanel, PixelResizeHandle } from "@/components/kit";
+import { OpenSession } from "@/components/OpenSession";
 import { CompareView } from "@/components/search/CompareView";
 import { ImagesPanel } from "@/components/search/ImagesPanel";
 import { ModesPanel } from "@/components/search/ModesPanel";
@@ -13,21 +13,15 @@ import { TreeView } from "@/components/search/TreeView";
 import { useRunColumns, VISIBLE_RUNS } from "@/components/search/useRunColumns";
 import { Viewer, type ViewerTab } from "@/components/search/Viewer";
 import { useSearch, type Launch } from "@/contexts/SearchContext";
-import { useSession } from "@/contexts/SessionContext";
+import { useSetup } from "@/contexts/SetupContext";
+import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
 import { hasPupilChanged } from "@/lib/configUtils";
+import { imageSources } from "@/lib/dataset";
 import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
 import { searchCall } from "@/lib/pythonCall";
 import { checkStart } from "@/lib/runStart";
 import { buildRunNodes } from "@/lib/runUtils";
-import {
-  DEFAULT_SIZES,
-  fitSizes,
-  loadSizes,
-  MIN_PAGE_WIDTH,
-  MIN_SIZES,
-  saveSizes,
-  type SearchSizes,
-} from "@/lib/searchLayout";
+import { DEFAULT_SIZES, fitSizes, MIN_SIZES } from "@/lib/searchLayout";
 import type { ParsedImages, Session } from "@/types/session";
 
 const countPixels = (images: number[][][]): PixelCounter => {
@@ -50,38 +44,14 @@ const countPixels = (images: number[][][]): PixelCounter => {
   };
 };
 
-/** Width of the page and sizes of its panels, remembered in the browser */
-const useSizes = () => {
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [sizes, setSizes] = useState<SearchSizes>(loadSizes);
-  const [width, setWidth] = useState(() => Math.max(MIN_PAGE_WIDTH, window.innerWidth));
-
-  useEffect(() => {
-    if (!pageRef.current) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(pageRef.current);
-    return () => observer.disconnect();
-  }, []);
-
-  const setSize = useCallback(
-    (key: keyof SearchSizes, value: number) =>
-      setSizes((current) => {
-        const next = { ...current, [key]: value };
-        return next;
-      }),
-    []
-  );
-  useEffect(() => saveSizes(sizes), [sizes]);
-
-  return { pageRef, width, sizes: fitSizes(sizes, width), setSize };
-};
-
 const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session, images }) => {
   const navigate = useNavigate();
   const search = useSearch();
-  const { isUnsaved } = useSession();
+  const refusedCount = useSetup().check?.refusedCount ?? 0;
   const { openRun, openRunById, form, updateForm, outcome, running, start } = search;
-  const { pageRef, width, sizes, setSize } = useSizes();
+  const panels = usePanelSizes("search_sizes", DEFAULT_SIZES);
+  const { pageRef, width, setSize } = panels;
+  const sizes = fitSizes(panels.sizes, width);
   const [view, setView] = useState<SearchView>("detail");
   const [tab, setTab] = useState<ViewerTab>("phase");
   const [scale, setScale] = useState<ScaleMode>("all");
@@ -124,8 +94,9 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     [form, startNode, config, previewInfo, previewIsCurrent, pixels]
   );
   const startCheck = useMemo(
-    () => (startNode && config ? checkStart(runs, startNode.run, config, imageCount) : null),
-    [runs, startNode, config, imageCount]
+    () =>
+      startNode && config ? checkStart(runs, startNode.run, config, imageSources(images)) : null,
+    [runs, startNode, config, images]
   );
 
   const flags = isRunning ? running.flags : check.flags;
@@ -157,19 +128,25 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
             message: "The optical setup is not configured yet.",
             link: { label: "Go to Configure", onClick: () => navigate("/setup") },
           }
-        : startCheck && startCheck.imageCount !== null
+        : refusedCount > 0
           ? {
-              subtitle: "Choose another start",
-              message: `Run ${startNode?.runNumber} was fitted on another number of images.`,
+              subtitle: "Setup to correct",
+              message: "A value typed in Configure is not valid.",
+              link: { label: "Go to Configure", onClick: () => navigate("/setup") },
             }
-          : form.fitted.length === 0
+          : startCheck && startCheck.imageCount !== null
             ? {
-                subtitle: "Nothing to fit",
-                message: "Choose at least one fitted parameter.",
+                subtitle: "Choose another start",
+                message: `Run ${startNode?.runNumber} was fitted on another number of images.`,
               }
-            : errorCount > 0
-              ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
-              : null;
+            : form.fitted.length === 0
+              ? {
+                  subtitle: "Nothing to fit",
+                  message: "Choose at least one fitted parameter.",
+                }
+              : errorCount > 0
+                ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
+                : null;
 
   // A failure or a confirmation is about the setup it was sent with
   const currentOutcome = outcome?.launch.config === config ? outcome : null;
@@ -237,19 +214,6 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
         columnWidth={columnWidth}
         columns={columns}
       />
-
-      {isUnsaved && (
-        <p
-          role="alert"
-          className="border-rule flex shrink-0 items-center gap-3 border-b px-4 py-1.5 text-[13px]"
-        >
-          <StatusTag tone="error">Session not saved</StatusTag>
-          <span>
-            The browser refused to store the last changes, probably for lack of space: they will be
-            lost when this page is closed. Export the runs to keep (Parameters), or delete some.
-          </span>
-        </p>
-      )}
 
       {view === "detail" ? (
         <div className="flex min-h-0 flex-1">
@@ -365,30 +329,10 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   );
 };
 
-const SearchPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { currentSession, isLoading } = useSession();
-
-  useEffect(() => {
-    if (!isLoading && !currentSession) navigate("/");
-  }, [currentSession, isLoading, navigate]);
-
-  if (isLoading || !currentSession)
-    return <EmptyPanel className="h-full">Loading the session…</EmptyPanel>;
-
-  if (!currentSession.images?.images.length)
-    return (
-      <EmptyPanel className="h-full">
-        <p>
-          This session has no images.{" "}
-          <Link to="/upload" className={`underline underline-offset-4 ${focusRing}`}>
-            Go to Upload
-          </Link>
-        </p>
-      </EmptyPanel>
-    );
-
-  return <Search key={currentSession.id} session={currentSession} images={currentSession.images} />;
-};
+const SearchPage: React.FC = () => (
+  <OpenSession>
+    {(session, images) => <Search key={session.id} session={session} images={images} />}
+  </OpenSession>
+);
 
 export default SearchPage;

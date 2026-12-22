@@ -163,7 +163,7 @@ export const createPhaseMapLayout = (N: number, pdiam: number, title: string) =>
 /**
  * Diverging colorscale (matplotlib "RdBu_r" stops): blue = negative, white = 0,
  * red = positive. Neutral white centre, symmetric lightness on both sides.
- * Always use it with a symmetric range (see symmetricRange) so 0 stays white.
+ * Always use it with a symmetric range so 0 stays white.
  */
 export const DIVERGING_COLORSCALE: [number, string][] = [
   [0.0, "#053061"],
@@ -178,18 +178,6 @@ export const DIVERGING_COLORSCALE: [number, string][] = [
   [0.9, "#b2182b"],
   [1.0, "#67001f"],
 ];
-
-/** Symmetric [-m, m] range around zero, m = max |finite value| */
-export const symmetricRange = (z: (number | null)[][]): [number, number] => {
-  let m = 0;
-  for (const row of z) {
-    for (const v of row) {
-      if (v !== null && Number.isFinite(v)) m = Math.max(m, Math.abs(v));
-    }
-  }
-  if (m === 0) m = 1;
-  return [-m, m];
-};
 
 /**
  * Replace values outside the pupil by null (rendered transparent by Plotly),

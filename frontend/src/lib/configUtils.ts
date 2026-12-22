@@ -22,7 +22,9 @@ const pupilAffectingParams = [
   // Rendering
   "edgeblur_percent",
 
-  // Sampling (affects pdiam calculation)
+  // Sampling: the crop gives the computation size when N is empty
+  "xc",
+  "yc",
   "N",
   "wvl",
   "fratio",
@@ -32,32 +34,12 @@ const pupilAffectingParams = [
   "illum",
 ] as const;
 
-/**
- * Check if a preview made with oldConfig is outdated for newConfig: its images depend on the
- * pupil, its warnings and basis size also on the modal basis.
- */
-export function isPreviewOutdated(oldConfig: OpticalConfig, newConfig: OpticalConfig): boolean {
-  return (
-    oldConfig.basis !== newConfig.basis ||
-    oldConfig.Jmax !== newConfig.Jmax ||
-    hasPupilChanged(oldConfig, newConfig)
-  );
-}
+const valuesOf = (config: OpticalConfig, keys: readonly (keyof OpticalConfig)[]): string =>
+  JSON.stringify(keys.map((key) => config[key] ?? null));
 
-/**
- * Check if pupil-affecting parameters have changed between two configs.
- * This is more efficient than deep comparing entire configs.
- */
-export function hasPupilChanged(oldConfig: OpticalConfig, newConfig: OpticalConfig): boolean {
-  return pupilAffectingParams.some((param) => {
-    const oldVal = oldConfig[param];
-    const newVal = newConfig[param];
+/** Everything the preview depends on: its images on the pupil, its warnings on the modal basis */
+export const previewKey = (config: OpticalConfig): string =>
+  valuesOf(config, [...pupilAffectingParams, "basis", "Jmax"]);
 
-    // Deep comparison for arrays (spiderArms, spiderOffset, illum, defoc_z)
-    if (Array.isArray(oldVal) && Array.isArray(newVal)) {
-      return JSON.stringify(oldVal) !== JSON.stringify(newVal);
-    }
-
-    return oldVal !== newVal;
-  });
-}
+export const hasPupilChanged = (a: OpticalConfig, b: OpticalConfig): boolean =>
+  valuesOf(a, pupilAffectingParams) !== valuesOf(b, pupilAffectingParams);
