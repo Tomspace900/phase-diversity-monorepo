@@ -116,17 +116,21 @@ phase-diversity/
 │   │   ├── types/
 │   │   │   └── session.ts     # Complete type definitions
 │   │   ├── contexts/
-│   │   │   └── SessionContext.tsx  # State management + IndexedDB
+│   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
+│   │   │   └── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
 │   │   ├── lib/
 │   │   │   ├── indexedDB.ts   # IndexedDB wrapper utilities
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
-│   │   │   ├── runMetrics.ts  # WFE (nm), mode / Zernike names
-│   │   │   └── runUtils.ts    # Run tree (Continue), filters, sort, session stats
+│   │   │   ├── raster.ts      # Same convention for the small canvas maps (+ vitest guard)
+│   │   │   ├── runMetrics.ts  # WFE (nm), χ², mode / Zernike names
+│   │   │   ├── runStart.ts    # Start of a run: seed from a run, what the setup changed since
+│   │   │   ├── runUtils.ts    # Run nodes: number, parent, χ² change
+│   │   │   ├── runLanes.ts    # Lanes of the Tree view
+│   │   │   └── newRun.ts, pythonCall.ts, failure.ts…  # Pure logic of the Search page, tested
 │   │   ├── pages/             # TypeScript pages
 │   │   │   ├── UploadPage.tsx
 │   │   │   ├── SetupPage.tsx
 │   │   │   ├── SearchPage.tsx
-│   │   │   ├── ResultsPage.tsx
 │   │   │   └── SessionsPage.tsx
 │   │   └── components/        # Reusable React components (kit/ = new design system)
 │   ├── package.json           # React 18.3, TS 5.7, Vite 8, Plotly 4
@@ -194,7 +198,7 @@ The core is imported **unmodified**: edits to its functions take effect in the w
 - **Confirmations**: `Opticsetup` is built with `interactive=False, assume_yes=force`. Its
   `ConfirmationRequired` becomes a 409 `confirmation_required` and the UI offers "Run anyway"
   (`force: true`); the confirmed messages are read from `opticsetup.warnings`.
-- **"Continue from run"** re-injects coefficients, which needs the same modal basis:
+- **Starting a run from another one** ("Continue", `lib/runStart.ts`) re-injects coefficients, which needs the same modal basis:
   `compute.basis_fingerprint` identifies it (409 `basis_mismatch` otherwise). **Bump
   `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
   for a given configuration, mode signs included.
@@ -228,7 +232,7 @@ WS   /ws/logs                 # Real-time logging broadcast
 
 Error contract: 400 invalid input (NaN, geometry, `memory_limit` from `PD_MAX_MEMORY_GB`),
 409 `confirmation_required` (core prompt, retry with `force: true`) or `basis_mismatch`
-(Continue into a different basis), 422 Pydantic bounds.
+(start from a run of a different basis), 422 Pydantic bounds.
 
 ### Endpoint Details
 
@@ -297,7 +301,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - FFT: Images FFT-shifted (center at corners)
 - Phase: Radians RMS internally, nm for display. Modal coefficients are shown in **nm rms per
   mode** (`results.phase_nm_rms.per_mode`, frontend `modeNmRms()`); raw coefficients are
-  "basis units" (what Continue re-injects). Decisions of the core's author:
+  "basis units" (what the next run starts from). Decisions of the core's author:
   - modes ≥ 4: RMS of the mode over the pupil **weighted by the pupil illumination** (the core's
     "Weighted" RMS, `phase_nm_rms.weighted`; `raw` = `np.std` is exported, not shown);
   - modes 1-3 (tip, tilt, defocus): **the core's own values**, Zernike-normalised
@@ -329,12 +333,36 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 ### React Pages
 
-**Workflow:** SessionsPage → UploadPage → SetupPage → SearchPage → ResultsPage
+**Workflow:** SessionsPage → UploadPage → SetupPage → SearchPage
+
+### Search page (`pages/SearchPage.tsx`, `components/search/`)
+
+- **One opened run**: displaying a run AND starting the next one from it is the same thing (band, run
+  tree, Compare, Tree). Default: the latest; "Initial setup" = no run opened. It lives in
+  `SearchContext`, in memory: opening a run never writes the session.
+- **Start of a run**: `runAnalysis(flags, { startRunId })` seeds the config **at launch**
+  (`seedFromRun`: the `initial_*` fields, basis fingerprint included) and sets `parent_run_id`.
+  `Session.currentConfig` is the setup alone: `withoutSeed` cleans it when a session or a favorite is
+  loaded and at each launch.
+- The fitted values of the opened run **replace** defocus, illumination and object size typed in
+  Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
+- **Log**: the lines received during a run are stored with it (`AnalysisRun.log`, optional).
+  `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
+  websocket has no job id: a preview or another tab running meanwhile mixes its lines in.
+- **Python call** of the ActionBar = what `compute.run_search` really executes; change
+  `lib/pythonCall.ts` with it.
+- **Maps**: `PlotArea` (Plotly: hover, zoom) for the large viewer, `MapCanvas` for the small ones. Both
+  only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
+  maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
+  share one grey scale.
+- **Tag of χ²**: `runUtils` decides (parent only, same weighting, 5 % threshold), `Chi2Tag` draws.
+- Browsers refuse to store a session above about 130 MB (10 images of 256 × 256: 5 runs); the page
+  then says "Session not saved" (`isUnsaved`).
 
 ### Styling
 
 **New design system (redesign in progress, December 2026).** Three steps: foundations (done),
-Search page, then Configure / Upload / Sessions / About. Until step 3 the pages not redesigned yet
+Search page (done), then Configure / Upload / Sessions / About. Until step 3 the pages not redesigned yet
 run on the old components (`components/ui/`, `components/common/`, next section).
 
 - **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.

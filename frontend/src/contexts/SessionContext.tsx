@@ -17,6 +17,7 @@ import {
   saveFavoriteConfig as saveFavoriteConfigToDB,
   saveSession,
 } from "../lib/indexedDB";
+import { seedFromRun, withoutSeed } from "../lib/runStart";
 import {
   type AnalysisRun,
   type CachedPreview,
@@ -27,13 +28,23 @@ import {
   type Session,
 } from "../types/session";
 
+export interface RunOptions {
+  /** Run whose result seeds this one (its parent), null = initial setup */
+  startRunId: string | null;
+  /** Answer "yes" to the confirmations of the core */
+  force?: boolean;
+  /** Called once the result is there: the log lines to store with the run */
+  collectLog?: () => Promise<string[]>;
+}
+
 interface SessionContextType {
   // Read-only state
   sessions: Session[];
   currentSession: Session | null;
   favoriteConfigs: FavoriteConfig[];
   isLoading: boolean;
-  isAnalysisLoading: boolean;
+  /** The last change of the current session could not be written in the browser */
+  isUnsaved: boolean;
 
   // Session management
   createSession: () => Promise<Session>;
@@ -47,10 +58,8 @@ interface SessionContextType {
   updateSessionPreview: (preview: CachedPreview | null) => Promise<void>;
 
   // Analysis
-  runAnalysis: (flags: SearchFlags, options?: { force?: boolean }) => Promise<AnalysisRun>;
+  runAnalysis: (flags: SearchFlags, options: RunOptions) => Promise<AnalysisRun>;
   cancelAnalysis: () => Promise<void>;
-  continueFromRun: (runId: string) => Promise<void>;
-  resetToInitialConfig: () => Promise<void>;
   deleteRun: (runId: string) => Promise<void>;
 
   // Favorites
@@ -86,7 +95,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
   const [favoriteConfigs, setFavoriteConfigs] = useState<FavoriteConfig[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAnalysisLoading, setIsAnalysisLoading] = useState(false);
+  const [unsavedSessionId, setUnsavedSessionId] = useState<string | null>(null);
   // Backend job id of the running analysis (to cancel it)
   const analysisJobIdRef = useRef<string | null>(null);
 
@@ -104,6 +113,16 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     favoriteConfigsRef.current = favoriteConfigs;
   }, [favoriteConfigs]);
 
+  // Browsers refuse a session above about 130 MB: the user must know that it is not saved
+  const persist = useCallback((session: Session, errorLabel: string): void => {
+    saveSession(session)
+      .then(() => setUnsavedSessionId((id) => (id === session.id ? null : id)))
+      .catch((err) => {
+        console.error(errorLabel, err);
+        setUnsavedSessionId(session.id);
+      });
+  }, []);
+
   /**
    * Apply a change to the current session: React state + IndexedDB.
    * The new session is computed from the latest committed state (refs) OUTSIDE any
@@ -119,13 +138,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       currentSessionRef.current = updated;
       sessionsRef.current = sessionsRef.current.map((s) => (s.id === updated.id ? updated : s));
 
-      saveSession(updated).catch((err) => {
-        console.error(errorLabel, err);
-      });
+      persist(updated, errorLabel);
       setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       setCurrentSession(updated);
     },
-    []
+    [persist]
   );
 
   useEffect(() => {
@@ -248,7 +265,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   );
 
   const runAnalysis = useCallback(
-    async (flags: SearchFlags, options?: { force?: boolean }): Promise<AnalysisRun> => {
+    async (flags: SearchFlags, options: RunOptions): Promise<AnalysisRun> => {
       const session = currentSessionRef.current;
       if (!session) throw new Error("No current session");
       if (!session.images || !session.images.images) {
@@ -257,29 +274,37 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!session.currentConfig) {
         throw new Error("Optical config not set up in the current session");
       }
-      const { continued_from_run_id, ...config } = session.currentConfig;
-      // Parent = the run whose results seed this one (not the run currently displayed)
-      const parentRunId = config.initial_phase !== undefined ? continued_from_run_id : undefined;
+      const parent = options.startRunId
+        ? session.runs.find((r) => r.id === options.startRunId)
+        : undefined;
+      if (options.startRunId && !parent) {
+        throw new Error("The run to start from no longer exists");
+      }
+      const config = parent
+        ? seedFromRun(session.currentConfig, parent)
+        : withoutSeed(session.currentConfig);
 
       const jobId = generateUUID();
       analysisJobIdRef.current = jobId;
-      setIsAnalysisLoading(true);
       try {
         const response = await searchPhase({
           images: session.images.images,
           config,
           ...flags,
-          force: options?.force ?? false,
+          force: options.force ?? false,
           job_id: jobId,
         });
+
+        const log = await options.collectLog?.();
 
         const run: AnalysisRun = {
           id: generateUUID(),
           timestamp: new Date().toISOString(),
-          parent_run_id: parentRunId,
+          parent_run_id: parent?.id,
           config,
           flags: { ...flags },
           response,
+          log: log?.length ? log : undefined,
         };
 
         // Append to the latest state of the session (edits made during the run are kept)
@@ -292,74 +317,22 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (currentSessionRef.current) {
           currentSessionRef.current = appendRun(currentSessionRef.current);
         }
-        if (latest) {
-          saveSession(appendRun(latest)).catch((err) => {
-            console.error("Failed to save analysis run:", err);
-          });
-        }
+        if (latest) persist(appendRun(latest), "Failed to save analysis run:");
         setSessions((prev) => prev.map(appendRun));
         setCurrentSession((current) => (current ? appendRun(current) : current));
 
         return run;
       } finally {
         analysisJobIdRef.current = null;
-        setIsAnalysisLoading(false);
       }
     },
-    []
+    [persist]
   );
 
   const cancelAnalysis = useCallback(async (): Promise<void> => {
     const jobId = analysisJobIdRef.current;
     if (jobId) await cancelJob(jobId);
   }, []);
-
-  const continueFromRun = useCallback(
-    async (runId: string): Promise<void> => {
-      updateCurrentSession((current) => {
-        const run = current.runs.find((r) => r.id === runId);
-        if (!run) return current;
-        const newConfig: OpticalConfig = {
-          ...(current.currentConfig as OpticalConfig),
-          continued_from_run_id: run.id,
-          initial_phase: run.response.results.phase,
-          // Runs from before Lot 3 have no fingerprint: their (non-reproducible) basis cannot
-          // be matched, so the backend refuses to continue them
-          initial_basis_fingerprint: run.response.config_info.basis_fingerprint ?? "none",
-          initial_illum: run.response.results.illum,
-          initial_defoc_z: run.response.results.defoc_z,
-          initial_optax_x: run.response.results.optax_x,
-          initial_optax_y: run.response.results.optax_y,
-          initial_focscale: run.response.results.focscale,
-          initial_object_fwhm_pix: run.response.results.object_fwhm_pix,
-          initial_amplitude: run.response.results.amplitude,
-          initial_background: run.response.results.background,
-        };
-        return { ...current, currentConfig: newConfig };
-      }, "Failed to save continued run config:");
-    },
-    [updateCurrentSession]
-  );
-
-  const resetToInitialConfig = useCallback(async (): Promise<void> => {
-    updateCurrentSession((current) => {
-      const cleanConfig: OpticalConfig = {
-        ...(current.currentConfig as OpticalConfig),
-        continued_from_run_id: undefined,
-        initial_phase: undefined,
-        initial_basis_fingerprint: undefined,
-        initial_illum: undefined,
-        initial_defoc_z: undefined,
-        initial_optax_x: undefined,
-        initial_optax_y: undefined,
-        initial_focscale: undefined,
-        initial_object_fwhm_pix: undefined,
-        initial_amplitude: undefined,
-        initial_background: undefined,
-      };
-      return { ...current, currentConfig: cleanConfig };
-    }, "Failed to save reset config:");
-  }, [updateCurrentSession]);
 
   const deleteRun = useCallback(
     async (runId: string): Promise<void> => {
@@ -399,7 +372,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!favorite) return;
       updateCurrentSession((current) => {
         const currentImageCount = current.images?.images.length ?? 0;
-        const configToApply = { ...favorite.config };
+        const configToApply = withoutSeed(favorite.config);
 
         // Adjust defoc_z array if image count doesn't match
         if (currentImageCount !== favorite.imageCount) {
@@ -460,6 +433,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       const imported: Session = {
         ...session,
+        currentConfig: withoutSeed(session.currentConfig),
         id: generateUUID(),
         name: `${session.name} (imported)`,
         created_at: new Date().toISOString(),
@@ -496,7 +470,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     currentSession,
     favoriteConfigs,
     isLoading,
-    isAnalysisLoading,
+    isUnsaved: unsavedSessionId !== null && unsavedSessionId === currentSession?.id,
 
     // Session management
     createSession,
@@ -512,8 +486,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     // Analysis
     runAnalysis,
     cancelAnalysis,
-    continueFromRun,
-    resetToInitialConfig,
     deleteRun,
 
     // Favorites

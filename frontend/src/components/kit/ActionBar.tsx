@@ -202,16 +202,21 @@ export interface PythonCallProps {
   /** e.g. "opt.search_phase", with its arguments as [name, value] */
   name?: string;
   args?: [name: string, value: string][];
+  /** Line above the call: a comment or another statement */
+  before?: React.ReactNode;
   /** Any other code, instead of a call */
   children?: React.ReactNode;
 }
 
-export const PythonCall: React.FC<PythonCallProps> = ({ name, args = [], children }) => (
-  <div className="flex gap-3 font-mono text-[13px] leading-[19px]">
+export const PythonCall: React.FC<PythonCallProps> = ({ name, args = [], before, children }) => (
+  <div
+    className={cn("flex gap-3 font-mono text-[13px] leading-[19px]", !!before && "items-center")}
+  >
     <span aria-hidden className="text-terminal-muted">
       &gt;&gt;&gt;
     </span>
     <code className="font-mono whitespace-pre-wrap">
+      {before && <span className="block">{before}</span>}
       {name && (
         <>
           {name}(

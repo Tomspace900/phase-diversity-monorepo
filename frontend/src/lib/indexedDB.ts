@@ -1,3 +1,4 @@
+import { withoutSeed } from "./runStart";
 import { type Session, type FavoriteConfig, type DatasetStats } from "../types/session";
 
 const DB_NAME = "phase-diversity-db";
@@ -66,7 +67,7 @@ function openDB(): Promise<IDBDatabase> {
 
 // Sessions saved before the backend renamed global_min/max/mean/std to
 // min/max/mean/std would otherwise show NaN dataset stats.
-function migrateLegacyStats(session: Session): Session {
+function migrateStats(session: Session): Session {
   const stats = session.images?.stats as (Record<string, unknown> & DatasetStats) | undefined;
   if (!session.images || !stats || stats.min !== undefined) return session;
   return {
@@ -84,6 +85,14 @@ function migrateLegacyStats(session: Session): Session {
   };
 }
 
+// Until the redesign, "Continue" copied the result of a run into the setup itself
+const migrateSession = (stored: Session): Session => {
+  const session = migrateStats(stored);
+  return session.currentConfig
+    ? { ...session, currentConfig: withoutSeed(session.currentConfig) }
+    : session;
+};
+
 export async function getAllSessions(): Promise<Session[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -92,7 +101,7 @@ export async function getAllSessions(): Promise<Session[]> {
     const request = store.getAll();
 
     request.onsuccess = () => {
-      resolve((request.result as Session[]).map(migrateLegacyStats));
+      resolve((request.result as Session[]).map(migrateSession));
     };
 
     request.onerror = () => {
@@ -133,16 +142,19 @@ export async function saveSession(session: Session): Promise<void> {
     const store = transaction.objectStore(STORE_SESSIONS);
     const request = store.put(session);
 
-    request.onsuccess = () => {
-      resolve();
-    };
-
     request.onerror = () => {
       reject(new IndexedDBError("Failed to save session", request.error));
     };
 
+    // The quota is only checked when the transaction ends
+    transaction.onabort = () => {
+      db.close();
+      reject(new IndexedDBError("Failed to save session", transaction.error));
+    };
+
     transaction.oncomplete = () => {
       db.close();
+      resolve();
     };
   });
 }

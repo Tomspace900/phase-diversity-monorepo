@@ -4,7 +4,12 @@ export * from "./Checkbox";
 export * from "./Field";
 export * from "./Map";
 export * from "./Panel";
-export { ResizeHandle, type ResizeHandleProps } from "./ResizeHandle";
+export {
+  PixelResizeHandle,
+  ResizeHandle,
+  type PixelResizeHandleProps,
+  type ResizeHandleProps,
+} from "./ResizeHandle";
 export * from "./Segmented";
 export * from "./StatusTag";
 export * from "./Stepper";

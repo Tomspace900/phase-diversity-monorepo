@@ -73,9 +73,12 @@ export const Header: React.FC = () => {
       </div>
 
       <FavoritesManager triggerClassName={itemClass} />
-      <button type="button" onClick={toggleDrawer} className={itemClass}>
-        Logs{unreadCount > 0 && ` (${unreadCount > 99 ? "99+" : unreadCount})`}
-      </button>
+      {/* The Search page has its own log */}
+      {pathname !== "/search" && (
+        <button type="button" onClick={toggleDrawer} className={itemClass}>
+          Logs{unreadCount > 0 && ` (${unreadCount > 99 ? "99+" : unreadCount})`}
+        </button>
+      )}
       <Link
         to="/about"
         aria-current={pathname === "/about" ? "page" : undefined}

@@ -11,6 +11,7 @@ import {
   KeyValue,
   MapFrame,
   PanelHeader,
+  PixelResizeHandle,
   PythonCall,
   ResizeHandle,
   Segmented,
@@ -30,6 +31,7 @@ const LOG = [
 
 const searchCall = (
   <PythonCall
+    before="opt.phase = np.zeros(30)"
     name="opt.search_phase"
     args={[
       ["phase_flag", "True"],
@@ -99,6 +101,26 @@ const HandleSample: React.FC<{ direction: "horizontal" | "vertical" }> = ({ dire
       />
       <Panel defaultSize={50} minSize={20} />
     </PanelGroup>
+  );
+};
+
+const PixelHandleSample: React.FC = () => {
+  const [width, setWidth] = useState(120);
+  return (
+    <div className="border-border h-[120px] border">
+      <div style={{ width }} className="relative h-full p-2 font-mono text-[12px]">
+        {width} px
+        <PixelResizeHandle
+          label="Resize, px"
+          side="right"
+          value={width}
+          min={80}
+          max={200}
+          onChange={setWidth}
+          onReset={() => setWidth(120)}
+        />
+      </div>
+    </div>
   );
 };
 
@@ -380,6 +402,9 @@ const KitPage: React.FC = () => {
             <HandleSample direction="horizontal" />
             <HandleSample direction="vertical" />
           </div>
+        </Sample>
+        <Sample name="PixelResizeHandle, 80 to 200 px">
+          <PixelHandleSample />
         </Sample>
         <Sample name="EmptyPanel">
           <EmptyPanel>No run selected. Run 6 starts from zero phase.</EmptyPanel>

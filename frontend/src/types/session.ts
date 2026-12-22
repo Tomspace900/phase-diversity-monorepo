@@ -60,10 +60,8 @@ export interface OpticalConfig {
   basis: "eigen" | "eigenfull" | "zernike" | "zonal";
   Jmax: number;
 
-  // Initial values for continuation from previous run
-  // Run whose results were injected by "Continue" (client-only, not sent to the backend):
-  // becomes the parent_run_id of the next runs, until "Reset to initial setup"
-  continued_from_run_id?: string;
+  // Result of the run a new run starts from: only in the config sent for a run and stored with
+  // it (lib/runStart.ts), never in Session.currentConfig
   initial_phase?: number[];
   // config_info.basis_fingerprint of the continued run: the backend refuses (409 basis_mismatch)
   // to inject initial_phase into a different modal basis
@@ -198,6 +196,7 @@ export interface AnalysisRun {
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
   notes?: string; // User notes about this run
+  log?: string[]; // lines printed by the core during the run (absent before the redesign)
 }
 
 export interface Session {

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useState } from "react";
 import { PanelResizeHandle } from "react-resizable-panels";
 import { cn } from "@/lib/utils";
 
@@ -55,3 +55,83 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({ label, direction, on
     <ResizeGrip orientation={direction === "horizontal" ? "vertical" : "horizontal"} />
   </PanelResizeHandle>
 );
+
+export interface PixelResizeHandleProps {
+  label: string;
+  /** Width of the panel, in px */
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  onReset: () => void;
+  /** Side of the panel that carries the line: dragging away from the panel widens it */
+  side: "left" | "right";
+}
+
+const KEY_STEP = 16;
+
+/** Main line on one side of a panel whose width is in px. The panel must be `relative`. */
+export const PixelResizeHandle: React.FC<PixelResizeHandleProps> = ({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+  onReset,
+  side,
+}) => {
+  const drag = useRef<{ x: number; value: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const sign = side === "right" ? 1 : -1;
+
+  const resizeTo = (next: number) => onChange(Math.round(Math.min(max, Math.max(min, next))));
+
+  const endDrag = () => {
+    drag.current = null;
+    setIsDragging(false);
+  };
+
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      title="Drag to resize, double-click to reset"
+      data-resize-handle-state={isDragging ? "drag" : undefined}
+      className={cn(
+        "group/handle bg-rule absolute inset-y-0 z-20 w-px outline-none",
+        side === "right" ? "right-0" : "left-0"
+      )}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, value };
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        const moved = e.clientX - drag.current.x;
+        if (!isDragging && moved === 0) return;
+        setIsDragging(true);
+        resizeTo(drag.current.value + sign * moved);
+      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onDoubleClick={onReset}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") resizeTo(value - sign * KEY_STEP);
+        else if (e.key === "ArrowRight") resizeTo(value + sign * KEY_STEP);
+        else if (e.key === "Home") resizeTo(min);
+        else if (e.key === "End") resizeTo(max);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <ResizeGrip orientation="vertical" />
+    </div>
+  );
+};

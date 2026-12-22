@@ -1,4 +1,5 @@
 import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
+import { signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
 
@@ -114,3 +115,22 @@ export const modeNmRms = (results: PhaseResults): number[] | null => {
     i < CORE_NORMALISED_MODES && typeof core[i] === "number" ? (core[i] as number) : v
   );
 };
+
+export interface ModeValues {
+  values: number[];
+  unit: "nm rms" | "basis units";
+}
+
+/** nm rms per mode, or the raw coefficients of the runs that have none (zonal, old runs) */
+export const modeValues = (results: PhaseResults): ModeValues => {
+  const nm = modeNmRms(results);
+  return nm && nm.length === results.phase.length
+    ? { values: nm, unit: "nm rms" }
+    : { values: results.phase, unit: "basis units" };
+};
+
+/** "+63.6" in nm rms, "+1.23e-2" in basis units */
+export const formatMode = (v: number, unit: ModeValues["unit"]): string =>
+  unit === "nm rms"
+    ? signed(v)
+    : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toExponential(1)}`;

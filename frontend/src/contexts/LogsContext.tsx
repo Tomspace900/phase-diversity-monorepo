@@ -7,6 +7,7 @@ import React, {
   type ReactNode,
 } from "react";
 import { connectLogsWebSocket } from "../api";
+import { LogCapture } from "../lib/logCapture";
 import { type LogEntry, type LogsContextType } from "../types/logs";
 
 const LogsContext = createContext<LogsContextType | undefined>(undefined);
@@ -29,6 +30,7 @@ export const LogsProvider: React.FC<LogsProviderProps> = ({ children }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [wsConnected, setWsConnected] = useState(false);
+  const [capture] = useState(() => new LogCapture());
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -46,7 +48,8 @@ export const LogsProvider: React.FC<LogsProviderProps> = ({ children }) => {
 
     // Expected format from backend: "2025-10-22 10:27:38,618|message"
     const [timestampStr, ...messageParts] = rawMessage.split("|");
-    let message = messageParts.join("|").trim();
+    // Only the end is trimmed: the core aligns its tables with leading spaces
+    let message = messageParts.join("|").trimEnd();
 
     // Strip ANSI color codes (e.g., [32m, [0m, [1;31m, etc.)
     // eslint-disable-next-line no-control-regex
@@ -78,6 +81,7 @@ export const LogsProvider: React.FC<LogsProviderProps> = ({ children }) => {
       return;
     }
 
+    capture.push(logEntry.message);
     setLogs((prev) => [...prev, logEntry]);
 
     // Use ref to get current value of isOpen (avoids closure issue)
@@ -179,6 +183,7 @@ export const LogsProvider: React.FC<LogsProviderProps> = ({ children }) => {
         isOpen,
         unreadCount,
         wsConnected,
+        capture,
         toggleDrawer,
         openDrawer,
         closeDrawer,

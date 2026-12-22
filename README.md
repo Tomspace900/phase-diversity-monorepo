@@ -38,8 +38,8 @@ stop the app.
 1. **Upload** your defocused images (FITS or NPY)
 2. **Setup**: the optical configuration (pupil, wavelength, defocus...), with a
    preview of the pupil
-3. **Search**: run the phase retrieval, follow the algorithm's logs live
-4. **Results**: phase maps, modal coefficients, model vs data; export as JSON/CSV
+3. **Search**: run the phase retrieval, follow the algorithm's logs live, and read the results:
+   phase map, modal coefficients, model vs data; compare the runs; export as JSON/CSV
 
 Sessions are kept by your browser, for this address (same browser, same port).
 
@@ -53,10 +53,11 @@ Sessions are kept by your browser, for this address (same browser, same port).
   over the pupil in **nm rms** (weighted by the pupil illumination, the definition of the
   total RMS values; sign = sign of the coefficient), next to the raw basis coefficient.
   CSV/JSON exports contain both, plus the unweighted RMS (`nm_rms_raw`).
-- **Continue from run** re-injects the previous run's coefficients. It is refused
-  (with an explanation) when the modal basis changed since that run (basis type, Jmax,
+- **The opened run is the start of the next one**: its coefficients and fitted values are
+  re-injected (choose "Initial setup" in the run tree to start again from zero phase). It is
+  refused (with an explanation) when the modal basis changed since that run (basis type, Jmax,
   pupil, wavelength, f-ratio, pixel size or computation size), and for runs computed
-  before reproducible bases existed: reset to the initial setup and start a new run.
+  before reproducible bases existed: start again from the initial setup.
 
 Options (`phase-diversity-app --help`):
 

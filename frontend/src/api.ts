@@ -33,13 +33,21 @@ export class ApiError extends Error {
   status: number;
   code?: string; // e.g. "confirmation_required" (409), "memory_limit" (400)
   warnings: string[];
+  detail: string; // the backend's own message, without prefix; empty if it sent none
 
-  constructor(message: string, status: number, code?: string, warnings: string[] = []) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    warnings: string[] = [],
+    detail: string = ""
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.warnings = warnings;
+    this.detail = detail;
   }
 }
 
@@ -61,7 +69,8 @@ const throwApiError = async (response: Response, fallback: string): Promise<neve
     `${fallback} (HTTP ${response.status})${message ? `: ${message}` : ""}`,
     response.status,
     code,
-    warnings
+    warnings,
+    message ?? ""
   );
 };
 
