@@ -7,6 +7,7 @@ import {
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../api";
+import { InvalidFieldsContext, useInvalidFields } from "../../contexts/InvalidFieldsContext";
 import { useSession } from "../../contexts/SessionContext";
 import { DEFAULT_SEARCH_FLAGS, type SearchFlags } from "../../types/session";
 import { Alert } from "../ui/alert";
@@ -18,7 +19,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
 import { hasPupilChanged } from "../../lib/configUtils";
 import { pairSplitWarning } from "../../lib/runMetrics";
-import { validateNbModes, validateSaturationLimit } from "../../utils/validation";
+import { defaultNbModes, validateNbModes, validateSaturationLimit } from "../../utils/validation";
 import ParamInput from "../common/ParamInput";
 import { LogScaleSlider } from "./LogScaleSlider";
 
@@ -67,8 +68,6 @@ const PRESETS = {
   },
 } satisfies Record<string, FitSwitches>;
 
-const DEFAULT_NB_MODES = 10; // core default (Opticsetup.phase)
-
 interface ConfigPanelProps {
   hasContinuation: boolean;
 }
@@ -82,6 +81,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
     resetToInitialConfig,
     isAnalysisLoading: isLoading,
   } = useSession();
+  const { hasInvalidFields, reportInvalidField } = useInvalidFields();
   const [flags, setFlags] = useState<SearchFlags>(DEFAULT_SEARCH_FLAGS);
   const [continuedNbModes, setContinuedNbModes] = useState<{
     runId: string | undefined;
@@ -197,11 +197,11 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
       lastPreview.config.basis === config.basis &&
       !hasPupilChanged(lastPreview.config, config)
         ? pairSplitWarning(
-            nbModes ?? continuedModes ?? DEFAULT_NB_MODES,
+            nbModes ?? continuedModes ?? defaultNbModes(basisSize),
             lastPreview.preview.config_info
           )
         : null,
-    [flags.phase_flag, nbModes, continuedModes, lastPreview, config]
+    [flags.phase_flag, nbModes, continuedModes, basisSize, lastPreview, config]
   );
 
   // Contextual warnings
@@ -211,323 +211,330 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
   }, [flags]);
 
   return (
-    <div className="flex h-full flex-col">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">Configuration</CardTitle>
-        {hasContinuation && (
-          <Badge variant="secondary" className="mt-2 w-fit">
-            Continuing from previous run
-          </Badge>
-        )}
-      </CardHeader>
+    <InvalidFieldsContext.Provider value={reportInvalidField}>
+      <div className="flex h-full flex-col">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Configuration</CardTitle>
+          {hasContinuation && (
+            <Badge variant="secondary" className="mt-2 w-fit">
+              Continuing from previous run
+            </Badge>
+          )}
+        </CardHeader>
 
-      <ScrollArea className="flex-1">
-        <CardContent className="space-y-4">
-          {/* Quick Presets */}
-          <div className="space-y-2">
-            <Label className="text-sm font-semibold">Quick Presets</Label>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => applyPreset("basic")}
-                disabled={isLoading}
-              >
-                Basic
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => applyPreset("full")}
-                disabled={isLoading}
-              >
-                Full
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => applyPreset("phase-only")}
-                disabled={isLoading}
-              >
-                Phase Only
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => applyPreset("illumination")}
-                disabled={isLoading}
-              >
-                Illumination
-              </Button>
-            </div>
-          </div>
-
-          {/* Tolerance Slider */}
-          <LogScaleSlider
-            value={flags.tolerance}
-            onChange={(tolerance) => setFlags((prev) => ({ ...prev, tolerance }))}
-            label="Convergence Tolerance"
-            className="py-2"
-          />
-
-          {/* Search Flags */}
-          <div className="space-y-3">
-            <Label className="text-sm font-semibold">Search Flags</Label>
-
+        <ScrollArea className="flex-1">
+          <CardContent className="space-y-4">
+            {/* Quick Presets */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="phase_flag" className="cursor-pointer text-sm">
-                  Phase Aberrations
-                </Label>
-                <Switch
-                  id="phase_flag"
-                  checked={flags.phase_flag}
-                  onCheckedChange={() => toggleFlag("phase_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="optax_flag" className="cursor-pointer text-sm">
-                  Optical Axis Shifts
-                </Label>
-                <Switch
-                  id="optax_flag"
-                  checked={flags.optax_flag}
-                  onCheckedChange={() => toggleFlag("optax_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="illum_flag" className="cursor-pointer text-sm">
+              <Label className="text-sm font-semibold">Quick Presets</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => applyPreset("basic")}
+                  disabled={isLoading}
+                >
+                  Basic
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => applyPreset("full")}
+                  disabled={isLoading}
+                >
+                  Full
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => applyPreset("phase-only")}
+                  disabled={isLoading}
+                >
+                  Phase Only
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => applyPreset("illumination")}
+                  disabled={isLoading}
+                >
                   Illumination
-                </Label>
-                <Switch
-                  id="illum_flag"
-                  checked={flags.illum_flag}
-                  onCheckedChange={() => toggleFlag("illum_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="defoc_z_flag" className="cursor-pointer text-sm">
-                  Defocus Values
-                </Label>
-                <Switch
-                  id="defoc_z_flag"
-                  checked={flags.defoc_z_flag}
-                  onCheckedChange={() => toggleFlag("defoc_z_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="amplitude_flag" className="cursor-pointer text-sm">
-                  Amplitude Scaling
-                </Label>
-                <Switch
-                  id="amplitude_flag"
-                  checked={flags.amplitude_flag}
-                  onCheckedChange={() => toggleFlag("amplitude_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="background_flag" className="cursor-pointer text-sm">
-                  Background Level
-                </Label>
-                <Switch
-                  id="background_flag"
-                  checked={flags.background_flag}
-                  onCheckedChange={() => toggleFlag("background_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="focscale_flag" className="cursor-pointer text-sm">
-                  Focal Scale
-                </Label>
-                <Switch
-                  id="focscale_flag"
-                  checked={flags.focscale_flag}
-                  onCheckedChange={() => toggleFlag("focscale_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="objsize_flag" className="cursor-pointer text-sm">
-                  Object Size
-                </Label>
-                <Switch
-                  id="objsize_flag"
-                  checked={flags.objsize_flag}
-                  onCheckedChange={() => toggleFlag("objsize_flag")}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="estimate_snr" className="cursor-pointer text-sm">
-                  Estimate SNR
-                </Label>
-                <Switch
-                  id="estimate_snr"
-                  checked={flags.estimate_snr}
-                  onCheckedChange={() => toggleFlag("estimate_snr")}
-                />
+                </Button>
               </div>
             </div>
-          </div>
 
-          {/* Number of fitted modes (length of the core's phase vector) */}
-          <ParamInput
-            label="Fitted Phase Modes"
-            value={nbModes ?? ""}
-            optional
-            disabled={!flags.phase_flag}
-            onChange={(val) => {
-              const value = typeof val === "number" ? val : null;
-              if (continuedModes !== undefined) {
-                setContinuedNbModes({ runId: continuedRunId, value });
-              } else {
-                setFlags((prev) => ({ ...prev, nb_modes: value }));
-              }
-            }}
-            type="number"
-            step={1}
-            min={continuedModes ?? 3}
-            max={basisSize}
-            placeholder={
-              continuedModes !== undefined
-                ? `${continuedModes} (continued run)`
-                : `${DEFAULT_NB_MODES} (core default)`
-            }
-            tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10), or for the number of modes of the run being continued: a larger number keeps its coefficients and adds modes starting at zero. Cannot exceed the basis size (Jmax, set in the setup)."
-            validation={nbModesValidation}
-          />
-          {pairWarning && (
-            <Alert variant="warning" size="sm">
-              <p className="text-xs">{pairWarning}</p>
-            </Alert>
-          )}
+            {/* Tolerance Slider */}
+            <LogScaleSlider
+              value={flags.tolerance}
+              onChange={(tolerance) => setFlags((prev) => ({ ...prev, tolerance }))}
+              label="Convergence Tolerance"
+              className="py-2"
+            />
 
-          {/* Saturation management (core search_phase saturation_limit) */}
-          <ParamInput
-            label="Saturation Limit"
-            value={flags.saturation_limit ?? ""}
-            optional
-            onChange={(val) =>
-              setFlags((prev) => ({
-                ...prev,
-                saturation_limit: typeof val === "number" ? val : null,
-              }))
-            }
-            unit="ADU"
-            type="number"
-            min={0}
-            placeholder="No limit"
-            tooltip="Raw pixel value above which pixels are considered saturated / non-linear and excluded from the fit (weight = 0). Leave empty to use all pixels."
-            validation={saturationValidation}
-          />
+            {/* Search Flags */}
+            <div className="space-y-3">
+              <Label className="text-sm font-semibold">Search Flags</Label>
 
-          {/* Contextual Warnings */}
-          {warnings.length > 0 && (
-            <Alert variant="info" size="sm">
-              <div className="space-y-1">
-                {warnings.map((warning, idx) => (
-                  <p key={idx} className="text-xs">
-                    {warning}
-                  </p>
-                ))}
-              </div>
-            </Alert>
-          )}
-
-          {confirmation && (
-            <Alert variant="warning" title="The algorithm asks for a confirmation" size="sm">
               <div className="space-y-2">
-                {confirmation.map((message, idx) => (
-                  <p key={idx} className="text-xs whitespace-pre-wrap">
-                    {message}
-                  </p>
-                ))}
-                <p className="text-xs">
-                  Fix the setup, or run anyway if this configuration is intended.
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    color="primary"
-                    onClick={() => handleRunAnalysis(true)}
-                    disabled={isLoading}
-                  >
-                    Run anyway
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setConfirmation(null)}>
-                    Cancel
-                  </Button>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="phase_flag" className="cursor-pointer text-sm">
+                    Phase Aberrations
+                  </Label>
+                  <Switch
+                    id="phase_flag"
+                    checked={flags.phase_flag}
+                    onCheckedChange={() => toggleFlag("phase_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="optax_flag" className="cursor-pointer text-sm">
+                    Optical Axis Shifts
+                  </Label>
+                  <Switch
+                    id="optax_flag"
+                    checked={flags.optax_flag}
+                    onCheckedChange={() => toggleFlag("optax_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="illum_flag" className="cursor-pointer text-sm">
+                    Illumination
+                  </Label>
+                  <Switch
+                    id="illum_flag"
+                    checked={flags.illum_flag}
+                    onCheckedChange={() => toggleFlag("illum_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="defoc_z_flag" className="cursor-pointer text-sm">
+                    Defocus Values
+                  </Label>
+                  <Switch
+                    id="defoc_z_flag"
+                    checked={flags.defoc_z_flag}
+                    onCheckedChange={() => toggleFlag("defoc_z_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="amplitude_flag" className="cursor-pointer text-sm">
+                    Amplitude Scaling
+                  </Label>
+                  <Switch
+                    id="amplitude_flag"
+                    checked={flags.amplitude_flag}
+                    onCheckedChange={() => toggleFlag("amplitude_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="background_flag" className="cursor-pointer text-sm">
+                    Background Level
+                  </Label>
+                  <Switch
+                    id="background_flag"
+                    checked={flags.background_flag}
+                    onCheckedChange={() => toggleFlag("background_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="focscale_flag" className="cursor-pointer text-sm">
+                    Focal Scale
+                  </Label>
+                  <Switch
+                    id="focscale_flag"
+                    checked={flags.focscale_flag}
+                    onCheckedChange={() => toggleFlag("focscale_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="objsize_flag" className="cursor-pointer text-sm">
+                    Object Size
+                  </Label>
+                  <Switch
+                    id="objsize_flag"
+                    checked={flags.objsize_flag}
+                    onCheckedChange={() => toggleFlag("objsize_flag")}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="estimate_snr" className="cursor-pointer text-sm">
+                    Estimate SNR
+                  </Label>
+                  <Switch
+                    id="estimate_snr"
+                    checked={flags.estimate_snr}
+                    onCheckedChange={() => toggleFlag("estimate_snr")}
+                  />
                 </div>
               </div>
-            </Alert>
-          )}
+            </div>
 
-          {error && (
-            <Alert variant="error">
-              <p className="text-sm">{error}</p>
-            </Alert>
-          )}
-        </CardContent>
-      </ScrollArea>
+            {/* Number of fitted modes (length of the core's phase vector) */}
+            <ParamInput
+              label="Fitted Phase Modes"
+              value={nbModes ?? ""}
+              optional
+              disabled={!flags.phase_flag}
+              onChange={(val) => {
+                const value = typeof val === "number" ? val : null;
+                if (continuedModes !== undefined) {
+                  setContinuedNbModes({ runId: continuedRunId, value });
+                } else {
+                  setFlags((prev) => ({ ...prev, nb_modes: value }));
+                }
+              }}
+              type="number"
+              step={1}
+              min={continuedModes ?? 3}
+              max={basisSize}
+              placeholder={
+                continuedModes !== undefined
+                  ? `${continuedModes} (continued run)`
+                  : `${defaultNbModes(basisSize)} (default)`
+              }
+              tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10, or the basis size if smaller), or for the number of modes of the run being continued: a larger number keeps its coefficients and adds modes starting at zero. Cannot exceed the basis size (Jmax, set in the setup)."
+              validation={nbModesValidation}
+            />
+            {pairWarning && (
+              <Alert variant="warning" size="sm">
+                <p className="text-xs">{pairWarning}</p>
+              </Alert>
+            )}
 
-      {/* Action Buttons */}
-      <div className="space-y-2 border-t p-4">
-        <Button
-          icon={PlayIcon}
-          color="primary"
-          size="lg"
-          onClick={() => handleRunAnalysis()}
-          disabled={isLoading}
-          loading={isLoading}
-          className="w-full"
-        >
-          {isLoading ? "Running..." : "Run Analysis"}
-        </Button>
-        {isLoading && (
+            {/* Saturation management (core search_phase saturation_limit) */}
+            <ParamInput
+              label="Saturation Limit"
+              value={flags.saturation_limit ?? ""}
+              optional
+              onChange={(val) =>
+                setFlags((prev) => ({
+                  ...prev,
+                  saturation_limit: typeof val === "number" ? val : null,
+                }))
+              }
+              unit="ADU"
+              type="number"
+              min={0}
+              placeholder="No limit"
+              tooltip="Raw pixel value above which pixels are considered saturated / non-linear and excluded from the fit (weight = 0). Leave empty to use all pixels."
+              validation={saturationValidation}
+            />
+
+            {/* Contextual Warnings */}
+            {warnings.length > 0 && (
+              <Alert variant="info" size="sm">
+                <div className="space-y-1">
+                  {warnings.map((warning, idx) => (
+                    <p key={idx} className="text-xs">
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+              </Alert>
+            )}
+
+            {confirmation && (
+              <Alert variant="warning" title="The algorithm asks for a confirmation" size="sm">
+                <div className="space-y-2">
+                  {confirmation.map((message, idx) => (
+                    <p key={idx} className="text-xs whitespace-pre-wrap">
+                      {message}
+                    </p>
+                  ))}
+                  <p className="text-xs">
+                    Fix the setup, or run anyway if this configuration is intended.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      color="primary"
+                      onClick={() => handleRunAnalysis(true)}
+                      disabled={isLoading || hasInvalidFields}
+                    >
+                      Run anyway
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirmation(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              </Alert>
+            )}
+
+            {error && (
+              <Alert variant="error">
+                <p className="text-sm">{error}</p>
+              </Alert>
+            )}
+          </CardContent>
+        </ScrollArea>
+
+        {/* Action Buttons */}
+        <div className="space-y-2 border-t p-4">
+          {hasInvalidFields && (
+            <p className="text-error text-xs">
+              Correct the invalid field above to run the analysis.
+            </p>
+          )}
           <Button
-            icon={Cancel01Icon}
-            color="secondary"
-            variant="outline"
+            icon={PlayIcon}
+            color="primary"
             size="lg"
-            onClick={() =>
-              cancelAnalysis().catch((err) =>
-                setError(err instanceof Error ? err.message : "Cancel failed")
-              )
-            }
+            onClick={() => handleRunAnalysis()}
+            disabled={isLoading || hasInvalidFields}
+            loading={isLoading}
             className="w-full"
           >
-            Cancel
+            {isLoading ? "Running..." : "Run Analysis"}
           </Button>
-        )}
-        <Button
-          icon={ArrowLeft01Icon}
-          color="secondary"
-          size="lg"
-          onClick={() => navigate("/setup")}
-          className="w-full"
-        >
-          Back to Setup
-        </Button>
-
-        {hasContinuation && (
+          {isLoading && (
+            <Button
+              icon={Cancel01Icon}
+              color="secondary"
+              variant="outline"
+              size="lg"
+              onClick={() =>
+                cancelAnalysis().catch((err) =>
+                  setError(err instanceof Error ? err.message : "Cancel failed")
+                )
+              }
+              className="w-full"
+            >
+              Cancel
+            </Button>
+          )}
           <Button
-            icon={RotateClockwiseIcon}
-            onClick={handleReset}
-            variant="outline"
-            disabled={isLoading}
+            icon={ArrowLeft01Icon}
+            color="secondary"
+            size="lg"
+            onClick={() => navigate("/setup")}
             className="w-full"
-            size="sm"
           >
-            Reset to Initial Setup
+            Back to Setup
           </Button>
-        )}
+
+          {hasContinuation && (
+            <Button
+              icon={RotateClockwiseIcon}
+              onClick={handleReset}
+              variant="outline"
+              disabled={isLoading}
+              className="w-full"
+              size="sm"
+            >
+              Reset to Initial Setup
+            </Button>
+          )}
+        </div>
       </div>
-    </div>
+    </InvalidFieldsContext.Provider>
   );
 };

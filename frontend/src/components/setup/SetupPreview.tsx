@@ -13,16 +13,23 @@ import {
   Settings03Icon,
   ViewIcon,
 } from "@hugeicons/core-free-icons";
-import { hasPupilChanged } from "../../lib/configUtils";
+import { isPreviewOutdated } from "../../lib/configUtils";
 import { useNavigate } from "react-router-dom";
 
 interface SetupPreviewProps {
   images: number[][][] | null;
   currentSession: Session;
   onPreviewUpdate: (preview: CachedPreview | null) => void;
+  /** A field shows an invalid text: the config still holds its previous value */
+  hasInvalidFields: boolean;
 }
 
-const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onPreviewUpdate }) => {
+const SetupPreview: React.FC<SetupPreviewProps> = ({
+  images,
+  currentSession,
+  onPreviewUpdate,
+  hasInvalidFields,
+}) => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +39,11 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
   const cachedPreview = currentSession.lastPreview;
   const previewData = cachedPreview?.preview ?? null;
 
-  // Check if pupil-affecting parameters have changed
-  // Only compares parameters that actually affect pupil geometry/illumination
-  // (not defoc_z, object_fwhm_pix, basis, Jmax which don't change the pupil)
+  // Only compares the parameters shown in the preview: pupil, illumination and modal basis
+  // (not defoc_z, object_fwhm_pix)
   const hasConfigChanged = (): boolean => {
     if (!cachedPreview || !config) return true;
-    return hasPupilChanged(cachedPreview.config, config);
+    return isPreviewOutdated(cachedPreview.config, config);
   };
 
   const configChanged = hasConfigChanged();
@@ -156,7 +162,7 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
             icon={
               <HugeiconsIcon icon={Settings03Icon} className="text-muted-foreground/50 h-16 w-16" />
             }
-            title="Pupil configuration changed"
+            title="Configuration changed"
             description="Generate a preview to visualize your optical setup"
             accentColor="purple"
           />
@@ -195,11 +201,14 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
             color="primary"
             size="lg"
             onClick={handleGeneratePreview}
-            disabled={isLoading}
+            disabled={isLoading || hasInvalidFields}
             className="w-full"
           >
             Generate Preview
           </Button>
+        )}
+        {hasInvalidFields && (
+          <p className="text-error text-xs">Correct the invalid field to continue.</p>
         )}
         <div className="nowrap flex gap-2">
           <Button
@@ -217,6 +226,7 @@ const SetupPreview: React.FC<SetupPreviewProps> = ({ images, currentSession, onP
             color="primary"
             size="lg"
             onClick={() => navigate("/search")}
+            disabled={hasInvalidFields}
             className="w-full"
           >
             Search

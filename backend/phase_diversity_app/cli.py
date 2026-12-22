@@ -22,12 +22,33 @@ from . import __version__
 DEFAULT_PORT = 8765
 
 
+def _browser_host(host: str) -> str:
+    """Host to put in the URL opened on this machine for a listening address."""
+    if host in ("127.0.0.1", "localhost", "0.0.0.0"):
+        return "127.0.0.1"
+    if host in ("::1", "::"):  # "::" listens on IPv6 only (asyncio sets IPV6_V6ONLY)
+        return "[::1]"
+    return f"[{host}]" if ":" in host else host
+
+
 def _port_is_free(host: str, port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        try:
-            s.bind((host, port))
-        except OSError:
+    # A server listening on all interfaces does not prevent the bind below on macOS
+    try:
+        with socket.create_connection((_browser_host(host).strip("[]"), port), timeout=0.5):
             return False
+    except OSError:
+        pass
+    try:
+        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE)
+        for family, kind, proto, _, address in addresses:
+            with socket.socket(family, kind, proto) as s:
+                if os.name == "posix":
+                    # As the server does: connections left in TIME_WAIT by the previous
+                    # run do not count. On Windows the option would hide a used port.
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind(address)
+    except OSError:
+        return False
     return True
 
 
@@ -95,8 +116,7 @@ def parse_args(argv=None) -> argparse.Namespace:
 def main(argv=None) -> int:
     args = parse_args(argv)
     local = args.host in ("127.0.0.1", "localhost", "::1")
-    url_host = "127.0.0.1" if local or args.host in ("0.0.0.0", "::") else args.host
-    url = f"http://{url_host}:{args.port}"
+    url = f"http://{_browser_host(args.host)}:{args.port}"
 
     if not _port_is_free(args.host, args.port):
         running = _running_app_version(url)
