@@ -24,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Tensions to know about (December 2026):** the revival added a few guards that go against
 these principles: a per-computation memory cap (`PD_MAX_MEMORY_GB`), Pydantic bounds on optical
-parameters, NaN/geometry checks on uploads, and the interception of the core's prompts. They
+parameters, NaN/geometry checks on uploads, and the confirmation (409) of suspicious configurations. They
 protect a shared server; on a single-user local install they may be relaxed. How the tool is
 deployed (local, pip package, shared lab server) is **not decided yet** — don't assume either.
 
@@ -99,12 +99,10 @@ phase-diversity/
 │   │   ├── main.py            # Stateless REST API + WebSocket, serves static/
 │   │   ├── compute.py         # Opticsetup construction, results packaging, guards
 │   │   ├── jobs.py            # One worker process per computation, cancel, live logs
-│   │   ├── core_loader.py     # Imports the core package UNMODIFIED (Agg backend) + shims
-│   │   ├── core_prompts.py    # Turns the core's input() prompts into 409 confirmations
-│   │   ├── core_shims.py      # TEMPORARY: reproducible eigen basis until upstream fix
+│   │   ├── core_loader.py     # Imports the core package UNMODIFIED (Agg backend)
 │   │   ├── updates.py         # Latest release on PyPI (update notice)
 │   │   └── static/            # Built frontend (git-ignored, `npm run build`)
-│   └── tests/                 # Standalone test scripts (orientation, shims, Zernike thumbnails, fit criterion)
+│   └── tests/                 # Standalone test scripts (orientation, core integration, Zernike thumbnails, fit criterion)
 │
 ├── frontend/                   # React + TypeScript Frontend
 │   ├── src/
@@ -168,7 +166,7 @@ default `localhost`). The command's options set the `PD_*` ones.
 cd frontend && npm test              # vitest (orientation guard, run tree, mode names)
 cd frontend && npm run check         # type-check + lint (0 warnings) + prettier
 MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in .venv
-MPLBACKEND=Agg python backend/tests/test_core_shims.py
+MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
 python docs/audit-2026-12/tools/api_smoke_test.py            # against a running backend
@@ -181,26 +179,20 @@ installed as the `phase-diversity` package (imported as `phase_diversity`). `pyp
 pins a range (`>=0.1,<0.2`): the interface reads `Opticsetup` internals, so the upper bound is
 raised only after testing a new core release.
 
-> ⚠️ **While `core_shims.py` exists, edits to `make_modal_basis` / `make_full_modal_basis` in
-> `diversity.py` have NO effect in the web app** (the shim replaces them at import). Tell any
-> scientist editing those functions. An upstream PR (branch
-> `reproducible-basis-and-noninteractive-mode`) brings the reproducible basis, an
-> `interactive=False` mode and the fit criterion (`self.chi2`, `self.nfree`); once released,
-> delete `core_shims.py`, bump the shim version in the fingerprint, replace `core_prompts.py`
-> with the upstream option and read the χ² from the core.
-
-The core is imported **unmodified**:
+The core is imported **unmodified**: edits to its functions take effect in the web app.
 
 - **`core_loader.py`** selects the non-interactive `Agg` matplotlib backend before the core
-  imports pyplot, imports `phase_diversity`, and applies the shims. Every backend module, worker
-  process and tool imports the core through it: `from phase_diversity_app.core_loader import div`.
-- **`core_prompts.py`** routes the core's `input()` confirmation prompts: the API
-  answers 409 `confirmation_required` and the UI offers "Run anyway" (`force: true`). To be
-  replaced by the non-interactive option upstream.
-- **`core_shims.py`** (temporary) makes the `eigen` basis reproducible
-  (`eigsh` without `v0` gives sign-flipped modes between calls) so that "Continue from run"
-  re-injects coefficients into the same basis (`basis_fingerprint`, 409 `basis_mismatch`).
-  To be removed once the upstream fix is released.
+  imports pyplot, and imports `phase_diversity`. Every backend module, worker process and tool
+  imports the core through it: `from phase_diversity_app.core_loader import div`.
+- **Confirmations**: `Opticsetup` is built with `interactive=False, assume_yes=force`. Its
+  `ConfirmationRequired` becomes a 409 `confirmation_required` and the UI offers "Run anyway"
+  (`force: true`); the confirmed messages are read from `opticsetup.warnings`.
+- **"Continue from run"** re-injects coefficients, which needs the same modal basis:
+  `compute.basis_fingerprint` identifies it (409 `basis_mismatch` otherwise). **Bump
+  `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
+  for a given configuration, mode signs included.
+- On a circular pupil many eigen modes come in degenerate pairs (e.g. 20-21): fitting a number of
+  modes that splits a pair makes the result depend on the core's convention inside the pair.
 
 **Update the core:** `pip install -U phase-diversity` in `.venv` (within the pinned range), or
 `PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh` for an unreleased version; restart the backend.
@@ -301,8 +293,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - Fit criterion (run comparison): the quantity `search_phase` minimises, lmfit's
   χ² = Σ w·(data − model)² over all pixels, w = `opt.weight` after the search (None → 1,
   1/variance with `estimate_snr`, 0 above `saturation_limit`); the UI shows the reduced χ² =
-  χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, computed
-  in **one place**, `compute.search_criterion` (temporary until the core exposes it). Runs are
+  χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, read
+  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. Runs are
   only compared (Δ%, improved/degraded) with the same weighting; runs without it show "n/a" —
   never substitute another metric.
 - Fitted modes: 10 by default (`nb_modes`), mode 1-3 = tip, tilt, defocus; in the `zernike`

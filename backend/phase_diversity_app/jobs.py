@@ -5,7 +5,7 @@ Run core computations in worker processes, off the asyncio event loop.
   core, numpy and matplotlib are preloaded once in the fork server, so a job
   starts in milliseconds; ``spawn`` elsewhere, e.g. Windows). A separate
   process gives per-job isolation of stdout and of the core's global state
-  (pyplot figures, prompt hook), keeps the server responsive, and makes
+  (pyplot figures), keeps the server responsive, and makes
   cancellation a simple ``terminate()``.
 - The worker streams the core's stdout lines through a ``multiprocessing``
   queue; a pump thread hands them to the event loop as they arrive (real-time

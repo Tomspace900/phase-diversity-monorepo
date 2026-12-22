@@ -4,8 +4,8 @@ Opticsetup creation, preview and phase search.
 
 Everything here works on plain dicts (``request.model_dump()``) so that it can
 run in a separate worker process. The core's stdout is captured by
-:class:`CoreOutput` (lines forwarded to ``emit``), its ``input()`` prompts are
-handled by :mod:`phase_diversity_app.core_prompts`.
+:class:`CoreOutput` (lines forwarded to ``emit``); the core runs in its
+non-interactive mode, a confirmation it needs is returned as a 409.
 
 Errors meant for the API client are raised as :class:`ComputeError`
 (HTTP status + JSON body).
@@ -13,7 +13,9 @@ Errors meant for the API client are raised as :class:`ComputeError`
 
 import base64
 import contextlib
+import hashlib
 import io
+import json
 import logging
 import math
 import os
@@ -25,8 +27,6 @@ import numpy as np
 from PIL import Image
 
 from .core_loader import div
-from .core_prompts import CorePromptRequired, core_prompt_policy
-from .core_shims import basis_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -70,9 +70,7 @@ class CoreOutput(io.TextIOBase):
     """File-like stdout replacement for the core's ``print`` output.
 
     - complete lines are forwarded to ``emit`` (WebSocket logs);
-    - lines that are warnings for the user are collected in ``warnings``;
-    - the text printed since the last prompt is kept, so that a prompt can be
-      reported with the message the core printed just before it.
+    - lines that are warnings for the user are collected in ``warnings``.
     """
 
     # Core messages worth surfacing as non-blocking warnings (matched on ANSI-free
@@ -88,7 +86,6 @@ class CoreOutput(io.TextIOBase):
         super().__init__()
         self._emit = emit
         self._partial = ""
-        self._since_prompt: List[str] = []
         self.warnings: List[str] = []
         self._continuation: Optional[str] = None
 
@@ -113,7 +110,6 @@ class CoreOutput(io.TextIOBase):
     def _line(self, line: str) -> None:
         if line.strip():
             self._emit(line)
-        self._since_prompt.append(line)
         clean = strip_ansi(line).strip()
         for pattern, continuation in self._WARNING_PATTERNS:
             if pattern.search(clean):
@@ -128,25 +124,12 @@ class CoreOutput(io.TextIOBase):
         else:
             self._continuation = None
 
-    def take_context(self) -> str:
-        """Last paragraph printed since the previous prompt (the core's warning message)."""
-        self.close_partial()
-        text = strip_ansi("\n".join(self._since_prompt)).strip("\n")
-        self._since_prompt = []
-        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-        return paragraphs[-1] if paragraphs else text.strip()
-
-    def add_forced(self, message: str) -> None:
-        self.warnings.append(f"Confirmed by the user (Run anyway): {message}")
-
 
 @contextlib.contextmanager
-def core_session(emit: Emit, force: bool):
-    """Capture the core's stdout and answer its prompts for one computation."""
+def core_session(emit: Emit):
+    """Capture the core's stdout for one computation."""
     out = CoreOutput(emit)
-    with contextlib.redirect_stdout(out), core_prompt_policy(
-        force, out.take_context, out.add_forced
-    ):
+    with contextlib.redirect_stdout(out):
         try:
             yield out
         finally:
@@ -285,10 +268,14 @@ def check_memory(shape, cfg: Dict[str, Any], nb_modes: Optional[int]) -> None:
 # --------------------------------------------------------------------------- core objects
 
 
-def build_opticsetup(img: np.ndarray, cfg: Dict[str, Any], out: CoreOutput):
-    """Create the core's Opticsetup, turning its early exits into readable errors."""
+def build_opticsetup(img: np.ndarray, cfg: Dict[str, Any], force: bool):
+    """Create the core's Opticsetup, turning its exceptions into API errors.
+
+    ``force`` answers "yes" to the confirmations the core asks for on suspicious
+    configurations; their texts are then in ``opticsetup.warnings``.
+    """
     try:
-        opticsetup = div.Opticsetup(
+        return div.Opticsetup(
             img_collection=img,
             xc=cfg.get("xc"),
             yc=cfg.get("yc"),
@@ -311,23 +298,52 @@ def build_opticsetup(img: np.ndarray, cfg: Dict[str, Any], out: CoreOutput):
             object_shape=cfg["object_shape"],
             basis=cfg["basis"],
             Jmax=cfg["Jmax"],
+            interactive=False,
+            assume_yes=force,
         )
-    except CorePromptRequired as e:
+    except div.ConfirmationRequired as e:
         raise ComputeError(
             409,
             "The algorithm asks for a confirmation before continuing with this "
             "configuration. Check the warning, fix the setup, or run anyway.",
             code="confirmation_required",
-            warnings=[e.message or e.prompt],
+            warnings=[strip_ansi(str(e)).strip()],
         )
     except ValueError as e:
         raise ComputeError(400, f"Invalid configuration: {strip_ansi(str(e)).strip()}")
-    # The core returns early from __init__ on unrecoverable input: the object is
-    # then half-built (object_fwhm_pix is its last attribute).
-    if not hasattr(opticsetup, "object_fwhm_pix"):
-        last = out.take_context()
-        raise ComputeError(400, f"The algorithm stopped: {last or 'invalid configuration'}")
-    return opticsetup
+
+
+def setup_warnings(opticsetup) -> List[str]:
+    """Suspicious points of the configuration that the core asks to confirm."""
+    return [strip_ansi(w).strip() for w in opticsetup.warnings]
+
+
+# OpticalConfigRequest fields that determine the phase basis: the pupil pixels
+# (pupil geometry, sampling = N, wvl, fratio, pixelSize) and the basis itself.
+BASIS_CONFIG_KEYS = (
+    "basis", "Jmax", "N", "pupilType", "flattening", "obscuration", "angle", "nedges",
+    "spiderAngle", "spiderArms", "spiderOffset", "edgeblur_percent", "wvl", "fratio",
+    "pixelSize",
+)
+
+# Change it whenever the core builds a different basis for the same configuration
+# (mode signs and rotations included): older runs can then no longer be continued.
+BASIS_VERSION = "core-0.1"
+
+
+def basis_fingerprint(cfg: Dict[str, Any], computation_size: int, nphi: Optional[int]) -> str:
+    """Short hash identifying the modal basis of a run.
+
+    ``computation_size`` is the size actually used by the core (``cfg['N']`` may
+    be None = data format). Two runs can exchange coefficients ("Continue from
+    run") only if their fingerprints are equal.
+    """
+    data = {k: cfg.get(k) for k in BASIS_CONFIG_KEYS}
+    data["N"] = int(computation_size)
+    data["nphi"] = nphi
+    data["basis_version"] = BASIS_VERSION
+    blob = json.dumps(data, sort_keys=True, default=float)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
 def basis_size_of(opticsetup) -> int:
@@ -475,14 +491,14 @@ def prepare(payload: Dict[str, Any], nb_modes: Optional[int] = None) -> np.ndarr
 def run_preview(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     """Pupil preview and config info, without search_phase.
 
-    Prompts are auto-accepted here (the preview is where the user discovers the
-    core's warnings, returned in ``warnings``); the memory cap still applies.
+    Confirmations are auto-accepted here (the preview is where the user discovers
+    the core's warnings, returned in ``warnings``); the memory cap still applies.
     """
     cfg = payload["config"]
     img = prepare(payload)
-    with core_session(emit, force=True) as out:
+    with core_session(emit) as out:
         logger.info("⚙️  Creating Opticsetup for preview...")
-        opticsetup = build_opticsetup(img, cfg, out)
+        opticsetup = build_opticsetup(img, cfg, force=True)
         pupil_image, illumination_image = generate_opticsetup_thumbnails(opticsetup)
         config_info = calculate_config_info(opticsetup, cfg)
     logger.info(
@@ -494,7 +510,7 @@ def run_preview(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
         "config_info": config_info,
         "pupil_image": pupil_image,
         "illumination_image": illumination_image,
-        "warnings": [w.replace("Confirmed by the user (Run anyway): ", "") for w in out.warnings],
+        "warnings": setup_warnings(opticsetup) + out.warnings,
     }
 
 
@@ -505,8 +521,8 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     img = prepare(payload, payload.get("nb_modes"))
     logger.info(f"🔬 Starting phase diversity search on {img.shape}...")
 
-    with core_session(emit, force=bool(payload.get("force"))) as out:
-        opticsetup = build_opticsetup(img, cfg, out)
+    with core_session(emit) as out:
+        opticsetup = build_opticsetup(img, cfg, force=bool(payload.get("force")))
 
         # Continuation: same modal basis as the continued run (409 otherwise)
         check_continuation_basis(cfg, calculate_config_info(opticsetup, cfg), out)
@@ -547,37 +563,26 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
         saturated_mask = opticsetup.img > saturation_limit
         saturated_pixels = [int(n) for n in saturated_mask.sum(axis=(1, 2))]
 
-        nfit = fitted_parameter_count(opticsetup, payload)
-
-        try:
-            opticsetup.search_phase(
-                defoc_z_flag=payload["defoc_z_flag"],
-                focscale_flag=payload["focscale_flag"],
-                optax_flag=payload["optax_flag"],
-                amplitude_flag=payload["amplitude_flag"],
-                background_flag=payload["background_flag"],
-                phase_flag=payload["phase_flag"],
-                illum_flag=payload["illum_flag"],
-                objsize_flag=payload["objsize_flag"],
-                estimate_snr=payload["estimate_snr"],
-                saturation_limit=saturation_limit,
-                verbose=True,
-                tolerance=payload["tolerance"],
-            )
-        except CorePromptRequired as e:  # no prompt in search_phase today; be safe
-            raise ComputeError(
-                409,
-                "The algorithm asks for a confirmation before continuing.",
-                code="confirmation_required",
-                warnings=[e.message or e.prompt],
-            )
+        opticsetup.search_phase(
+            defoc_z_flag=payload["defoc_z_flag"],
+            focscale_flag=payload["focscale_flag"],
+            optax_flag=payload["optax_flag"],
+            amplitude_flag=payload["amplitude_flag"],
+            background_flag=payload["background_flag"],
+            phase_flag=payload["phase_flag"],
+            illum_flag=payload["illum_flag"],
+            objsize_flag=payload["objsize_flag"],
+            estimate_snr=payload["estimate_snr"],
+            saturation_limit=saturation_limit,
+            verbose=True,
+            tolerance=payload["tolerance"],
+        )
     logger.info("✅ Phase search completed")
 
-    results = extract_results(
-        opticsetup, saturation_limit, requested_limit, saturated_pixels, nfit
-    )
+    results = extract_results(opticsetup, saturation_limit, requested_limit, saturated_pixels)
 
-    warnings = list(out.warnings)
+    warnings = [f"Confirmed by the user (Run anyway): {w}" for w in setup_warnings(opticsetup)]
+    warnings += out.warnings
     if not payload["phase_flag"]:
         warnings.append(
             "Phase fitting is off (phase_flag): the phase map is the initial value, not a fit."
@@ -635,55 +640,25 @@ def per_mode_rms_nm(opticsetup) -> Optional[Dict[str, List[float]]]:
     return {"weighted": weighted, "raw": raw}
 
 
-def fitted_parameter_count(opticsetup, payload: Dict[str, Any]) -> int:
-    """Number of parameters lmfit will fit (``nfit``), as search_phase computes it.
+def search_criterion(opticsetup) -> Dict[str, Any]:
+    """Criterion minimised by search_phase, at the solution, as given by the core.
 
-    Calls the core's ``manage_fitting_flags`` with the request flags just before
-    search_phase (same state as inside search_phase: the result only depends on
-    the vector lengths and on ``defoc_z``). Its redundancy messages are
-    swallowed: search_phase prints them again.
+    chi2 = sum(w * (data - model)^2) over all pixels of all images, with
+    w = ``opticsetup.weight`` as left by search_phase (None -> 1; 1/variance with
+    estimate_snr; 0 on pixels above the saturation limit), and
+    nfree = count(w != 0) - nfit.
     """
-    with contextlib.redirect_stdout(io.StringIO()):
-        fit = opticsetup.manage_fitting_flags(
-            payload["defoc_z_flag"],
-            payload["focscale_flag"],
-            payload["optax_flag"],
-            payload["amplitude_flag"],
-            payload["background_flag"],
-            payload["phase_flag"],
-            payload["illum_flag"],
-            payload["objsize_flag"],
-        )
-    return int(np.size(fit))
-
-
-def search_criterion(opticsetup, model_images: np.ndarray, nfit: int) -> Dict[str, Any]:
-    """Criterion minimised by search_phase, at the solution (lmfit_thiebaut).
-
-    TEMPORARY: replace by the core attribute once ricogendron/phase-diversity
-    exposes it (Eric Gendron's decision, 2026-12-21).
-
-    lmfit minimises chi2 = sum(w * (data - model)^2) over all pixels of all
-    images, with w = ``opticsetup.weight`` as left by search_phase (None -> 1;
-    1/variance with estimate_snr; 0 on pixels above the saturation limit), and
-    prints chi2 / nfree at each iteration, nfree = count(w != 0) - nfit.
-    ``model_images`` must be ``compute_psfs`` at the final coefficients (same
-    cropping / FFT convention as ``opticsetup.img``). Checked to be bit-identical
-    to lmfit's last evaluation (docs/audit-2026-12/00-synthese.md).
-    """
-    data = np.asarray(opticsetup.img, dtype=float).ravel()
-    model = np.asarray(model_images, dtype=float).ravel()
     w = opticsetup.weight
-    w = np.ones_like(data) if w is None else np.asarray(w, dtype=float).ravel()
-    chi2 = float(np.sum(w * (data - model) ** 2))
-    nfree = int(np.count_nonzero(w)) - int(nfit)
+    w = np.ones(opticsetup.img.size) if w is None else np.asarray(w, dtype=float).ravel()
+    nonzero = int(np.count_nonzero(w))
+    nfree = int(opticsetup.nfree)
     return {
-        "chi2": chi2,
+        "chi2": float(opticsetup.chi2),
         "nfree": nfree,
-        "nfit": int(nfit),
-        "reduced_chi2": chi2 / nfree if nfree > 0 else None,
+        "nfit": nonzero - nfree,
+        "reduced_chi2": float(opticsetup.reduced_chi2),
         # Weighting used by the fit: runs are only comparable with the same one
-        "zero_weight_pixels": int(w.size - np.count_nonzero(w)),
+        "zero_weight_pixels": w.size - nonzero,
         "uniform_weights": bool(np.all(w[w != 0] == 1.0)),
     }
 
@@ -702,7 +677,7 @@ def mode_nm_rms_per_mode(
 
 
 def extract_results(
-    opticsetup, saturation_limit, requested_limit, saturated_pixels, nfit: Optional[int] = None
+    opticsetup, saturation_limit, requested_limit, saturated_pixels
 ) -> Dict[str, Any]:
     # Extract all results
     phase_map = opticsetup.mappy(opticsetup.phase_generator(opticsetup.phase))
@@ -807,9 +782,7 @@ def extract_results(
         # "Continue from run".
         "phase_nm_rms": phase_nm_rms,
         # Criterion minimised by search_phase (see search_criterion)
-        "fit_criterion": None
-        if nfit is None
-        else search_criterion(opticsetup, model_images, nfit),
+        "fit_criterion": search_criterion(opticsetup),
         "phase_map": phase_map.tolist(),
         "phase_map_notilt": phase_map_notilt.tolist(),
         "phase_map_notiltdef": phase_map_notiltdef.tolist(),

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Checks of phase_diversity_app/core_shims.py (reproducible eigen bases, temporary until upstream fix).
+Checks of what the app relies on in the phase-diversity core.
 
-- the shim spans the same subspace with the same eigenvalues as the core's
-  original make_modal_basis / make_full_modal_basis;
-- repeated calls and separate processes build bit-identical bases;
-- basis_fingerprint changes with what defines the basis, not with the rest.
+- "Continue from run": repeated calls and separate processes build the same
+  eigen / eigenfull bases, and basis_fingerprint changes with what defines the
+  basis, not with the rest;
+- "Run anyway": a suspicious configuration gives a 409 with the core's warning,
+  and force=True runs it and reports the warning.
 
 Run from the repository root (pytest also collects the test_* functions):
 
-    python backend/tests/test_core_shims.py
+    MPLBACKEND=Agg python backend/tests/test_core_integration.py
 """
 import contextlib
 import io
@@ -22,8 +23,9 @@ import numpy as np
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from phase_diversity_app import core_shims  # noqa: E402
-from phase_diversity_app.core_loader import div  # noqa: E402  (shims applied on import)
+from phase_diversity_app import compute  # noqa: E402
+from phase_diversity_app.core_loader import div  # noqa: E402
+from test_fit_criterion import synthetic_images  # noqa: E402
 
 UI_CONFIG = dict(xc=None, yc=None, N=None, defoc_z=[-0.01, 0.01], pupilType=0, flattening=1.0,
                  obscuration=0.28, angle=0.0, nedges=0, spiderAngle=0.0, spiderArms=[],
@@ -40,46 +42,16 @@ def pupil_coords(N=128, **overrides):
     return p.tip, p.tilt, p.defoc
 
 
-def projector(B):
-    Q, _ = np.linalg.qr(B)
-    return Q @ Q.T
-
-
-def test_shim_is_installed():
-    assert div.make_modal_basis is core_shims.make_modal_basis
-    assert div.make_full_modal_basis is core_shims.make_full_modal_basis
-
-
-def test_eigen_same_eigenvalues_and_subspace_as_core():
-    from scipy.sparse.linalg import eigsh
-
-    for overrides in ({}, dict(spiderAngle=np.pi / 3, spiderArms=[0.06], spiderOffset=[0.0])):
-        x, y, d = pupil_coords(**overrides)
-        mat = core_shims._piston_removed_kolmogorov_matrix(x, y)
-        s_core, B_core = eigsh(mat, k=55)  # the core's call (random start vector)
-        s_shim, B_shim = core_shims.modal_eigenpairs(x, y, 55)
-        assert np.allclose(s_shim, s_core, rtol=1e-9, atol=0), "eigenvalues"
-        assert np.allclose(B_shim.T @ B_shim, np.eye(55), atol=1e-10), "orthonormal"
-        assert np.abs(projector(B_shim) - projector(B_core)).max() < 1e-8, "eigen subspace"
-        # Final basis (after the core's tip/tilt/defocus orthogonalisation)
-        final_core = core_shims.original("make_modal_basis")(x, y, d, 55)
-        final_shim = div.make_modal_basis(x, y, d, 55)
-        assert final_shim.shape == final_core.shape
-        assert np.abs(projector(final_shim) - projector(final_core)).max() < 1e-8, "basis span"
-        assert np.allclose(final_shim[:, :3], final_core[:, :3]), "pure tip/tilt/defocus first"
-
-
-def test_eigenfull_same_eigenspaces_as_core():
-    x, y, d = pupil_coords(N=48)  # small nphi: full diagonalisation
-    mat = core_shims._piston_removed_kolmogorov_matrix(x, y)
-    s, B_core = np.linalg.eigh(mat)
-    B_shim = core_shims.canonicalize_eigenvectors(s, B_core)
-    assert np.allclose(B_shim.T @ B_shim, np.eye(B_shim.shape[1]), atol=1e-10)
-    assert np.allclose(mat @ B_shim, B_shim * s[None, :], atol=1e-8 * np.abs(s).max())
-    final_core = core_shims.original("make_full_modal_basis")(x, y, d)
-    final_shim = div.make_full_modal_basis(x, y, d)
-    assert final_shim.shape == final_core.shape
-    assert np.abs(projector(final_shim) - projector(final_core)).max() < 1e-8
+def test_bases_start_with_tip_tilt_defocus():
+    x, y, d = pupil_coords(N=48)  # small nphi: eigenfull is a full diagonalisation
+    ttd = np.array([x, y, d - d.mean()]).T
+    ttd /= np.linalg.norm(ttd, axis=0)
+    eigen = div.make_modal_basis(x, y, d, 30)
+    assert np.abs(eigen.sum(axis=0)).max() < 1e-6, "piston"  # eigenfull holds the piston mode
+    for B in (eigen, div.make_full_modal_basis(x, y, d)):
+        assert np.allclose(B[:, :3], ttd, atol=1e-12)
+        assert np.allclose(np.linalg.norm(B, axis=0), 1)
+        assert np.abs(ttd.T @ B[:, 3:]).max() < 1e-6, "modes >= 4 contain tip/tilt/defocus"
 
 
 _CHILD = r"""
@@ -110,27 +82,49 @@ def _basis_in_new_process(threads="1"):
 
 def test_reproducible_in_process_and_across_processes():
     x, y, d = pupil_coords()
-    diff_shim_inprocess = np.abs(div.make_modal_basis(x, y, d, 55) - div.make_modal_basis(x, y, d, 55)).max()
+    diff_inprocess = np.abs(div.make_modal_basis(x, y, d, 55) - div.make_modal_basis(x, y, d, 55)).max()
+    xs, ys, ds = pupil_coords(N=48)
+    assert np.array_equal(div.make_full_modal_basis(xs, ys, ds), div.make_full_modal_basis(xs, ys, ds))
     a = _basis_in_new_process()
     b = _basis_in_new_process()
     c = _basis_in_new_process(threads="4")
     diff_same = np.abs(a - b).max()
     diff_threads = np.abs(a - c).max()
-    print(f"    max |basis diff|: {diff_shim_inprocess:.2e} in one process, {diff_same:.2e} across processes, "
+    print(f"    max |basis diff|: {diff_inprocess:.2e} in one process, {diff_same:.2e} across processes, "
           f"{diff_threads:.2e} with 1 vs 4 BLAS threads")
-    assert diff_shim_inprocess == 0.0
+    assert diff_inprocess == 0.0
     assert diff_same == 0.0
     assert diff_threads < 1e-9
 
 
 def test_basis_fingerprint():
-    fp = core_shims.basis_fingerprint
+    fp = compute.basis_fingerprint
     base = fp(UI_CONFIG, 128, 1236)
     assert base == fp(dict(UI_CONFIG, illum=[1.0], defoc_z=[-0.02, 0.02], object_fwhm_pix=0), 128, 1236)
     for key, value in (("Jmax", 30), ("basis", "zernike"), ("obscuration", 0.3),
                        ("spiderArms", [0.05]), ("wvl", 700e-9)):
         assert fp(dict(UI_CONFIG, **{key: value}), 128, 1236) != base, key
     assert fp(UI_CONFIG, 96, 1236) != base
+
+
+def test_confirmation_required_then_forced():
+    # 13 um pixels: 1.8 pixels per diffraction pattern, below Shannon's 2
+    payload = dict(images=synthetic_images().tolist(),
+                   config=dict(UI_CONFIG, pixelSize=13e-6), force=False, nb_modes=4,
+                   defoc_z_flag=False, focscale_flag=False, optax_flag=False, amplitude_flag=True,
+                   background_flag=False, phase_flag=True, illum_flag=False, objsize_flag=False,
+                   estimate_snr=False, saturation_limit=None, tolerance=1e-2)
+    try:
+        compute.run_search(payload, lambda line: None)
+        raise AssertionError("no confirmation asked")
+    except compute.ComputeError as e:
+        body = e.body()
+        assert e.status == 409 and body["code"] == "confirmation_required"
+        assert len(body["warnings"]) == 1 and "Shannon" in body["warnings"][0]
+
+    warnings = compute.run_search(dict(payload, force=True), lambda line: None)["warnings"]
+    assert warnings[0] == f"Confirmed by the user (Run anyway): {body['warnings'][0]}"
+    assert compute.run_preview(payload, lambda line: None)["warnings"][0] == body["warnings"][0]
 
 
 if __name__ == "__main__":
