@@ -351,6 +351,25 @@ def basis_size_of(opticsetup) -> int:
     return int(opticsetup.phase_basis.shape[1])
 
 
+def pair_splitting_mode_counts(opticsetup) -> List[int]:
+    """Numbers of fitted modes n that separate two equivalent modes, n and n + 1.
+
+    On a symmetric pupil, eigen modes come in degenerate pairs (same eigenvalue):
+    any rotation of a pair is as valid, so fitting only one of the two gives a
+    result that depends on the arbitrary choice made by the core. The eigenvalues
+    are recomputed from the final basis (Rayleigh quotients of the core's matrix,
+    see diversity.make_modal_basis). Modes 1-3 are pure tip, tilt and defocus.
+    """
+    if opticsetup.basis_type not in ("eigen", "eigenfull"):
+        return []
+    x, y, B = opticsetup.tip, opticsetup.tilt, opticsetup.phase_basis
+    B = B - B.mean(axis=0)
+    mat = ((x[:, None] - x[None, :]) ** 2 + (y[:, None] - y[None, :]) ** 2) ** (5 / 6)
+    eigenvalues = np.sum(B * (mat @ B), axis=0)[3:]
+    same = np.isclose(eigenvalues[1:], eigenvalues[:-1], rtol=1e-6, atol=0)
+    return [int(i) + 4 for i in np.nonzero(same)[0]]
+
+
 def check_continuation_basis(cfg: Dict[str, Any], config_info: Dict[str, Any], out: CoreOutput) -> None:
     """Refuse to inject a previous run's coefficients into a different modal basis."""
     if cfg.get("initial_phase") is None:
@@ -501,6 +520,7 @@ def run_preview(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
         opticsetup = build_opticsetup(img, cfg, force=True)
         pupil_image, illumination_image = generate_opticsetup_thumbnails(opticsetup)
         config_info = calculate_config_info(opticsetup, cfg)
+        config_info["pair_splitting_modes"] = pair_splitting_mode_counts(opticsetup)
     logger.info(
         f"✅ Preview complete: pdiam={config_info['pdiam']:.1f}, nphi={config_info['nphi']}, "
         f"sampling={config_info['sampling_factor']:.2f}"
@@ -551,6 +571,7 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
 
         pupil_image, illumination_image = generate_opticsetup_thumbnails(opticsetup)
         config_info = calculate_config_info(opticsetup, cfg)
+        config_info["pair_splitting_modes"] = pair_splitting_mode_counts(opticsetup)
         logger.info(
             f"   pdiam={config_info['pdiam']:.1f}, nphi={config_info['nphi']}, "
             f"sampling={config_info['sampling_factor']:.2f}"
@@ -586,6 +607,11 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     if not payload["phase_flag"]:
         warnings.append(
             "Phase fitting is off (phase_flag): the phase map is the initial value, not a fit."
+        )
+    elif (n := config_info["fitted_modes"]) in config_info["pair_splitting_modes"]:
+        warnings.append(
+            f"Modes {n} and {n + 1} are an equivalent pair, but only mode {n} was fitted: the "
+            f"result depends on an arbitrary choice. Fit {n - 1} or {n + 1} modes instead."
         )
 
     duration_ms = int((time.time() - start_time) * 1000)

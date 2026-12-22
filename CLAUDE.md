@@ -192,7 +192,11 @@ The core is imported **unmodified**: edits to its functions take effect in the w
   `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
   for a given configuration, mode signs included.
 - On a circular pupil many eigen modes come in degenerate pairs (e.g. 20-21): fitting a number of
-  modes that splits a pair makes the result depend on the core's convention inside the pair.
+  modes that splits a pair makes the result depend on the core's convention inside the pair. The
+  UI warns before the run and the API after it (Eric Gendron's decision), it is never blocked:
+  `compute.pair_splitting_mode_counts`, `config_info.pair_splitting_modes`.
+- A fit on aberrant input may never converge: no timeout (Eric Gendron's decision), the user
+  cancels it.
 
 **Update the core:** `pip install -U phase-diversity` in `.venv` (within the pinned range), or
 `PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh` for an unreleased version; restart the backend.

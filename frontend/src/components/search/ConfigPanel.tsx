@@ -16,6 +16,8 @@ import { CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Label } from "../ui/label";
 import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
+import { hasPupilChanged } from "../../lib/configUtils";
+import { pairSplitWarning } from "../../lib/runMetrics";
 import { validateNbModes, validateSaturationLimit } from "../../utils/validation";
 import ParamInput from "../common/ParamInput";
 import { LogScaleSlider } from "./LogScaleSlider";
@@ -64,6 +66,8 @@ const PRESETS = {
     illum_flag: true,
   },
 } satisfies Record<string, FitSwitches>;
+
+const DEFAULT_NB_MODES = 10; // core default (Opticsetup.phase)
 
 interface ConfigPanelProps {
   hasContinuation: boolean;
@@ -177,6 +181,21 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
   const applyPreset = (preset: keyof typeof PRESETS) => {
     setFlags((prev) => ({ ...prev, ...PRESETS[preset] }));
   };
+
+  // Known only if the last preview was made with the current setup (the backend also warns
+  // after the run)
+  const lastPreview = currentSession?.lastPreview;
+  const pairWarning = useMemo(
+    () =>
+      flags.phase_flag &&
+      lastPreview &&
+      config &&
+      lastPreview.config.basis === config.basis &&
+      !hasPupilChanged(lastPreview.config, config)
+        ? pairSplitWarning(flags.nb_modes ?? DEFAULT_NB_MODES, lastPreview.preview.config_info)
+        : null,
+    [flags.phase_flag, flags.nb_modes, lastPreview, config]
+  );
 
   // Contextual warnings
   const warnings = useMemo(() => {
@@ -370,6 +389,11 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
             tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10). Cannot exceed the basis size (Jmax, set in the setup)."
             validation={nbModesValidation}
           />
+          {pairWarning && (
+            <Alert variant="warning" size="sm">
+              <p className="text-xs">{pairWarning}</p>
+            </Alert>
+          )}
 
           {/* Saturation management (core search_phase saturation_limit) */}
           <ParamInput
