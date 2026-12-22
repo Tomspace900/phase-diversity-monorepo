@@ -9,6 +9,7 @@ import UploadPage from "./pages/UploadPage";
 import SetupPage from "./pages/SetupPage";
 import PhaseSearchPage from "./pages/SearchPage";
 import AboutPage from "./pages/AboutPage";
+import { NoBackendNotice } from "./components/NoBackendNotice";
 import { UpdateNotice } from "./components/UpdateNotice";
 
 const App: React.FC = () => {
@@ -17,6 +18,7 @@ const App: React.FC = () => {
       <SessionProvider>
         <LogsProvider>
           <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
+            <NoBackendNotice />
             <UpdateNotice />
             <Header />
 

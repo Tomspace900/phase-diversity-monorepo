@@ -1,5 +1,4 @@
 import React from "react";
-import { API_URL } from "@/api";
 import { useVersionInfo } from "@/hooks/useVersionInfo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -189,7 +188,7 @@ const AboutPage: React.FC = () => {
           </p>
           <div className="space-y-2">
             <a
-              href={`${API_URL}/docs`}
+              href="/docs"
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent-pink bg-accent-pink/10 border-accent-pink/20 flex items-center gap-2 rounded-lg border p-2 text-xs hover:underline"
@@ -198,7 +197,7 @@ const AboutPage: React.FC = () => {
               Interactive API docs (Swagger UI)
             </a>
             <a
-              href={`${API_URL}/redoc`}
+              href="/redoc"
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent-pink bg-accent-pink/10 border-accent-pink/20 flex items-center gap-2 rounded-lg border p-2 text-xs hover:underline"

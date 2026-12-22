@@ -5,9 +5,8 @@ import {
   type ParsedImages,
 } from "./types/session";
 
-// Empty by default: same-origin requests (the app is served by the backend; in dev,
-// the Vite server proxies them to the backend)
-export const API_URL = import.meta.env.VITE_API_URL || "";
+// Same-origin requests: the app is served by the backend; in dev, the Vite server
+// proxies them to it.
 
 interface ValidationErrorItem {
   loc?: (string | number)[];
@@ -92,7 +91,7 @@ export interface SearchPhaseRequest {
 }
 
 export const parseImages = async (formData: FormData): Promise<ParsedImages> => {
-  const response = await fetch(`${API_URL}/api/parse-images`, {
+  const response = await fetch("/api/parse-images", {
     method: "POST",
     body: formData,
   });
@@ -107,7 +106,7 @@ export const parseImages = async (formData: FormData): Promise<ParsedImages> => 
 export const previewConfig = async (
   request: PreviewConfigRequest
 ): Promise<PreviewConfigResponse> => {
-  const response = await fetch(`${API_URL}/api/preview-config`, {
+  const response = await fetch("/api/preview-config", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -123,7 +122,7 @@ export const previewConfig = async (
 };
 
 export const searchPhase = async (request: SearchPhaseRequest): Promise<SearchPhaseResponse> => {
-  const response = await fetch(`${API_URL}/api/search-phase`, {
+  const response = await fetch("/api/search-phase", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -140,7 +139,7 @@ export const searchPhase = async (request: SearchPhaseRequest): Promise<SearchPh
 
 /** Cancel a running computation: its pending request then fails with code "cancelled" */
 export const cancelJob = async (jobId: string): Promise<void> => {
-  const response = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+  const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
     method: "POST",
   });
   // 404: the job already finished
@@ -150,10 +149,8 @@ export const cancelJob = async (jobId: string): Promise<void> => {
 };
 
 export const connectLogsWebSocket = (onMessage: (message: string) => void): WebSocket => {
-  const wsUrl = API_URL
-    ? API_URL.replace(/^http/, "ws")
-    : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
-  const ws = new WebSocket(`${wsUrl}/ws/logs`);
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws/logs`);
 
   ws.onmessage = (event: MessageEvent): void => {
     onMessage(event.data);
@@ -170,7 +167,7 @@ export interface VersionInfo {
 }
 
 export const getVersionInfo = async (): Promise<VersionInfo> => {
-  const response = await fetch(`${API_URL}/api/version`);
+  const response = await fetch("/api/version");
   if (!response.ok) {
     await throwApiError(response, "Version check failed");
   }
