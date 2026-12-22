@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Field, SelectField, TextButton } from "@/components/kit";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
-import { applySetup, CUSTOM_SETUP, DEFAULT_SETUP, matchSetup } from "@/lib/favorites";
+import { adaptedText, applySetup, CUSTOM_SETUP, DEFAULT_SETUP, matchSetup } from "@/lib/favorites";
 import type { FavoriteConfig, OpticalConfig } from "@/types/session";
 
 interface FavoritesBarProps {
@@ -13,7 +13,7 @@ interface FavoritesBarProps {
 
 export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, refusedCount }) => {
   const { favoriteConfigs, saveFavoriteConfig, deleteFavoriteConfig } = useSession();
-  const { replace } = useSetup();
+  const { replace, units } = useSetup();
   const [chosen, setChosen] = useState<string | null>(null);
   const [mode, setMode] = useState<"choose" | "name">("choose");
   // Stays the one asked about, whatever changes meanwhile in the setup
@@ -21,7 +21,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, 
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>();
   // About the setup it was applied to: any later change removes it
-  const [notice, setNotice] = useState<{ config: OpticalConfig; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ config: OpticalConfig; saved: number[] } | null>(null);
 
   const favorites = [...favoriteConfigs].sort((a, b) => a.name.localeCompare(b.name));
   // A refused text is not in the setup: it already differs from the favorite
@@ -33,7 +33,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, 
     const applied = applySetup(id, favorites, imageCount);
     if (!applied) return;
     setChosen(id);
-    setNotice(applied.notice ? { config: applied.config, text: applied.notice } : null);
+    setNotice(applied.adaptedFrom ? { config: applied.config, saved: applied.adaptedFrom } : null);
     replace(applied.config);
   };
 
@@ -134,7 +134,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, 
       </div>
       {notice?.config === config && (
         <p role="status" className="border-border border-t px-4 py-2">
-          {notice.text}
+          {adaptedText(notice.saved, imageCount, units)}
         </p>
       )}
     </div>

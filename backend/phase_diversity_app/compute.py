@@ -180,8 +180,16 @@ def crop_size(shape, cfg: Dict[str, Any]) -> int:
     return int(ncrop)
 
 
+MIN_IMAGES = 2
+MAX_IMAGES = 10
+
+
 def validate_geometry(img: np.ndarray, cfg: Dict[str, Any]) -> None:
     nbim, ix, iy = img.shape
+    if not MIN_IMAGES <= nbim <= MAX_IMAGES:
+        raise ComputeError(
+            400, f"{MIN_IMAGES} to {MAX_IMAGES} images are required, got {nbim}."
+        )
     defoc = cfg.get("defoc_z") or []
     if len(defoc) != nbim:
         raise ComputeError(

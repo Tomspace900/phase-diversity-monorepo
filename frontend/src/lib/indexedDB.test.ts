@@ -86,15 +86,15 @@ describe("saveSession", () => {
     expect(await getSession("a")).toEqual(fewer);
   });
 
-  it("separates two sessions whose runs have the same ids (imported session)", async () => {
-    const original = makeSession("a", ["r1"]);
-    const imported = { ...makeSession("b"), runs: [makeFullRun("r1", 50)] };
-    await saveSession(null, original);
-    await saveSession(null, imported);
-    expect(await getSession("a")).toEqual(stored(original));
+  it("deletes a session with its runs and images, and nothing of another one", async () => {
+    const other = makeSession("b", ["r2"]);
+    await saveSession(null, makeSession("a", ["r1"]));
+    await saveSession(null, other);
     await deleteSession("a");
     expect(await getSession("a")).toBeNull();
-    expect(await getSession("b")).toEqual(stored(imported));
+    expect(await getSession("b")).toEqual(stored(other));
+    await saveSession(null, { ...makeSession("a"), images: null });
+    expect((await getSession("a"))?.runs).toEqual([]);
   });
 });
 

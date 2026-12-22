@@ -1,7 +1,7 @@
 /**
- * Every value typed in Configure: label, unit, bounds. This table is the only place to change to
- * display a field in another unit: `unit` is what is written, `scale` the SI value of one unit.
- * The setup itself is always in SI units.
+ * Every value typed in Configure: label, unit, bounds. The setup itself is always in the units of
+ * the core, SI for the lengths. `adapted` is the unit of a length when the user prefers units
+ * adapted to each field: a choice of display, which never changes a stored value.
  */
 import type { OpticalConfig } from "../types/session";
 import { plural } from "./format";
@@ -26,6 +26,9 @@ type ScalarKey =
 /** "wvl", or "defoc_z.0" for the first image */
 export type FieldId = ScalarKey | `${ListKey}.${number}`;
 
+/** Lengths in nm, µm or mm depending on the field, or all in metres */
+export type Units = "adapted" | "metres";
+
 interface FieldCheck {
   /** The server would refuse the value: it is never written to the setup */
   refused?: string;
@@ -46,12 +49,15 @@ interface CheckContext {
 interface FieldSpec {
   label: string | ((index: number) => string);
   unit?: string;
-  scale: number;
+  /** One unit = 10^power metres */
+  adapted?: { unit: string; power: number };
   integer?: boolean;
   /** Placeholder of a field that may stay empty */
   empty?: string;
   slider?: { min: number; max: number; step: number };
   title?: string;
+  /** How to type it in metres */
+  siTitle?: string;
   check?: (si: number, context: CheckContext) => FieldCheck;
 }
 
@@ -70,15 +76,15 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   defoc_z: {
     label: (i) => `Image ${i + 1}`,
     unit: "m",
-    scale: 1,
+    adapted: { unit: "mm", power: -3 },
     title: "Position along the optical axis: positive downstream of the focal plane",
     check: (v, { show }) => (Math.abs(v) > 0.1 ? { error: `above ${show(0.1)}` } : {}),
   },
   wvl: {
     label: "Wavelength λ",
     unit: "m",
-    scale: 1,
-    title: "800e-9 or 8e-7 for 800 nm",
+    adapted: { unit: "nm", power: -9 },
+    siTitle: "800e-9 or 8e-7 for 800 nm",
     check: (v, { show }) =>
       v <= 0
         ? above0(v)
@@ -91,14 +97,13 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   fratio: {
     label: "Focal ratio",
     unit: "f/D",
-    scale: 1,
     check: (v) => (v > 0 && v < 1 ? { note: "Very fast optics, below f/1" } : above0(v)),
   },
   pixelSize: {
     label: "Pixel size",
     unit: "m",
-    scale: 1,
-    title: "7.4e-6 for 7.4 µm",
+    adapted: { unit: "µm", power: -6 },
+    siTitle: "7.4e-6 for 7.4 µm",
     check: (v, { show }) =>
       v <= 0
         ? above0(v)
@@ -111,7 +116,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   xc: {
     label: "Centre x",
     unit: "px",
-    scale: 1,
     integer: true,
     empty: "auto",
     title: "Centre of the crop, horizontal axis. Empty: centre of the image",
@@ -120,7 +124,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   yc: {
     label: "Centre y",
     unit: "px",
-    scale: 1,
     integer: true,
     empty: "auto",
     title: "Centre of the crop, vertical axis. Empty: centre of the image",
@@ -129,7 +132,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   N: {
     label: "Computation size",
     unit: "px",
-    scale: 1,
     integer: true,
     empty: "auto",
     title: "Side of the square used by the Fourier transforms. Empty: the largest square",
@@ -145,7 +147,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   object_fwhm_pix: {
     label: "FWHM",
     unit: "px",
-    scale: 1,
     title: "Full width at half maximum of the object, 0 for a point source",
     check: (v) =>
       v === 0
@@ -156,7 +157,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   },
   nedges: {
     label: "Edges",
-    scale: 1,
     integer: true,
     check: (v) =>
       v < 1
@@ -169,14 +169,12 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   },
   flattening: {
     label: "Flattening",
-    scale: 1,
     slider: { min: 0.1, max: 2, step: 0.01 },
     title: "Ratio of the axes: 1 circular, below 1 flattened, above 1 expanded",
     check: (v) => (v > 2 ? { note: "Very elongated pupil, above 2" } : above0(v)),
   },
   obscuration: {
     label: "Obscuration",
-    scale: 1,
     slider: { min: 0, max: 0.99, step: 0.01 },
     title: "Diameter of the central obscuration, relative to the pupil diameter",
     check: (v) => (v >= 1 ? { refused: "must be below 1" } : atLeast0(v)),
@@ -184,14 +182,12 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   angle: {
     label: "Rotation",
     unit: "rad",
-    scale: 1,
     slider: FULL_TURN,
     title: "Rotation of the whole pupil, spider arms included",
   },
   edgeblur_percent: {
     label: "Edge blur",
     unit: "%",
-    scale: 1,
     title: "Width of the blurred edge, relative to the pupil diameter. 3 to 5 % recommended",
     check: (v) =>
       v > 20
@@ -200,17 +196,20 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
           ? { note: "Low blur, below 1 %: aliasing is possible" }
           : atLeast0(v),
   },
-  spiderAngle: { label: "Angle of arm 1", unit: "rad", scale: 1, slider: FULL_TURN },
-  spiderArms: { label: (i) => `Arm ${i + 1} width`, unit: "m", scale: 1 },
+  spiderAngle: { label: "Angle of arm 1", unit: "rad", slider: FULL_TURN },
+  spiderArms: {
+    label: (i) => `Arm ${i + 1} width`,
+    unit: "/ D",
+    title: "Width of the arm, as a fraction of the pupil diameter D",
+  },
   spiderOffset: {
     label: (i) => `Arm ${i + 1} offset`,
-    unit: "m",
-    scale: 1,
-    title: "Distance between the axis of the arm and the centre of the pupil",
+    unit: "/ D",
+    title:
+      "Distance between the axis of the arm and the centre of the pupil, as a fraction of the pupil diameter D",
   },
   Jmax: {
     label: "Basis size, Jmax",
-    scale: 1,
     integer: true,
     title:
       "Modes computed at the start. The number of fitted modes is chosen in Search, 10 by default",
@@ -225,7 +224,6 @@ const FIELDS: Record<ScalarKey | ListKey, FieldSpec> = {
   },
   illum: {
     label: (i) => (i === 0 ? "Z1, flat" : `Z${i + 1}, ${zernikeName(i + 1)}`),
-    scale: 1,
   },
 };
 
@@ -241,25 +239,72 @@ export const fieldLabel = (id: FieldId): string => {
   return typeof label === "string" ? label : label(split(id).index ?? 0);
 };
 
-/** What the Field component of the kit needs, apart from the text */
-export const fieldProps = (id: FieldId) => {
-  const { unit, slider, title, empty } = specOf(id);
-  return { label: fieldLabel(id), unit, slider, title, placeholder: empty };
+const unitOf = (id: FieldId, units: Units): { unit?: string; power: number } => {
+  const { unit, adapted } = specOf(id);
+  return units === "adapted" && adapted ? adapted : { unit, power: 0 };
 };
 
-/** Division and multiplication by a scale leave digits such as 7.3999999999999995 */
-const clean = (v: number): number => Number(v.toPrecision(15));
+export const fieldUnit = (id: FieldId, units: Units): string => unitOf(id, units).unit ?? "";
 
-/** "" when the value is left to the core */
-const toText = (id: FieldId, si: number | null | undefined): string => {
+/** What the Field component of the kit needs, apart from the text */
+export const fieldProps = (id: FieldId, units: Units) => {
+  const { slider, title, siTitle, empty } = specOf(id);
+  return {
+    label: fieldLabel(id),
+    unit: unitOf(id, units).unit,
+    slider,
+    title: units === "metres" ? (siTitle ?? title) : title,
+    placeholder: empty,
+  };
+};
+
+/**
+ * Moves the decimal point in the text itself: multiplying would leave 7.3999999999999995e-6 for
+ * 7.4 µm, and a value written then read again would not always be the same.
+ */
+const shift = (text: string, power: number): string => {
+  const [digits, exponent = "0"] = text.trim().toLowerCase().split("e");
+  return `${digits}e${Number(exponent) + power}`;
+};
+
+/** NaN when the text is not a finite number: "8e" is not one, although "8e" + "-9" would be */
+const toSI = (text: string, power: number): number => {
+  const typed = text.trim() === "" ? NaN : Number(text);
+  if (!Number.isFinite(typed)) return NaN;
+  return power === 0 ? typed : Number(shift(text, power));
+};
+
+/** "" when the value is left to the core. Reading the text again gives exactly the same value. */
+const toText = (id: FieldId, si: number | null | undefined, units: Units): string => {
   if (si === null || si === undefined) return "";
-  const v = clean(si / specOf(id).scale);
-  return v !== 0 && Math.abs(v) < 1e-4 ? v.toExponential() : String(v);
+  const { power } = unitOf(id, units);
+  const exact = shift(si.toExponential(), -power);
+  const v = Number(exact);
+  const text = v !== 0 && Math.abs(v) < 1e-4 ? v.toExponential() : String(v);
+  return toSI(text, power) === si ? text : exact;
 };
 
 /** An SI value as its field writes it, unit included */
-export const showField = (id: FieldId, si: number): string =>
-  [toText(id, si), specOf(id).unit].filter(Boolean).join(" ");
+export const showField = (id: FieldId, si: number, units: Units): string =>
+  [toText(id, si, units), fieldUnit(id, units)].filter(Boolean).join(" ");
+
+const MINUS = "−";
+
+/** A length to read, not to type: "800 nm", "8e−7 m" */
+export const lengthText = (
+  id: "wvl" | "pixelSize",
+  si: number,
+  units: Units,
+  digits: number
+): string => showField(id, Number(si.toPrecision(digits)), units).replace("-", MINUS);
+
+/** Defocus with its sign, to 0.01 mm: "−10", "0", "+7.25", or "−0.01" in metres */
+export const defocusText = (metres: number, units: Units): string => {
+  const rounded = Math.round(metres * 1e5) / 1e5;
+  if (rounded === 0) return "0";
+  const text = toText("defoc_z.0", Math.abs(rounded), units).replace("-", MINUS);
+  return `${rounded > 0 ? "+" : MINUS}${text}`;
+};
 
 const readField = (config: OpticalConfig, id: FieldId): number | null | undefined => {
   const { key, index } = split(id);
@@ -285,16 +330,16 @@ export const parseField = (
   id: FieldId,
   text: string,
   config: OpticalConfig,
-  size: [number, number]
+  size: [number, number],
+  units: Units
 ): ParsedField => {
   const spec = specOf(id);
   if (text.trim() === "")
     return spec.empty === undefined ? { refused: "value needed" } : { value: null };
-  const typed = Number(text);
-  if (!Number.isFinite(typed)) return { refused: "not a number" };
-  const si = clean(typed * spec.scale);
+  const si = toSI(text, unitOf(id, units).power);
+  if (!Number.isFinite(si)) return { refused: "not a number" };
   if (spec.integer && !Number.isInteger(si)) return { refused: "not an integer" };
-  const show = (v: number) => showField(id, v);
+  const show = (v: number) => showField(id, v, units);
   const check = spec.check?.(si, { config, size, show }) ?? {};
   return check.refused ? check : { ...check, value: si };
 };
@@ -340,11 +385,12 @@ export interface CheckedSetup {
 export const checkSetup = (
   config: OpticalConfig,
   texts: FieldTexts,
-  size: [number, number]
+  size: [number, number],
+  units: Units
 ): CheckedSetup => {
   const field = (id: FieldId): CheckedField => {
-    const text = texts[id] ?? toText(id, readField(config, id));
-    const { value: _value, ...check } = parseField(id, text, config, size);
+    const text = texts[id] ?? toText(id, readField(config, id), units);
+    const { value: _value, ...check } = parseField(id, text, config, size, units);
     return { text, ...check };
   };
   return {
@@ -363,15 +409,33 @@ export const editField = (
   { config, texts }: SetupEdit,
   id: FieldId,
   text: string,
-  size: [number, number]
+  size: [number, number],
+  units: Units
 ): SetupEdit => {
-  const { value } = parseField(id, text, config, size);
+  const { value } = parseField(id, text, config, size, units);
   const isSame = value === undefined || value === (readField(config, id) ?? null);
   return {
     config: isSame ? config : writeField(config, id, value),
     texts: { ...texts, [id]: text },
   };
 };
+
+/**
+ * The texts being typed, in other units. A refused number is converted too: 0.02 m left as it is
+ * would become 0.02 nm. What is not a number has no value to convert.
+ */
+export const changeUnits = ({ config, texts }: SetupEdit, from: Units, to: Units): SetupEdit => ({
+  config,
+  texts: Object.fromEntries(
+    Object.entries(texts).map(([key, text = ""]) => {
+      const id = key as FieldId;
+      const { power } = unitOf(id, from);
+      const si = toSI(text, power);
+      const isKept = power === unitOf(id, to).power || !Number.isFinite(si);
+      return [id, isKept ? text : toText(id, si, to)];
+    })
+  ),
+});
 
 /** The texts stay, except those of the values changed or removed */
 export const changeSetup = (
@@ -389,14 +453,14 @@ export const changeSetup = (
 export const toCorrect = (count: number): string => `${plural(count, "value")} to correct`;
 
 /** The defocus values taken together */
-export const checkDefocus = (defocus: number[]): FieldCheck => {
+export const checkDefocus = (defocus: number[], units: Units): FieldCheck => {
   if (new Set(defocus).size < defocus.length) return { error: "Two images have the same defocus" };
   if (defocus.every((v) => v > 1e-6) || defocus.every((v) => v < -1e-6))
     return { note: "All on the same side of the focus: both sides give a better result" };
   const closest = Math.min(...defocus.map(Math.abs));
   return closest < 1e-5
     ? {}
-    : { note: `No image in focus, the closest is at ${showField("defoc_z.0", closest)}` };
+    : { note: `No image in focus, the closest is at ${showField("defoc_z.0", closest, units)}` };
 };
 
 interface Sampling {

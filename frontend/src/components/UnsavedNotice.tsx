@@ -13,7 +13,7 @@ export const UnsavedNotice: React.FC = () => {
       <StatusTag tone="error">Session not saved</StatusTag>
       <span>
         The browser refused to store the last changes, probably for lack of space: they will be lost
-        when this page is closed. Export the runs to keep (Search, Parameters), or delete some.
+        when this page is closed. Delete runs or other sessions to make room.
       </span>
     </p>
   );

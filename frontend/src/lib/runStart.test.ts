@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generateDefaultConfig } from "../types/session";
-import { makeRun, makeSources } from "./__fixtures__/runs";
+import { makeRun } from "./__fixtures__/runs";
 import { checkStart, seedFromRun, setupChanges } from "./runStart";
 
 const config = generateDefaultConfig(2);
-const TWO = makeSources(2);
 
 describe("seedFromRun", () => {
   it("injects every fitted value, and the fingerprint of the basis", () => {
@@ -27,19 +26,19 @@ describe("seedFromRun", () => {
 });
 
 describe("checkStart", () => {
-  const nothing = { replaced: [], basis: [], imageCount: null, otherImages: false };
+  const nothing = { replaced: [], basis: [] };
 
   it("says nothing when only the fit changed the values", () => {
     const run = makeRun("a", { defocus: [-0.0112, 0.01], focscale: 0.97 });
-    expect(checkStart([run], run, config, TWO)).toEqual(nothing);
+    expect(checkStart([run], run, config)).toEqual(nothing);
   });
 
   it("names the typed values that the run replaces", () => {
     const run = makeRun("a");
     const typed = { ...config, defoc_z: [-0.02, 0.02], object_fwhm_pix: 1 };
-    expect(checkStart([run], run, typed, TWO).replaced).toEqual(["defocus", "object size"]);
+    expect(checkStart([run], run, typed).replaced).toEqual(["defocus", "object size"]);
     const scaled = makeRun("a", { focscale: 0.982 });
-    expect(checkStart([scaled], scaled, { ...config, defoc_z: [0, 0.01] }, TWO).replaced).toEqual([
+    expect(checkStart([scaled], scaled, { ...config, defoc_z: [0, 0.01] }).replaced).toEqual([
       "defocus (and its scale, 0.982)",
     ]);
   });
@@ -48,19 +47,19 @@ describe("checkStart", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02] };
     const first = makeRun("a");
     const second = makeRun("b", { parent: "a", config: typed });
-    expect(checkStart([first, second], second, typed, TWO).replaced).toEqual(["defocus"]);
+    expect(checkStart([first, second], second, typed).replaced).toEqual(["defocus"]);
   });
 
   it("still says it once the first run is deleted", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02] };
     const second = makeRun("b", { parent: "gone", config: seedFromRun(typed, makeRun("a")) });
-    expect(checkStart([second], second, typed, TWO).replaced).toEqual(["defocus"]);
-    expect(checkStart([second], second, config, TWO).replaced).toEqual([]);
+    expect(checkStart([second], second, typed).replaced).toEqual(["defocus"]);
+    expect(checkStart([second], second, config).replaced).toEqual([]);
   });
 
   it("names the changes of the modal basis", () => {
     const run = makeRun("a");
-    expect(checkStart([run], run, { ...config, obscuration: 0.3, Jmax: 80 }, TWO).basis).toEqual([
+    expect(checkStart([run], run, { ...config, obscuration: 0.3, Jmax: 80 }).basis).toEqual([
       "Jmax",
       "obscuration",
     ]);
@@ -68,19 +67,8 @@ describe("checkStart", () => {
 
   it("does not confuse an empty computation size with a changed one", () => {
     const run = makeRun("a");
-    expect(checkStart([run], run, { ...config, N: 128 }, TWO).basis).toEqual([]);
-    expect(checkStart([run], run, { ...config, N: 256 }, TWO).basis).toEqual(["computation size"]);
-  });
-
-  it("detects another number of images", () => {
-    const run = makeRun("a");
-    expect(checkStart([run], run, config, makeSources(3)).imageCount).toBe(2);
-  });
-
-  it("detects other images, even as many", () => {
-    const run = makeRun("a");
-    const check = checkStart([run], run, config, makeSources(2, "file-b"));
-    expect(check).toMatchObject({ imageCount: null, otherImages: true });
+    expect(checkStart([run], run, { ...config, N: 128 }).basis).toEqual([]);
+    expect(checkStart([run], run, { ...config, N: 256 }).basis).toEqual(["computation size"]);
   });
 });
 

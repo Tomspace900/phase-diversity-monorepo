@@ -1,4 +1,6 @@
 import React from "react";
+import { useSetup } from "@/contexts/SetupContext";
+import { lengthText } from "@/lib/setupFields";
 import { Segmented } from "@/components/kit";
 import { focusRing, focusRingInset } from "@/components/kit/styles";
 import { chi2Text, compact, plural } from "@/lib/format";
@@ -103,6 +105,7 @@ export const RunBand: React.FC<RunBandProps> = ({
   columnWidth,
   columns,
 }) => {
+  const { units } = useSetup();
   const { first, lastFirst, scrollTo, bandRef, onBandScroll } = columns;
   const files = [...new Set(images.image_info.map((info) => info.source_file))];
   const [count, width, height] = images.stats.shape;
@@ -121,7 +124,7 @@ export const RunBand: React.FC<RunBandProps> = ({
             {plural(count, "image")}, {width} × {height} px
             <br />
             {config
-              ? `λ ${compact(config.wvl * 1e9, 5)} nm, f/${compact(config.fratio, 4)}, ${compact(config.pixelSize * 1e6, 4)} µm`
+              ? `λ ${lengthText("wvl", config.wvl, units, 5)}, f/${compact(config.fratio, 4)}, ${lengthText("pixelSize", config.pixelSize, units, 4)}`
               : "setup not configured"}
           </p>
         </div>

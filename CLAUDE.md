@@ -86,7 +86,7 @@ The application performs phase retrieval from defocused focal plane images using
 - ALL state stored in browser IndexedDB
 - Sessions, images, configurations, analysis runs - everything client-side
 - Nothing is shared between users or browsers; clearing the browser loses the sessions
-  (JSON/CSV exports exist per run)
+  (there is no export)
 - Only `current_session_id` stored in localStorage for quick access
 - SessionContext provides React Context API for state management
 
@@ -117,7 +117,7 @@ phase-diversity/
 │   │   │   └── session.ts     # Complete type definitions
 │   │   ├── contexts/
 │   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
-│   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only)
+│   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only), units of the lengths
 │   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
 │   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
 │   │   ├── lib/
@@ -125,11 +125,10 @@ phase-diversity/
 │   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
 │   │   │   ├── storedArrays.ts  # Nested lists <-> typed arrays (storage only)
 │   │   │   ├── sessionSummary.ts  # What a card of Sessions shows, thumbnails included
-│   │   │   ├── sessionFile.ts   # JSON export / import of sessions, run by run
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
 │   │   │   ├── raster.ts      # Same convention for the small canvas maps (+ vitest guard)
 │   │   │   ├── dataset.ts, readImageFiles.ts  # Upload: files, statistics, defocus of the kept images
-│   │   │   ├── setupFields.ts # Table of the fields of Configure: label, unit, scale, bounds
+│   │   │   ├── setupFields.ts # Table of the fields of Configure: label, units, bounds
 │   │   │   ├── favorites.ts   # Favorite in use, favorite made for another number of images
 │   │   │   ├── runMetrics.ts  # WFE (nm), χ², mode / Zernike names
 │   │   │   ├── runStart.ts    # Start of a run: seed from a run, what the setup changed since
@@ -187,6 +186,7 @@ MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmat
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
 python backend/tests/test_updates.py   # update check, without network
+python backend/tests/test_parse_images.py  # reading files, 2 to 10 images to compute
 python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
@@ -247,8 +247,9 @@ Error contract: 400 invalid input (NaN, geometry, `memory_limit` from `PD_MAX_ME
 
 **POST /api/parse-images**
 
-- Accepts: FITS files (single with multiple HDUs or multiple files), NumPy `.npy` (2D or 3D cube)
-- Returns: Images as nested JSON arrays, metadata (source file, HDU index, header)
+- Accepts: FITS files (single with multiple HDUs or multiple files), NumPy `.npy` (2D or 3D cube). A single image is
+  enough: the 2 to 10 images of a set are checked by preview and search (`compute.validate_geometry`)
+- Returns: Images as nested JSON arrays, metadata (source file, HDU index or null for `.npy`, header)
 - Stateless: Does NOT store anything - frontend receives data and stores in IndexedDB
 
 **POST /api/preview-config**
@@ -312,7 +313,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   mode** (`results.phase_nm_rms.per_mode`, frontend `modeNmRms()`); raw coefficients are
   "basis units" (what the next run starts from). Decisions of the core's author:
   - modes ≥ 4: RMS of the mode over the pupil **weighted by the pupil illumination** (the core's
-    "Weighted" RMS, `phase_nm_rms.weighted`; `raw` = `np.std` is exported, not shown);
+    "Weighted" RMS, `phase_nm_rms.weighted`; `raw` = `np.std` is not shown);
   - modes 1-3 (tip, tilt, defocus): **the core's own values**, Zernike-normalised
     (`self.convert * self.phase[0:3]`, its printed tip/tilt/defocus table, =
     `tiptilt_defocus_stats.*.nm_rms`), not our projection. `weighted`/`raw` keep the projection
@@ -349,21 +350,19 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 - `sessions`: one light record (setup, preview, information about the images, and `summary` = the card of
   the Sessions page with its two small maps: the list never reads a run or an image); `images`: one record per
-  uploaded image; `runs`: one record per run, key `[session_id, id]` (an imported session keeps its run
-  ids), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
+  uploaded image; `runs`: one record per run, key `[session_id, id]` (deleting a session
+  deletes a range of keys), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
   runs or pixels back in the session record.
 - `saveSession(before, after)` writes what differs **by reference** from the last state that was really
   written: never change a session, a run or an image in place. Go through `SessionStore`.
-- Typed arrays exist only in the database; the app, the exports and the API get plain nested lists.
-  Maps and images of the **results** (`RUN_ARRAY_KEYS`) are Float32: displayed and exported only,
+- Typed arrays exist only in the database; the app and the API get plain nested lists.
+  Maps and images of the **results** (`RUN_ARRAY_KEYS`) are Float32: displayed only,
   relative error 6e-8. **Uploaded images** go back to the core at each run: Float32 only when it changes
   no value, else Float64. Everything else (coefficients, fitted values, statistics) stays as is, in
   double precision. A new large array of the results must be added to `RUN_ARRAY_KEYS`.
 - **No migration** while the app has no users: after a change of the schema or of the stored data,
   increment `DB_VERSION`, everything stored is erased. No code for data or files of earlier versions, no
   optional field for "old runs".
-- Exported session = plain JSON with one run per line, written and read run by run: 20 runs exceed the
-  longest string of the browser (no `JSON.stringify` or `file.text()` of a whole session).
 
 ### React Pages
 
@@ -374,15 +373,21 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 - The Sessions page closes the open session: the other steps are then disabled in the header.
 - Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
-  hide the good ones. `/api/parse-images` wants 2 images at least: a file with a single one is sent twice.
+  hide the good ones.
 - Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
-  the last one, statistics have the backend's definitions. With existing runs, the page asks first.
+  the last one, statistics have the backend's definitions.
+- **The images of a session are fixed from its first run on**, and while a run is computed: all its runs have
+  the same images, nothing else checks it. Upload says so and offers a new session; deleting every run frees them.
 
 ### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
 
-- **Units**: metres and radians, everywhere (Eric Gendron has not decided yet about nm, µm, mm, nor about
-  spider widths, which the core takes relative to the pupil diameter). Label, unit, scale and bounds of each
-  field are in **one table**, `FIELDS` in `lib/setupFields.ts`: another unit = `unit` and `scale` of one line.
+- **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
+  metres. A choice of display, global, kept in localStorage (`length_units`), read with `useSetup().units`; it
+  applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
+  are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
+  switching never changes a value. Label, units and bounds of each field are in **one table**, `FIELDS` in
+  `lib/setupFields.ts`.
+- Widths and offsets of the spider arms are fractions of the pupil diameter ("/ D"), as the core reads them.
 - Three levels: `refused` (the server would refuse it: never written to the setup, blocks Search), `error` (red,
   but the core accepts it: never blocking), `note`.
 - **The preview always comes from the core** (`usePreview`), never from a pupil drawn in TypeScript. It is
@@ -410,9 +415,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
   share one grey scale.
-- **Images of a run**: the images of a session can change after a run, so each run stores its own sources
-  (`AnalysisRun.images`). Never read `session.images` to say what a run used.
-- **Tag of χ²**: `runUtils` decides (parent only, same images and weighting, 5 % threshold), `Chi2Tag` draws.
+- **Tag of χ²**: `runUtils` decides (parent only, same weighting, 5 % threshold), `Chi2Tag` draws.
 - When the browser has no space left for the session, every page says "Session not saved" (`UnsavedNotice`).
 
 ### Styling

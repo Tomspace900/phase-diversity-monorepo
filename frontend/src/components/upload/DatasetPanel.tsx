@@ -7,6 +7,9 @@ import type { ParsedImages } from "@/types/session";
 interface DatasetPanelProps {
   dataset: ParsedImages;
   disabled: boolean;
+  /** Why the images can no longer change, null if they can */
+  fixedBy: string | null;
+  onNewSession: () => void;
   onAdd: () => void;
   onRemove: (fileId: string) => void;
 }
@@ -14,6 +17,8 @@ interface DatasetPanelProps {
 export const DatasetPanel: React.FC<DatasetPanelProps> = ({
   dataset,
   disabled,
+  fixedBy,
+  onNewSession,
   onAdd,
   onRemove,
 }) => {
@@ -22,9 +27,11 @@ export const DatasetPanel: React.FC<DatasetPanelProps> = ({
     <>
       <div className="flex items-baseline justify-between text-[13px]">
         <h2 className="font-semibold">Files</h2>
-        <TextButton onClick={onAdd} disabled={disabled}>
-          Add files
-        </TextButton>
+        {fixedBy === null && (
+          <TextButton onClick={onAdd} disabled={disabled}>
+            Add files
+          </TextButton>
+        )}
       </div>
       <ul className="pt-2">
         {filesOf(dataset).map(({ id, name, imageCount }) => (
@@ -34,18 +41,29 @@ export const DatasetPanel: React.FC<DatasetPanelProps> = ({
             </span>
             <span className="flex shrink-0 gap-3">
               {imageCount > 1 && <span className="text-muted-foreground">{imageCount} images</span>}
-              <TextButton
-                variant="muted"
-                onClick={() => onRemove(id)}
-                disabled={disabled}
-                aria-label={`Remove ${name}`}
-              >
-                Remove
-              </TextButton>
+              {fixedBy === null && (
+                <TextButton
+                  variant="muted"
+                  onClick={() => onRemove(id)}
+                  disabled={disabled}
+                  aria-label={`Remove ${name}`}
+                >
+                  Remove
+                </TextButton>
+              )}
             </span>
           </li>
         ))}
       </ul>
+      {fixedBy !== null && (
+        <div className="pt-3 text-[13px]">
+          <p className="pb-2">
+            <strong className="font-semibold">Images fixed:</strong> {fixedBy}. Delete every run to
+            change them, or use other images in a new session.
+          </p>
+          <TextButton onClick={onNewSession}>New session</TextButton>
+        </div>
+      )}
 
       <div className="border-border mt-5 border-t pt-5">
         <h2 className="pb-1.5 text-[13px] font-semibold">Dataset</h2>

@@ -1,4 +1,4 @@
-import type { AnalysisRun, ConfigInfo, ImageSource, PhaseResults } from "../types/session";
+import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
 import { signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
@@ -21,26 +21,17 @@ export const runWfeNm = (run: AnalysisRun): number | null => {
 export const runChi2 = (run: AnalysisRun): number =>
   run.response.results.fit_criterion.reduced_chi2;
 
-const imagesKey = (images: ImageSource[]): string =>
-  images.map(({ file_id, source_hdu_index }) => `${file_id}:${source_hdu_index}`).join();
-
-export const sameImages = (a: ImageSource[], b: ImageSource[]): boolean =>
-  imagesKey(a) === imagesKey(b);
-
-/**
- * Images and fit weighting (uniform or SNR weights, pixels excluded) of a run: χ² only compare
- * within one group
- */
-export const chi2Group = (run: AnalysisRun): string => {
+/** Fit weighting of a run (uniform or SNR weights, pixels excluded): χ² only compare within one */
+export const chi2Weighting = (run: AnalysisRun): string => {
   const fc = run.response.results.fit_criterion;
-  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels} ${imagesKey(run.images)}`;
+  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}`;
 };
 
 export const CHI2_TOOLTIP =
   "Reduced χ² of the fit: Σ w·(observed − model)² / (valid pixels − fitted parameters), the " +
   "quantity minimised by search_phase (lmfit). w = 1, or 1/variance when the SNR is estimated; " +
-  "pixels above the saturation limit are excluded. Only comparable between runs on the same " +
-  "images with the same weighting.";
+  "pixels above the saturation limit are excluded. Only comparable between runs with the " +
+  "same weighting.";
 
 export const formatChi2 = (v: number): string =>
   Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-2) ? v.toExponential(3) : v.toFixed(3);
@@ -106,7 +97,7 @@ export const pairSplitWarning = (n: number, info: ConfigInfo | undefined): strin
 export const CORE_NORMALISED_MODES = 3;
 
 /**
- * Per-mode nm rms shown in the UI and exports (decision of the core's author): modes 1-3 =
+ * Per-mode nm rms shown in the UI (decision of the core's author): modes 1-3 =
  * the core's tip/tilt/defocus values (Zernike-normalised, tiptilt_defocus_stats), modes ≥ 4 =
  * weighted RMS of the mode over the pupil. Null for the zonal basis.
  */

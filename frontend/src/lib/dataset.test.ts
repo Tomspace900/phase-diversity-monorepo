@@ -8,6 +8,7 @@ import {
   loadingCode,
   loadingLog,
   removeFile,
+  sourceText,
   type LoadedFile,
 } from "./dataset";
 
@@ -17,7 +18,7 @@ const image = (value: number, rows = 2, columns = 3): number[][] =>
 const makeFile = (
   name: string,
   images: number[][][],
-  hdus = images.map((_, i) => i),
+  hdus: (number | null)[] = images.map((_, i) => i),
   dtype = "float64"
 ): LoadedFile => ({
   name,
@@ -137,7 +138,7 @@ describe("files of the set", () => {
   const dataset = load(
     makeFile("multi.fits", [image(1), image(2)], [0, 1]),
     makeFile("cube.fits", [image(3), image(4)], [1, 1]),
-    makeFile("one.npy", [image(5)], [0])
+    makeFile("one.npy", [image(5)], [null])
   );
 
   it("counts the images of each file, two files of the same name apart", () => {
@@ -159,6 +160,16 @@ describe("files of the set", () => {
       '*fits.getdata("cube.fits", 1)[:2]',
       'np.load("one.npy")',
     ]);
-    expect(loadingLog(dataset)[2]).toBe("cube.fits [HDU 1]: 2 images (2, 3)");
+    expect(loadingLog(dataset).slice(2)).toEqual([
+      "cube.fits [HDU 1]: 2 images (2, 3)",
+      "one.npy: 1 image (2, 3)",
+    ]);
+  });
+
+  it("names the source of an image, without HDU for .npy", () => {
+    expect([1, 4].map((i) => sourceText(dataset.image_info[i]))).toEqual([
+      "multi.fits, HDU 1",
+      "one.npy",
+    ]);
   });
 });

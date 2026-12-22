@@ -13,11 +13,11 @@ const refuse = (detail: string) => new ApiError("", 400, undefined, [], detail);
 const contents: Record<string, number> = { "one.fits": 1, "three.fits": 3, "bad.fits": 0 };
 
 beforeEach(() => {
+  vi.mocked(parseImages).mockClear();
   vi.mocked(parseImages).mockImplementation(async (formData) => {
-    const names = formData.getAll("files").map((file) => (file as File).name);
-    const sources = names.flatMap((name) => Array<string>(contents[name]).fill(name));
-    if (sources.length < 2)
-      throw refuse(`At least 2 images are required, only ${sources.length} found (…).`);
+    const { name } = formData.get("files") as File;
+    const sources = Array<string>(contents[name]).fill(name);
+    if (sources.length === 0) throw refuse(`${name}: no image found (…).`);
     return {
       images: sources.map(() => [[1]]),
       image_info: sources.map((source_file) => ({ source_file, source_hdu_index: 0, header: {} })),
@@ -29,7 +29,7 @@ beforeEach(() => {
 
 const read = (...names: string[]) => readImageFiles(names.map((name) => new File([], name)));
 
-it("reads a file with a single image, once", async () => {
+it("reads each file once, even with a single image", async () => {
   const { files, problems } = await read("one.fits", "three.fits");
   expect(files.map((f) => [f.name, f.images.length, f.info.length])).toEqual([
     ["one.fits", 1, 1],
@@ -38,13 +38,14 @@ it("reads a file with a single image, once", async () => {
   expect(files[0].info[0].dtype).toBe("uint16");
   expect(files[0].info[0].file_id).not.toBe(files[1].info[0].file_id);
   expect(problems).toEqual([]);
+  expect(parseImages).toHaveBeenCalledTimes(2);
 });
 
 it("names the bad files and keeps the good ones", async () => {
   const { files, problems } = await read("bad.fits", "notes.txt", "one.fits");
   expect(files.map((f) => f.name)).toEqual(["one.fits"]);
   expect(problems).toEqual([
-    "bad.fits: no image could be read in this file.",
+    "bad.fits: no image found (…).",
     "notes.txt: not a FITS (.fits, .fit) or NumPy (.npy) file.",
   ]);
 });

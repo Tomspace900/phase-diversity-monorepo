@@ -13,7 +13,7 @@ import { summarizeSession } from "./sessionSummary";
 import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const STORE_SESSIONS = "sessions";
 const STORE_IMAGES = "images";
@@ -34,12 +34,12 @@ interface ImageRecord {
   pixels: PackedArray;
 }
 
-/** The key holds the session: an imported session keeps the run ids of the original one */
+/** The key starts with the session: deleting it deletes a range of keys */
 interface RunRecord extends AnalysisRun {
   session_id: string;
 }
 
-export class IndexedDBError extends Error {
+class IndexedDBError extends Error {
   constructor(
     message: string,
     public cause?: unknown

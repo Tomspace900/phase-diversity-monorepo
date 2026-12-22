@@ -4,6 +4,7 @@ import { Field, PanelHeader, Segmented, SelectField, Stepper } from "@/component
 import { focusRing } from "@/components/kit/styles";
 import { MapCanvas } from "@/components/maps/MapCanvas";
 import { useSetup } from "@/contexts/SetupContext";
+import { sourceText } from "@/lib/dataset";
 import { toDisplay } from "@/lib/plotUtils";
 import { greyRange } from "@/lib/runMaps";
 import {
@@ -14,6 +15,7 @@ import {
   withIllumCount,
   withPupilType,
   type FieldId,
+  type Units,
 } from "@/lib/setupFields";
 import { cn } from "@/lib/utils";
 import type { OpticalConfig, ParsedImages } from "@/types/session";
@@ -49,14 +51,14 @@ const SetupField: React.FC<
     >
   >
 > = ({ id, ...props }) => {
-  const { check, edit } = useSetup();
+  const { check, edit, units } = useSetup();
   if (!check) return null;
   const { text, refused, error, note } = check.field(id);
   const shown = !props.disabled;
   return (
     <>
       <Field
-        {...fieldProps(id)}
+        {...fieldProps(id, units)}
         aria-label={fieldLabel(id)}
         {...props}
         value={text}
@@ -88,6 +90,11 @@ const ImageLabel: React.FC<{ image: number[][]; index: number }> = React.memo(
 );
 ImageLabel.displayName = "ImageLabel";
 
+const UNITS: { value: Units; label: string }[] = [
+  { value: "adapted", label: "nm, µm, mm" },
+  { value: "metres", label: "metres" },
+];
+
 const PUPIL_TYPES = [
   { value: "0", label: "Disk" },
   { value: "1", label: "Polygon" },
@@ -106,17 +113,28 @@ const BASES: Record<OpticalConfig["basis"], string> = {
 const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
 
 /** Every setting of Opticsetup, in two columns */
-export const SetupForm: React.FC<{ config: OpticalConfig; images: ParsedImages }> = ({
-  config,
-  images,
-}) => {
-  const { change } = useSetup();
+export const SetupForm: React.FC<{
+  config: OpticalConfig;
+  images: ParsedImages;
+  imagesFixed: boolean;
+}> = ({ config, images, imagesFixed }) => {
+  const { change, units, setUnits } = useSetup();
   const isElt = config.pupilType === 2;
-  const defocus = checkDefocus(config.defoc_z);
+  const defocus = checkDefocus(config.defoc_z, units);
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 overflow-y-auto">
       <div className="pt-1.5">
+        <div className="border-border flex h-11 items-center justify-between border-b px-4 text-[13px]">
+          <span className="font-semibold">Units of lengths</span>
+          <Segmented
+            label="Units of lengths"
+            options={UNITS}
+            value={units}
+            onChange={setUnits}
+            className="h-[26px] w-[200px]"
+          />
+        </div>
         <Section
           title="Defocus"
           side={
@@ -124,18 +142,17 @@ export const SetupForm: React.FC<{ config: OpticalConfig; images: ParsedImages }
               to="/upload"
               className={cn("hover:text-ring underline underline-offset-4", focusRing)}
             >
-              Change images
+              {imagesFixed ? "See the images" : "Change images"}
             </Link>
           }
         >
           {images.images.map((image, i) => {
-            const { source_file, source_hdu_index } = images.image_info[i];
             return (
               <SetupField
                 key={i}
                 id={`defoc_z.${i}`}
                 label={<ImageLabel image={image} index={i} />}
-                title={`${source_file}, HDU ${source_hdu_index}. ${fieldProps("defoc_z.0").title}`}
+                title={`${sourceText(images.image_info[i])}. ${fieldProps("defoc_z.0", units).title}`}
               />
             );
           })}
@@ -200,12 +217,7 @@ export const SetupForm: React.FC<{ config: OpticalConfig; images: ParsedImages }
             {config.spiderArms.map((_, i) => (
               <div key={i} className="flex flex-wrap items-center justify-end gap-x-4 text-[13px]">
                 <span className="flex-1 whitespace-nowrap">Arm {i + 1}</span>
-                <SetupField
-                  id={`spiderArms.${i}`}
-                  label="width"
-                  unit={false}
-                  inputClassName="w-14"
-                />
+                <SetupField id={`spiderArms.${i}`} label="width" inputClassName="w-14" />
                 <SetupField id={`spiderOffset.${i}`} label="offset" inputClassName="w-14" />
               </div>
             ))}

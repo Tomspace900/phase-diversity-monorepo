@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useSetup } from "@/contexts/SetupContext";
+import { defocusText, fieldUnit } from "@/lib/setupFields";
 import { Segmented } from "@/components/kit";
-import { defocusMm } from "@/lib/format";
 import { createBasicSquareLayout } from "@/lib/plotUtils";
 import { applyContrast } from "@/lib/raster";
 import { greyRange, psfDisplay } from "@/lib/runMaps";
@@ -14,11 +15,11 @@ const prefersStill = (): boolean => window.matchMedia("(prefers-reduced-motion: 
 /** Alternates the observed and the model image, with one grey scale. Never starts by itself. */
 export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run, contrast }) => {
   const { origin_images, model_images, background, defoc_z } = run.response.results;
-  const [chosen, setChosen] = useState(0);
+  const { units } = useSetup();
+  const unit = fieldUnit("defoc_z.0", units);
+  const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showsModel, setShowsModel] = useState(false);
-  // The opened run may have fewer images than the previous one
-  const index = chosen < origin_images.length ? chosen : 0;
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -59,7 +60,7 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
         <PlotArea
           data={showsModel ? model : observed}
           layout={layout}
-          label={`${showsModel ? "Model" : "Observed"} image, defocus ${defocusMm(defoc_z[index])} mm`}
+          label={`${showsModel ? "Model" : "Observed"} image, defocus ${defocusText(defoc_z[index], units)} ${unit}`}
           className="bg-image"
         />
         <span className="bg-image text-image-foreground pointer-events-none absolute top-3 left-3 px-2.5 py-1 font-mono text-[14px]">
@@ -105,10 +106,10 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
           bordered={false}
           options={defoc_z.map((z, i) => ({
             value: String(i),
-            label: `${defocusMm(z)}${defoc_z.length > 5 ? "" : " mm"}`,
+            label: `${defocusText(z, units)}${defoc_z.length > 5 ? "" : ` ${unit}`}`,
           }))}
           value={String(index)}
-          onChange={(value) => setChosen(Number(value))}
+          onChange={(value) => setIndex(Number(value))}
           className="h-[35px]"
         />
       </div>

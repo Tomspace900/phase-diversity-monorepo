@@ -1,6 +1,6 @@
 /** Favorites of Configure: which one is in use, and what applying one does to the defocus */
 import { generateDefaultConfig, type FavoriteConfig, type OpticalConfig } from "../types/session";
-import { showField } from "./setupFields";
+import { showField, type Units } from "./setupFields";
 
 export const DEFAULT_SETUP = "default";
 export const CUSTOM_SETUP = "custom";
@@ -23,8 +23,8 @@ const setupOf = (
 
 interface AppliedSetup {
   config: OpticalConfig;
-  /** What was adapted to the number of images */
-  notice: string | null;
+  /** Defocus of the favorite, when it was made for another number of images */
+  adaptedFrom: number[] | null;
 }
 
 export const applySetup = (
@@ -35,18 +35,19 @@ export const applySetup = (
   const config = setupOf(id, favorites, imageCount);
   if (!config) return null;
   const saved = favorites.find((f) => f.id === id)?.config.defoc_z ?? config.defoc_z;
+  return { config, adaptedFrom: saved.length === imageCount ? null : saved };
+};
+
+/** What was adapted to the number of images */
+export const adaptedText = (saved: number[], imageCount: number, units: Units): string => {
   const made = `Made for ${saved.length} images`;
-  if (saved.length === imageCount) return { config, notice: null };
   if (saved.length > imageCount)
-    return { config, notice: `${made}: the last ${saved.length - imageCount} defocus not used` };
+    return `${made}: the last ${saved.length - imageCount} defocus not used`;
   const added =
     saved.length + 1 === imageCount
       ? `image ${imageCount} repeats`
       : `images ${saved.length + 1} to ${imageCount} repeat`;
-  return {
-    config,
-    notice: `${made}: ${added} the last defocus, ${showField("defoc_z.0", saved[saved.length - 1] ?? 0)}`,
-  };
+  return `${made}: ${added} the last defocus, ${showField("defoc_z.0", saved[saved.length - 1] ?? 0, units)}`;
 };
 
 const canonical = (config: OpticalConfig): string =>

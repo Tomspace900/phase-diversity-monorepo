@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scaleBound } from "./runMaps";
-import { adu, chi2Text, compact, defocusMm, fixed, pythonNumber, signed } from "./format";
+import { adu, chi2Text, compact, fixed, pythonNumber, signed } from "./format";
 
 describe("numbers", () => {
   it("never writes −0", () => {
@@ -13,8 +13,7 @@ describe("numbers", () => {
     expect(fixed(-0.0001, 3)).toBe("0.000");
   });
 
-  it("writes defocus in mm, tolerances as in Python, χ² in groups of 3", () => {
-    expect([-0.01, 0, 0.01, 0.00725].map(defocusMm)).toEqual(["−10", "0", "+10", "+7.25"]);
+  it("writes tolerances as in Python, χ² in groups of 3", () => {
     expect([1e-5, 2.5e-7, 0.1].map(pythonNumber)).toEqual(["1e-5", "2.5e-7", "0.1"]);
     expect([105578.3, 8911, 774.975, 1.0342].map(chi2Text)).toEqual([
       "105\u00a0578",

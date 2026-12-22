@@ -16,7 +16,6 @@ import { useSearch, type Launch } from "@/contexts/SearchContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
 import { hasPupilChanged } from "@/lib/configUtils";
-import { imageSources } from "@/lib/dataset";
 import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
 import { searchCall } from "@/lib/pythonCall";
 import { checkStart } from "@/lib/runStart";
@@ -58,7 +57,6 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   const [contrast, setContrast] = useState(0.5);
 
   const { runs, currentConfig: config, lastPreview } = session;
-  const imageCount = images.images.length;
   const nodes = useMemo(() => buildRunNodes(runs), [runs]);
   const latest = nodes[nodes.length - 1] ?? null;
   const openNode =
@@ -94,9 +92,8 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     [form, startNode, config, previewInfo, previewIsCurrent, pixels]
   );
   const startCheck = useMemo(
-    () =>
-      startNode && config ? checkStart(runs, startNode.run, config, imageSources(images)) : null,
-    [runs, startNode, config, images]
+    () => (startNode && config ? checkStart(runs, startNode.run, config) : null),
+    [runs, startNode, config]
   );
 
   const flags = isRunning ? running.flags : check.flags;
@@ -134,19 +131,14 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
               message: "A value typed in Configure is not valid.",
               link: { label: "Go to Configure", onClick: () => navigate("/setup") },
             }
-          : startCheck && startCheck.imageCount !== null
+          : form.fitted.length === 0
             ? {
-                subtitle: "Choose another start",
-                message: `Run ${startNode?.runNumber} was fitted on another number of images.`,
+                subtitle: "Nothing to fit",
+                message: "Choose at least one fitted parameter.",
               }
-            : form.fitted.length === 0
-              ? {
-                  subtitle: "Nothing to fit",
-                  message: "Choose at least one fitted parameter.",
-                }
-              : errorCount > 0
-                ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
-                : null;
+            : errorCount > 0
+              ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
+              : null;
 
   // A failure or a confirmation is about the setup it was sent with
   const currentOutcome = outcome?.launch.config === config ? outcome : null;
@@ -223,7 +215,6 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
               start={startNode}
               openId={openId}
               startCheck={startCheck}
-              imageCount={imageCount}
               onOpen={openRunById}
               form={form}
               onFormChange={updateForm}

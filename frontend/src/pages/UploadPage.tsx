@@ -11,16 +11,10 @@ import {
 import { DatasetPanel } from "@/components/upload/DatasetPanel";
 import { DropZone } from "@/components/upload/DropZone";
 import { ImageGrid } from "@/components/upload/ImageGrid";
+import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
-import {
-  addFiles,
-  loadingCode,
-  loadingLog,
-  MIN_IMAGES,
-  removeFile,
-  type DatasetChange,
-} from "@/lib/dataset";
+import { addFiles, loadingCode, loadingLog, MIN_IMAGES, removeFile } from "@/lib/dataset";
 import { plural } from "@/lib/format";
 import { ACCEPTED_FILES, readImageFiles } from "@/lib/readImageFiles";
 import { cn } from "@/lib/utils";
@@ -34,12 +28,11 @@ const isOffline = !!import.meta.env.VITE_NO_BACKEND;
 
 const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const navigate = useNavigate();
-  const { updateSessionImages } = useSession();
+  const { updateSessionImages, createSession } = useSession();
+  const { running } = useSearch();
   const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
   const [isReading, setIsReading] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  // Waits for an answer when runs were made with the current images
-  const [pending, setPending] = useState<DatasetChange | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const isShown = useRef(true);
   useEffect(() => {
@@ -51,11 +44,13 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
 
   const { images: dataset, runs } = session;
   const count = dataset?.images.length ?? 0;
-
-  const propose = (change: DatasetChange) => {
-    if (runs.length > 0) setPending(change);
-    else void updateSessionImages(change);
-  };
+  /** The runs of a session all have the same images: why these can no longer change */
+  const fixedBy =
+    running?.sessionId === session.id
+      ? "a run is being computed with them"
+      : runs.length > 0
+        ? `${plural(runs.length, "run")} made with them`
+        : null;
 
   const read = async (chosen: File[]) => {
     setIsReading(true);
@@ -65,11 +60,11 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
     setIsReading(false);
     const change = addFiles(dataset, files);
     setProblems([...unread, ...change.problems]);
-    if ((change.images?.images.length ?? 0) > count) propose(change);
+    if ((change.images?.images.length ?? 0) > count) void updateSessionImages(change);
   };
 
   const choose = () => inputRef.current?.click();
-  const isBusy = isReading || pending !== null || isOffline;
+  const isBusy = isReading || isOffline || fixedBy !== null;
 
   return (
     <div
@@ -92,29 +87,6 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
         }}
       />
 
-      {pending && (
-        <div
-          role="alert"
-          className="border-rule flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b px-6 py-3 text-[13px]"
-        >
-          <span>
-            {plural(runs.length, "run")} made with the current images.{" "}
-            {runs.length === 1 ? "It is" : "They are"} kept, with the images{" "}
-            {runs.length === 1 ? "it" : "they"} used.
-          </span>
-          <TextButton
-            onClick={() => {
-              void updateSessionImages(pending);
-              setPending(null);
-            }}
-          >
-            Change the images
-          </TextButton>
-          <TextButton variant="muted" onClick={() => setPending(null)}>
-            Cancel
-          </TextButton>
-        </div>
-      )}
       {problems.length > 0 && (
         <div
           role="alert"
@@ -155,10 +127,16 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
                   <DatasetPanel
                     dataset={dataset}
                     disabled={isBusy}
+                    fixedBy={fixedBy}
+                    onNewSession={() =>
+                      createSession().catch(() =>
+                        setProblems(["The browser refused to store a new session, no space left?"])
+                      )
+                    }
                     onAdd={choose}
                     onRemove={(id) => {
                       setProblems([]);
-                      propose(removeFile(dataset, id));
+                      void updateSessionImages(removeFile(dataset, id));
                     }}
                   />
                 </div>

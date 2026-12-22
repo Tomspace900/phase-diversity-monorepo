@@ -57,21 +57,14 @@ const StartNotice: React.FC<{
   check: StartCheck;
   runNumber: number;
   nextNumber: number;
-  imageCount: number;
   onStartFromSetup: () => void;
-}> = ({ check, runNumber, nextNumber, imageCount, onStartFromSetup }) => {
-  const { replaced, basis, imageCount: runImages, otherImages } = check;
+}> = ({ check, runNumber, nextNumber, onStartFromSetup }) => {
+  const { replaced, basis } = check;
   const lines: string[] = [];
-  if (runImages !== null)
-    lines.push(
-      `Run ${runNumber} was fitted on ${runImages} images, the session has ${imageCount}: run ${nextNumber} cannot start from it.`
-    );
-  else if (basis.length > 0)
+  if (basis.length > 0)
     lines.push(
       `Setup changed since run ${runNumber}: ${basis.join(", ")}. Its modes belong to another basis: run ${nextNumber} cannot start from it.`
     );
-  if (otherImages && runImages === null)
-    lines.push(`Run ${runNumber} was fitted on other images than those of the session now.`);
   if (replaced.length > 0)
     lines.push(
       `Not used from Configure: ${replaced.join(", ")}. Run ${nextNumber} starts with the values of run ${runNumber}.`
@@ -99,7 +92,6 @@ interface NewRunPanelProps {
   /** Displayed run: the start, except while a run is computed. null = initial setup */
   openId: string | null;
   startCheck: StartCheck | null;
-  imageCount: number;
   /** null = initial setup */
   onOpen: (id: string | null) => void;
   form: NewRunForm;
@@ -114,7 +106,6 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
   start,
   openId,
   startCheck,
-  imageCount,
   onOpen,
   form,
   onFormChange,
@@ -185,7 +176,6 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
             check={startCheck}
             runNumber={start.runNumber}
             nextNumber={runNumber}
-            imageCount={imageCount}
             onStartFromSetup={() => onOpen(null)}
           />
         )}

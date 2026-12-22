@@ -13,13 +13,6 @@ export const signed = (v: number, digits = 1): string => {
   return Number(Math.abs(v).toFixed(digits)) !== 0 && v > 0 ? `+${text}` : text;
 };
 
-/** Defocus distance in mm, with its sign and at most 2 decimals: "−10", "0", "+7.25" */
-export const defocusMm = (meters: number): string => {
-  const mm = Math.round(meters * 1e5) / 100;
-  if (mm === 0) return "0";
-  return `${mm > 0 ? "+" : MINUS}${Math.abs(mm)}`;
-};
-
 /** As typed in Python: "1e-5", "0.02" */
 export const pythonNumber = (v: number): string =>
   v !== 0 && Math.abs(v) < 1e-2 ? v.toExponential() : String(v);

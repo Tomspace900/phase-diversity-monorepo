@@ -9,17 +9,14 @@ import React, {
 } from "react";
 import { cancelJob, searchPhase } from "../api";
 import {
-  IndexedDBError,
   deleteFavoriteConfig as deleteFavoriteConfigFromDB,
   getAllFavoriteConfigs,
   listSessions,
   saveFavoriteConfig as saveFavoriteConfigToDB,
 } from "../lib/indexedDB";
-import { configForImages, imageSources, type DatasetChange } from "../lib/dataset";
-import { download } from "../lib/download";
+import { configForImages, type DatasetChange } from "../lib/dataset";
 import { newId } from "../lib/newId";
 import { seedFromRun } from "../lib/runStart";
-import { backupToBlob, readSessionFile, sessionToBlob } from "../lib/sessionFile";
 import { sessionName, UNTITLED } from "../lib/sessionName";
 import { SessionStore } from "../lib/sessionStore";
 import { summarizeSession } from "../lib/sessionSummary";
@@ -63,7 +60,10 @@ interface SessionContextType {
 
   // Session data updates
   updateSessionConfig: (config: OpticalConfig) => Promise<void>;
-  /** Replace the images; the defocus follows, and the first file gives its name to the session */
+  /**
+   * Replace the images; the defocus follows, and the first file gives its name to the session.
+   * Refused once the session has a run: its runs all have the same images.
+   */
   updateSessionImages: (change: DatasetChange) => Promise<void>;
   /** For the session it was computed for, which may no longer be the open one */
   updateSessionPreview: (sessionId: string, preview: CachedPreview) => Promise<void>;
@@ -77,11 +77,6 @@ interface SessionContextType {
   /** Returns the id of the new favorite */
   saveFavoriteConfig: (name: string, config: OpticalConfig) => Promise<string>;
   deleteFavoriteConfig: (id: string) => Promise<void>;
-
-  // Import/Export
-  exportSession: (id: string) => Promise<void>;
-  importSession: (file: File) => Promise<void>;
-  exportAllSessions: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
@@ -186,7 +181,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [showSession, store]);
 
   const createSession = useCallback(async (): Promise<void> => {
-    const waiting = sessionsRef.current.find((s) => s.imageCount === 0 && s.runCount === 0);
+    const waiting = sessionsRef.current.find((s) => s.imageCount === 0);
     if (waiting) {
       showSession(await store.open(waiting.id));
       return;
@@ -241,6 +236,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     async (change: DatasetChange): Promise<void> => {
       const { images } = change;
       updateCurrentSession((current) => {
+        if (current.runs.length > 0 || analysisSessionIdRef.current === current.id)
+          throw new Error("The images are fixed: the session has a run");
         const taken = sessionsRef.current.filter((s) => s.id !== current.id).map((s) => s.name);
         const isNamed = current.name !== UNTITLED;
         const sameSize =
@@ -254,9 +251,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
             ? isNamed
               ? current.name
               : sessionName(images.image_info[0].source_file, taken)
-            : current.runs.length > 0
-              ? current.name
-              : UNTITLED,
+            : UNTITLED,
         };
       }, "Failed to save session images:");
     },
@@ -310,7 +305,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           id: newId(),
           timestamp: new Date().toISOString(),
           parent_run_id: parent?.id,
-          images: imageSources(session.images),
           config,
           flags: { ...flags },
           response,
@@ -363,60 +357,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     setFavoriteConfigs((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
-  const exportSession = useCallback(
-    async (id: string): Promise<void> => {
-      const session = await store.read(id);
-      if (!session) return;
-      download(
-        sessionToBlob(session),
-        `session_${session.name}_${new Date().toISOString()}.json`,
-        "application/json"
-      );
-    },
-    [store]
-  );
-
-  const importSession = useCallback(
-    async (file: File): Promise<void> => {
-      try {
-        const session = await readSessionFile(file);
-        const imported: Session = {
-          ...session,
-          id: newId(),
-          name: `${session.name} (imported)`,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-
-        await store.add(imported);
-        setSessions((prev) => [...prev, summarizeSession(imported)]);
-        showSession(imported);
-      } catch (error) {
-        console.error("Error importing session:", error);
-        alert(
-          error instanceof IndexedDBError
-            ? "Failed to import session: the browser refused to store it (probably no space left)."
-            : "Failed to import session. Please check the file format."
-        );
-      }
-    },
-    [showSession, store]
-  );
-
-  const exportAllSessions = useCallback(async (): Promise<void> => {
-    async function* everySession(): AsyncGenerator<Session> {
-      for (const { id } of sessions) {
-        const session = await store.read(id);
-        if (session) yield session;
-      }
-    }
-    download(
-      await backupToBlob(everySession(), favoriteConfigs),
-      `phase_diversity_backup_${new Date().toISOString()}.json`,
-      "application/json"
-    );
-  }, [sessions, favoriteConfigs, store]);
-
   const value: SessionContextType = {
     // Read-only state
     sessions,
@@ -445,11 +385,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     // Favorites
     saveFavoriteConfig,
     deleteFavoriteConfig,
-
-    // Import/Export
-    exportSession,
-    importSession,
-    exportAllSessions,
   };
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

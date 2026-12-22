@@ -1,7 +1,9 @@
 import React, { useDeferredValue, useMemo } from "react";
+import { useSetup } from "@/contexts/SetupContext";
+import { defocusText, fieldUnit } from "@/lib/setupFields";
 import { Colorbar } from "@/components/kit";
 import { focusRing } from "@/components/kit/styles";
-import { compact, defocusMm } from "@/lib/format";
+import { compact } from "@/lib/format";
 import { DIVERGING_COLORSCALE, toDisplay } from "@/lib/plotUtils";
 import { differenceBound, greyRange, mapStats, psfDisplay } from "@/lib/runMaps";
 import type { AnalysisRun, OpticalConfig, ParsedImages } from "@/types/session";
@@ -28,6 +30,7 @@ const RunRow: React.FC<{
   contrast: number;
   bound: number;
 }> = React.memo(({ run, index, contrast, bound }) => {
+  const { units } = useSetup();
   const { origin_images, model_images, image_differences, background, defoc_z } =
     run.response.results;
   const [observed, model, difference] = [
@@ -45,7 +48,7 @@ const RunRow: React.FC<{
     }),
     [observed, model, difference, level]
   );
-  const name = `${defocusMm(defoc_z[index])} mm`;
+  const name = `${defocusText(defoc_z[index], units)} ${fieldUnit("defoc_z.0", units)}`;
   const { rms, peak } = mapStats(difference);
 
   return (
@@ -128,8 +131,9 @@ const VISIBLE_ROWS = 3;
 
 export const ImagesPanel: React.FC<ImagesPanelProps> = React.memo(
   ({ run, images, config, contrast, onContrastChange }) => {
+    const { units } = useSetup();
     const deferredContrast = useDeferredValue(contrast);
-    const count = run ? run.response.results.origin_images.length : images.images.length;
+    const count = images.images.length;
     const bound = useMemo(() => (run ? differenceBound([run]) : 1), [run]);
     // Square cells: the width of the panel, or what lets 3 rows (or all of them) fit, but
     // never below 90 px: a short window scrolls instead
@@ -163,7 +167,7 @@ export const ImagesPanel: React.FC<ImagesPanelProps> = React.memo(
                   image={images.images[index]}
                   name={
                     config?.defoc_z[index] !== undefined
-                      ? `${defocusMm(config.defoc_z[index])} mm`
+                      ? `${defocusText(config.defoc_z[index], units)} ${fieldUnit("defoc_z.0", units)}`
                       : `image ${index + 1}`
                   }
                   contrast={deferredContrast}

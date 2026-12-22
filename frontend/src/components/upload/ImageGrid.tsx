@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { MapCanvas } from "@/components/maps/MapCanvas";
-import { filesOf } from "@/lib/dataset";
+import { filesOf, sourceText } from "@/lib/dataset";
 import { toDisplay } from "@/lib/plotUtils";
 import { greyRange } from "@/lib/runMaps";
 import type { ParsedImages } from "@/types/session";
@@ -37,14 +37,14 @@ export const ImageGrid: React.FC<{ dataset: ParsedImages }> = ({ dataset }) => {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6">
       {dataset.images.map((image, i) => {
-        const { source_file, source_hdu_index } = dataset.image_info[i];
-        const hdu = `HDU ${source_hdu_index}`;
+        const info = dataset.image_info[i];
+        const { source_hdu_index: hdu } = info;
         return (
           <Image
             key={i}
             image={image}
             index={i}
-            source={isOneFile ? hdu : `${source_file}, ${hdu}`}
+            source={isOneFile && hdu !== null ? `HDU ${hdu}` : sourceText(info)}
           />
         );
       })}

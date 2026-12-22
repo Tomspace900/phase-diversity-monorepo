@@ -3,7 +3,6 @@ import {
   generateDefaultConfig,
   type DatasetStats,
   type ImageInfo,
-  type ImageSource,
   type OpticalConfig,
   type ParsedImages,
 } from "../types/session";
@@ -131,17 +130,10 @@ export const filesOf = ({ image_info }: ParsedImages): FileSummary[] => {
   return [...files.values()];
 };
 
-export const imageSources = ({ image_info }: ParsedImages): ImageSource[] =>
-  image_info.map(({ file_id, source_file, source_hdu_index }) => ({
-    file_id,
-    source_file,
-    source_hdu_index,
-  }));
-
-/** Images read from one HDU: a single image, or a cube */
+/** Images read from one HDU or one .npy file: a single image, or a cube */
 interface Source {
   file: string;
-  hdu: number;
+  hdu: number | null;
   imageCount: number;
 }
 
@@ -156,13 +148,15 @@ const sourcesOf = ({ image_info }: ParsedImages): Source[] => {
   return [...sources.values()];
 };
 
+/** "a.fits, HDU 1", or "a.npy" */
+export const sourceText = ({ source_file, source_hdu_index: hdu }: ImageInfo): string =>
+  hdu === null ? source_file : `${source_file}, HDU ${hdu}`;
+
 /** The same images in Python, one expression per HDU */
 export const loadingCode = (dataset: ParsedImages): string[] =>
   sourcesOf(dataset).map(({ file, hdu, imageCount }) => {
     const name = JSON.stringify(file);
-    const array = file.toLowerCase().endsWith(".npy")
-      ? `np.load(${name})`
-      : `fits.getdata(${name}, ${hdu})`;
+    const array = hdu === null ? `np.load(${name})` : `fits.getdata(${name}, ${hdu})`;
     return imageCount > 1 ? `*${array}[:${imageCount}]` : array;
   });
 
@@ -170,6 +164,6 @@ export const loadingLog = (dataset: ParsedImages): string[] => {
   const [, rows, columns] = dataset.stats.shape; // as numpy writes them
   return sourcesOf(dataset).map(
     ({ file, hdu, imageCount }) =>
-      `${file} [HDU ${hdu}]: ${plural(imageCount, "image")} (${rows}, ${columns})`
+      `${file}${hdu === null ? "" : ` [HDU ${hdu}]`}: ${plural(imageCount, "image")} (${rows}, ${columns})`
   );
 };

@@ -1,8 +1,9 @@
 import React, { useState } from "react";
+import { useSetup } from "@/contexts/SetupContext";
+import { defocusText, fieldUnit, lengthText } from "@/lib/setupFields";
 import { KeyValue, TextButton } from "@/components/kit";
 import { useSession } from "@/contexts/SessionContext";
-import { exportCoefficientsCSV, exportRunJSON } from "@/lib/exportRun";
-import { compact, defocusMm, fixed, plural } from "@/lib/format";
+import { compact, fixed, plural } from "@/lib/format";
 import { FIT_FLAGS, formatTolerance } from "@/lib/newRun";
 import { fittedModes } from "@/lib/runChanges";
 import { mapStats } from "@/lib/runMaps";
@@ -91,7 +92,9 @@ interface ParametersTabProps {
 
 /** Everything measured by the run and its settings, in short sections */
 export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, isRunning }) => {
-  const { currentSession, deleteRun } = useSession();
+  const { deleteRun } = useSession();
+  const { units } = useSetup();
+  const defocusHead = `Defocus, ${fieldUnit("defoc_z.0", units)}`;
   const [isDeleting, setIsDeleting] = useState(false);
   const [showsCoefficients, setShowsCoefficients] = useState(false);
 
@@ -190,7 +193,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
         >
           <Table
             head={[
-              "Defocus, mm",
+              defocusHead,
               "Amplitude",
               "Background, ADU",
               "Optical axis x, y, px",
@@ -198,7 +201,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
             ]}
             rows={results.defoc_z.map((z, i) => [
               <span key="defocus" className="font-mono">
-                {defocusMm(z)}
+                {defocusText(z, units)}
               </span>,
               compact(results.amplitude[i], 6),
               compact(results.background[i], 4),
@@ -212,10 +215,10 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
 
         <Section title="Observed − model, ADU">
           <Table
-            head={["Defocus, mm", "rms", "max"]}
+            head={[defocusHead, "rms", "max"]}
             rows={results.image_differences.map((difference, i) => [
               <span key="defocus" className="font-mono">
-                {defocusMm(results.defoc_z[i])}
+                {defocusText(results.defoc_z[i], units)}
               </span>,
               compact(mapStats(difference).rms),
               compact(mapStats(difference).peak),
@@ -314,9 +317,12 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
 
         <Section title="Setup of the run">
           <Values>
-            <KeyValue label="Wavelength" value={compact(run.config.wvl * 1e9, 6)} unit="nm" />
+            <KeyValue label="Wavelength" value={lengthText("wvl", run.config.wvl, units, 6)} />
             <KeyValue label="f-ratio" value={`f/${compact(run.config.fratio, 5)}`} />
-            <KeyValue label="Pixel size" value={compact(run.config.pixelSize * 1e6, 5)} unit="µm" />
+            <KeyValue
+              label="Pixel size"
+              value={lengthText("pixelSize", run.config.pixelSize, units, 5)}
+            />
             <KeyValue label="Pupil" value={PUPIL_TYPES[run.config.pupilType] ?? "n/a"} />
             <KeyValue label="Obscuration" value={compact(run.config.obscuration, 4)} />
             <KeyValue label="Pupil diameter" value={info.pdiam.toFixed(1)} unit="px" />
@@ -358,18 +364,6 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
           </>
         ) : (
           <>
-            <TextButton
-              title="Setup, settings and fitted values"
-              onClick={() => exportRunJSON(run, currentSession)}
-            >
-              Export JSON
-            </TextButton>
-            <TextButton
-              title="Coefficients of the modes"
-              onClick={() => exportCoefficientsCSV(run, currentSession)}
-            >
-              Export CSV
-            </TextButton>
             <TextButton
               variant="muted"
               disabled={isRunning}

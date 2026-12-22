@@ -2,7 +2,6 @@ import {
   DEFAULT_SEARCH_FLAGS,
   generateDefaultConfig,
   type AnalysisRun,
-  type ImageSource,
   type OpticalConfig,
   type SearchFlags,
 } from "../../types/session";
@@ -19,15 +18,7 @@ interface RunOptions {
   defocus?: number[];
   basis?: string;
   fingerprint?: string;
-  images?: ImageSource[];
 }
-
-export const makeSources = (count: number, file = "file-a"): ImageSource[] =>
-  Array.from({ length: count }, (_, source_hdu_index) => ({
-    file_id: file,
-    source_file: "a.fits",
-    source_hdu_index,
-  }));
 
 /** A stored run with the few fields read by the code under test */
 export const makeRun = (id: string, options: RunOptions = {}): AnalysisRun => {
@@ -37,7 +28,6 @@ export const makeRun = (id: string, options: RunOptions = {}): AnalysisRun => {
     id,
     timestamp: "2026-12-22T10:00:00.000Z",
     parent_run_id: options.parent,
-    images: options.images ?? makeSources(2),
     config,
     flags: { ...DEFAULT_SEARCH_FLAGS, estimate_snr: snr, ...options.flags },
     response: {

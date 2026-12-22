@@ -1,5 +1,5 @@
 import type { AnalysisRun } from "../types/session";
-import { chi2Group, runChi2 } from "./runMetrics";
+import { chi2Weighting, runChi2 } from "./runMetrics";
 
 export type RunStatus = "improved" | "degraded" | "neutral";
 
@@ -13,7 +13,7 @@ export interface RunNode {
   origin: RunOrigin;
   depth: number;
   runNumber: number; // 1-based, chronological (order of session.runs)
-  chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same images and weighting only)
+  chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same weighting only)
   status: RunStatus | null; // from chi2DeltaPct, null for root runs and non-comparable runs
 }
 
@@ -50,10 +50,10 @@ export function buildRunNodes(runs: AnalysisRun[]): RunNode[] {
     node.origin = "run";
     parent.children.push(node);
 
-    // χ² of the fit, only between runs of the same images with the same weighting
+    // χ² of the fit, only between runs fitted with the same weighting
     const parentChi2 = runChi2(parent.run);
     const chi2 = runChi2(node.run);
-    if (parentChi2 > 0 && chi2Group(parent.run) === chi2Group(node.run)) {
+    if (parentChi2 > 0 && chi2Weighting(parent.run) === chi2Weighting(node.run)) {
       node.chi2DeltaPct = ((chi2 - parentChi2) / parentChi2) * 100;
       node.status = statusOf(node.chi2DeltaPct);
     }

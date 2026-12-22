@@ -21,14 +21,9 @@ export class SessionStore {
     return this.held.get(id)?.current ?? null;
   }
 
-  /** Latest state of a session, from the browser storage if it is not in memory */
-  async read(id: string): Promise<Session | null> {
-    return this.get(id) ?? (await getSession(id));
-  }
-
   /** Read a session and keep it in memory */
   async open(id: string): Promise<Session | null> {
-    const session = await this.read(id);
+    const session = this.get(id) ?? (await getSession(id));
     if (session && !this.held.has(id)) this.held.set(id, { current: session, saved: session });
     return this.get(id);
   }

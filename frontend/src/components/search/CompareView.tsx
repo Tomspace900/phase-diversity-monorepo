@@ -1,11 +1,13 @@
 import React, { useMemo } from "react";
+import { useSetup } from "@/contexts/SetupContext";
+import { defocusText, fieldUnit } from "@/lib/setupFields";
 import { Colorbar, Segmented, TextButton } from "@/components/kit";
-import { compact, defocusMm, plural } from "@/lib/format";
+import { compact, plural } from "@/lib/format";
 import { FIT_FLAGS, formatTolerance } from "@/lib/newRun";
 import { DIVERGING_COLORSCALE } from "@/lib/plotUtils";
 import { fittedModes } from "@/lib/runChanges";
 import { differenceBound, phaseBound, scaleBound } from "@/lib/runMaps";
-import { chi2Group, modeValues, runWfeNm } from "@/lib/runMetrics";
+import { chi2Weighting, modeValues, runWfeNm } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
 import { LazyMap } from "@/components/maps/LazyMap";
@@ -131,9 +133,12 @@ export const CompareView: React.FC<CompareViewProps> = ({
   }, [nodes, withPhase, modes]);
   const slots = Math.max(30, ...[...modes.values()].map((m) => m.values.length));
 
-  const defocus = nodes.map((node) => node.run.response.results.defoc_z.map(defocusMm).join(", "));
+  const { units } = useSetup();
+  const defocus = nodes.map((node) =>
+    node.run.response.results.defoc_z.map((z) => defocusText(z, units)).join(", ")
+  );
   const sameDefocus = defocus.every((text) => text === defocus[0]);
-  const groups = new Set(nodes.map((node) => chi2Group(node.run)));
+  const weightings = new Set(nodes.map((node) => chi2Weighting(node.run)));
 
   const flagRow = (label: string, isOn: (node: RunNode) => boolean, yes: string, no: string) => (
     <Row
@@ -260,7 +265,11 @@ export const CompareView: React.FC<CompareViewProps> = ({
                   <p>
                     <strong className="font-semibold">Observed − model</strong>
                     <br />
-                    <Muted>{sameDefocus ? `${defocus[0]} mm` : "images in order"}</Muted>
+                    <Muted>
+                      {sameDefocus
+                        ? `${defocus[0]} ${fieldUnit("defoc_z.0", units)}`
+                        : "images in order"}
+                    </Muted>
                   </p>
                   {isShared && (
                     <Colorbar
@@ -374,9 +383,9 @@ export const CompareView: React.FC<CompareViewProps> = ({
                 <>
                   {plural(nodes.length, "run")}
                   {nodes.length > 1 &&
-                    (groups.size === 1
-                      ? ", same images and weighting"
-                      : ", images or weightings differ: not every χ² can be compared")}
+                    (weightings.size === 1
+                      ? ", same weighting"
+                      : ", weightings differ: not every χ² can be compared")}
                 </>
               }
               nodes={nodes}

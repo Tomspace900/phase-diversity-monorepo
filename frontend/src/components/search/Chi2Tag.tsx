@@ -16,7 +16,7 @@ export const Chi2Tag: React.FC<{ node: RunNode; onPrimary?: boolean }> = ({ node
       className={`font-mono ${onPrimary && tone === "plain" ? "text-primary-foreground" : ""}`}
     >
       {chi2DeltaPct === null ? (
-        <span title="Not the same images or weighting as the parent run">χ² n/a</span>
+        <span title="Not the same weighting as the parent run">χ² n/a</span>
       ) : (
         `χ² ${signed(chi2DeltaPct)} %`
       )}

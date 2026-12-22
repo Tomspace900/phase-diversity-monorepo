@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateDefaultConfig, type FavoriteConfig } from "../types/session";
-import { applySetup, CUSTOM_SETUP, DEFAULT_SETUP, matchSetup } from "./favorites";
+import { adaptedText, applySetup, CUSTOM_SETUP, DEFAULT_SETUP, matchSetup } from "./favorites";
 
 const elt: FavoriteConfig = {
   id: "elt",
@@ -12,22 +12,29 @@ describe("applySetup", () => {
   it("repeats the last defocus for more images, and says it", () => {
     const applied = applySetup("elt", [elt], 3);
     expect(applied?.config.defoc_z).toEqual([-0.02, 0.03, 0.03]);
-    expect(applied?.notice).toBe("Made for 2 images: image 3 repeats the last defocus, 0.03 m");
-    expect(applySetup("elt", [elt], 5)?.notice).toContain("images 3 to 5 repeat");
+    expect(applied?.adaptedFrom).toEqual([-0.02, 0.03]);
+    expect(adaptedText([-0.02, 0.03], 3, "metres")).toBe(
+      "Made for 2 images: image 3 repeats the last defocus, 0.03 m"
+    );
+    expect(adaptedText([-0.02, 0.03], 5, "adapted")).toBe(
+      "Made for 2 images: images 3 to 5 repeat the last defocus, 30 mm"
+    );
   });
 
   it("drops the last defocus for fewer images, and says it", () => {
     const five = { ...elt, config: { ...elt.config, defoc_z: [1, 2, 3, 4, 5] } };
     const applied = applySetup("elt", [five], 2);
     expect(applied?.config.defoc_z).toEqual([1, 2]);
-    expect(applied?.notice).toBe("Made for 5 images: the last 3 defocus not used");
+    expect(adaptedText([1, 2, 3, 4, 5], 2, "adapted")).toBe(
+      "Made for 5 images: the last 3 defocus not used"
+    );
   });
 
   it("says nothing for the same number of images", () => {
-    expect(applySetup("elt", [elt], 2)).toEqual({ config: elt.config, notice: null });
+    expect(applySetup("elt", [elt], 2)).toEqual({ config: elt.config, adaptedFrom: null });
     expect(applySetup(DEFAULT_SETUP, [], 4)).toEqual({
       config: generateDefaultConfig(4),
-      notice: null,
+      adaptedFrom: null,
     });
   });
 });

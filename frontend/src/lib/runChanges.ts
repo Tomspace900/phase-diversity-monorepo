@@ -3,7 +3,6 @@ import type { AnalysisRun } from "../types/session";
 import { compact } from "./format";
 import { FIT_FLAGS, formatTolerance } from "./newRun";
 import { setupChanges } from "./runStart";
-import { sameImages } from "./runMetrics";
 import type { RunNode } from "./runUtils";
 
 /** Modes really fitted: 0 when the phase is kept fixed, null for the zonal basis */
@@ -60,7 +59,6 @@ export const describeRun = ({ run, parent }: Pick<RunNode, "run" | "parent">): R
     );
   if ((run.flags.saturation_limit ?? null) !== (before.flags.saturation_limit ?? null))
     parts.push(saturationText(run));
-  if (!sameImages(before.images, run.images)) parts.push("other images");
   const setup = setupChanges(before, run);
   if (setup.length > 0) parts.push(`setup: ${setup.join(", ")}`);
 

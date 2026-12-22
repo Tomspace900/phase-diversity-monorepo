@@ -6,6 +6,7 @@ import { FavoritesBar } from "@/components/setup/FavoritesBar";
 import { PreviewPanel } from "@/components/setup/PreviewPanel";
 import { SetupForm } from "@/components/setup/SetupForm";
 import { usePreview } from "@/components/setup/usePreview";
+import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
@@ -42,7 +43,8 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
   config,
 }) => {
   const navigate = useNavigate();
-  const { check } = useSetup();
+  const { check, units } = useSetup();
+  const { running } = useSearch();
   const preview = usePreview(session, config);
   const { pageRef, width, sizes, setSize } = usePanelSizes("setup_sizes", DEFAULT_SIZES);
   const call = useMemo(() => setupCall(config), [config]);
@@ -61,7 +63,7 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
         ? preview.failure.title
         : samplingFactor(config) < 2
           ? "Undersampled, will ask to confirm"
-          : checkDefocus(config.defoc_z).error
+          : checkDefocus(config.defoc_z, units).error
             ? "Same defocus twice"
             : "Setup valid";
 
@@ -78,7 +80,11 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
             imageCount={images.images.length}
             refusedCount={refusedCount}
           />
-          <SetupForm config={config} images={images} />
+          <SetupForm
+            config={config}
+            images={images}
+            imagesFixed={session.runs.length > 0 || running?.sessionId === session.id}
+          />
           <PixelResizeHandle
             label="Resize setup"
             side="right"

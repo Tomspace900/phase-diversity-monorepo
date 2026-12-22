@@ -10,11 +10,13 @@ import React, {
 } from "react";
 import {
   changeSetup,
+  changeUnits,
   checkSetup,
   editField,
   type CheckedSetup,
   type FieldId,
   type SetupEdit,
+  type Units,
 } from "../lib/setupFields";
 import type { OpticalConfig } from "../types/session";
 import { useSession } from "./SessionContext";
@@ -28,7 +30,15 @@ interface SetupContextType {
   change: (change: (config: OpticalConfig) => OpticalConfig) => void;
   /** Another setup (favorite, reset): the texts being typed are dropped */
   replace: (config: OpticalConfig) => void;
+  /** Units of the lengths, for every session: a choice of display, never stored with a setup */
+  units: Units;
+  setUnits: (units: Units) => void;
 }
+
+const UNITS_KEY = "length_units";
+
+const storedUnits = (): Units =>
+  localStorage.getItem(UNITS_KEY) === "metres" ? "metres" : "adapted";
 
 const SetupContext = createContext<SetupContextType | undefined>(undefined);
 
@@ -38,6 +48,7 @@ const SetupContext = createContext<SetupContextType | undefined>(undefined);
  */
 export const SetupProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { currentSession, updateSessionConfig } = useSession();
+  const [units, setUnits] = useState<Units>(storedUnits);
   const [typed, setTyped] = useState<SetupEdit | null>(null);
 
   const config = currentSession?.currentConfig ?? null;
@@ -68,13 +79,23 @@ export const SetupProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const value = useMemo<SetupContextType>(
     () => ({
-      check: current && checkSetup(current.config, current.texts, [sizeX, sizeY]),
+      check: current && checkSetup(current.config, current.texts, [sizeX, sizeY], units),
       edit: (id, text) =>
-        latest.current && apply(editField(latest.current, id, text, [sizeX, sizeY])),
+        latest.current && apply(editField(latest.current, id, text, [sizeX, sizeY], units)),
       change: (change) => latest.current && apply(changeSetup(latest.current, change)),
       replace: (next) => apply({ config: next, texts: {} }),
+      units,
+      setUnits: (next) => {
+        if (latest.current) apply(changeUnits(latest.current, units, next));
+        setUnits(next);
+        try {
+          localStorage.setItem(UNITS_KEY, next);
+        } catch {
+          // Not remembered, that is all
+        }
+      },
     }),
-    [current, apply, sizeX, sizeY]
+    [current, apply, sizeX, sizeY, units]
   );
 
   return <SetupContext.Provider value={value}>{children}</SetupContext.Provider>;

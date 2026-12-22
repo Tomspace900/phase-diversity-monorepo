@@ -1,5 +1,7 @@
 import React, { useMemo } from "react";
-import { compact, defocusMm } from "@/lib/format";
+import { useSetup } from "@/contexts/SetupContext";
+import { defocusText, fieldUnit } from "@/lib/setupFields";
+import { compact } from "@/lib/format";
 import { cropToPupil, phaseDisplay, psfDisplay } from "@/lib/runMaps";
 import { runWfeNm } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
@@ -39,6 +41,7 @@ export const DifferenceThumbnail: React.FC<{ node: RunNode; index: number; bound
   index,
   bound,
 }) => {
+  const { units } = useSetup();
   const { image_differences, defoc_z } = node.run.response.results;
   const difference = image_differences[index];
   const z = useMemo(() => psfDisplay(difference), [difference]);
@@ -47,7 +50,7 @@ export const DifferenceThumbnail: React.FC<{ node: RunNode; index: number; bound
       z={z}
       range={[-bound, bound]}
       colors="diverging"
-      label={`Observed minus model, run ${node.runNumber}, ${defocusMm(defoc_z[index])} mm, scale ±${compact(bound)} ADU`}
+      label={`Observed minus model, run ${node.runNumber}, ${defocusText(defoc_z[index], units)} ${fieldUnit("defoc_z.0", units)}, scale ±${compact(bound)} ADU`}
     />
   );
 };

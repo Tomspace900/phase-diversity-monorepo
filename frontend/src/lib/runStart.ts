@@ -1,6 +1,5 @@
 /** Start of a run: from the initial setup, or from the result of a previous run */
-import type { AnalysisRun, ImageSource, OpticalConfig } from "../types/session";
-import { sameImages } from "./runMetrics";
+import type { AnalysisRun, OpticalConfig } from "../types/session";
 
 /** The setup, started from the result of a run instead of its own initial values */
 export const seedFromRun = (config: OpticalConfig, run: AnalysisRun): OpticalConfig => {
@@ -116,18 +115,13 @@ export interface StartCheck {
   replaced: string[];
   /** Changes that put the modes of the run in another basis: the backend refuses such a start */
   basis: string[];
-  /** Images of the run, when the session no longer has the same number */
-  imageCount: number | null;
-  /** The images of the session are no longer those of the run */
-  otherImages: boolean;
 }
 
 /** What starting from `run` means with the current setup */
 export const checkStart = (
   runs: AnalysisRun[],
   run: AnalysisRun,
-  config: OpticalConfig,
-  images: ImageSource[]
+  config: OpticalConfig
 ): StartCheck => {
   const { config_info, results } = run.response;
   // N empty = size of the data format
@@ -144,7 +138,5 @@ export const checkStart = (
         : SETUP_LABELS[key]
     ),
     basis: labels(basisKeys),
-    imageCount: run.images.length !== images.length ? run.images.length : null,
-    otherImages: !sameImages(run.images, images),
   };
 };

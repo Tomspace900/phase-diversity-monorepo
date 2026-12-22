@@ -10,7 +10,7 @@ export interface PackedArray {
 }
 
 /**
- * Maps and images of a result: displayed and exported, never sent back to the core. Float32 keeps
+ * Maps and images of a result: only displayed, never sent back to the core. Float32 keeps
  * 7 digits (relative error 6e-8), far below what is shown. Every other value of a run (coefficients,
  * fitted values, statistics) is stored as is, in double precision.
  */

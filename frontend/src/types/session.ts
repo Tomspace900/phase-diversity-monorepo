@@ -11,14 +11,11 @@ export interface DatasetStats {
 // Interface pour les infos SPECIFIQUES à chaque image
 export interface ImageInfo {
   source_file: string; // Nom du fichier d'origine
-  source_hdu_index: number; // Index du HDU dans ce fichier
+  source_hdu_index: number | null; // Index du HDU dans ce fichier, null pour un .npy
   file_id: string; // One per file added: two files can have the same name
   dtype: string; // Type of the values in the file
   header: Record<string, unknown>; // Le header FITS sérialisé
 }
-
-/** Where an image comes from, enough to tell whether two runs used the same images */
-export type ImageSource = Pick<ImageInfo, "file_id" | "source_file" | "source_hdu_index">;
 
 // L'objet de réponse final
 export interface ParsedImages {
@@ -194,7 +191,6 @@ export interface AnalysisRun {
   id: string; // UUID
   timestamp: string; // ISO timestamp
   parent_run_id?: string; // ID of parent run if this is a continuation
-  images: ImageSource[]; // images used, in order: those of the session may have changed since
   config: OpticalConfig; // snapshot of config used
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
