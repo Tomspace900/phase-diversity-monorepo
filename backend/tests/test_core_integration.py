@@ -127,6 +127,30 @@ def test_confirmation_required_then_forced():
     assert compute.run_preview(payload, lambda line: None)["warnings"][0] == body["warnings"][0]
 
 
+def test_mode_counts_splitting_a_pair():
+    images = synthetic_images()
+
+    def counts(**config):
+        payload = dict(images=images.tolist(), config=dict(UI_CONFIG, **config))
+        return compute.run_preview(payload, lambda line: None)["config_info"]["pair_splitting_modes"]
+
+    circular = counts()
+    assert 20 in circular and not {10, 15, 19, 21, 22} & set(circular), circular
+    assert all(b - a > 1 for a, b in zip(circular, circular[1:])), "pairs, never triplets"
+    assert [n for n in counts(basis="eigenfull") if n < 55] == [n for n in circular if n < 55]
+    assert counts(basis="zernike") == []
+    # an off-axis spider breaks the symmetry of the pupil: no equivalent modes left
+    assert counts(spiderAngle=0.4, spiderArms=[0.08], spiderOffset=[0.2]) == []
+
+    flags = dict(defoc_z_flag=False, focscale_flag=False, optax_flag=True, amplitude_flag=True,
+                 background_flag=True, illum_flag=False, objsize_flag=False, estimate_snr=False,
+                 saturation_limit=None, tolerance=1e-2)
+    for n, phase_flag, expected in ((20, True, True), (21, True, False), (20, False, False)):
+        payload = dict(flags, images=images.tolist(), config=UI_CONFIG, nb_modes=n, phase_flag=phase_flag)
+        warnings = compute.run_search(payload, lambda line: None)["warnings"]
+        assert any("equivalent pair" in w for w in warnings) == expected, (n, phase_flag)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

@@ -105,6 +105,8 @@ export interface ConfigInfo {
   basis_size?: number; // absent in runs stored before Lot 2
   fitted_modes?: number; // modes actually fitted (core default 10); absent before Lot 2
   basis_fingerprint?: string; // identifies the modal basis ("Continue" needs the same); absent before Lot 3
+  // Numbers of fitted modes n that separate two equivalent modes (n and n + 1)
+  pair_splitting_modes?: number[];
 }
 
 export interface PreviewConfigResponse {
