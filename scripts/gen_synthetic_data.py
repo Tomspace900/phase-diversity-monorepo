@@ -11,7 +11,7 @@ est construite en ZONAL à partir de polynômes de Zernike (normalisation de Nol
 zernike.zer), indépendamment de la base modale utilisée ensuite pour l'ajustement.
 
 Usage :
-    python docs/audit-2026-12/tools/gen_synthetic_data.py \
+    python scripts/gen_synthetic_data.py \
         --backend-dir backend --out /tmp/pd-data
 
 Sorties (dans --out) :

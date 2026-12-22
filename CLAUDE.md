@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Design Principles:**
 
-- ✅ **Simplicity over security** - No .env files, no CORS restrictions, no production complexity
+- ✅ **Simplicity over security** - No .env files, no accounts, no production complexity
 - ✅ **Flexibility over robustness** - Scientists need to experiment freely
 - ✅ **Transparency over polish** - Show all logs, expose all internals
 - ❌ **NOT for public deployment** - Runs locally or on trusted research networks
@@ -25,8 +25,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Tensions to know about (December 2026):** the revival added a few guards that go against
 these principles: a per-computation memory cap (`PD_MAX_MEMORY_GB`), Pydantic bounds on optical
 parameters, NaN/geometry checks on uploads, and the confirmation (409) of suspicious configurations. They
-protect a shared server; on a single-user local install they may be relaxed. How the tool is
-deployed (local, pip package, shared lab server) is **not decided yet** — don't assume either.
+also protect the user's own machine; they may be relaxed if they get in the way.
+
+**Distribution (decided December 2026):** a pip package that each user runs on their own machine.
+There is no hosted backend. The Vercel project (root `frontend/`, `vercel.json`) only hosts the
+interface as a showcase, without a backend (`VITE_NO_BACKEND`); never make the app depend on it.
 
 ## People and decisions
 
@@ -41,8 +44,9 @@ deployed (local, pip package, shared lab server) is **not decided yet** — don'
 
 ## Git workflow
 
-- **`develop` is the integration branch**; start work branches from `develop`, not `main`
-  (`main` lags behind). Check `git log main..develop` before reviewing "the current state".
+- **`develop` is the integration branch**; start work branches from `develop` and
+  open pull requests to it. `develop` is merged into `main` with a merge commit (not squash).
+- **Release**: bump `__version__`, merge into `main`, push a `v*` tag (publishes to PyPI).
 - Commit messages: `[FEAT]`, `[FIX]`, `[UPDATE]`, `[REFACTOR]`, `[DOCS]` + short imperative summary.
 - The core is not in this repo: it is the `phase-diversity` pip package (repository
   `ricogendron/phase-diversity`). Core changes are pull requests there; to try an unreleased
@@ -54,7 +58,7 @@ This is a **scientific research tool** for phase diversity analysis in optical s
 
 ### Architecture
 
-- **Backend**: Stateless FastAPI (Python 3.13) - pure compute gateway
+- **Backend**: Stateless FastAPI (Python 3.11+) - pure compute gateway
 - **Frontend**: React with TypeScript - manages ALL state in IndexedDB
 - **Core Algorithm**: Pure Python package `phase-diversity` (`from phase_diversity import diversity`),
   a dependency in `pyproject.toml`
@@ -132,10 +136,12 @@ phase-diversity/
 ├── scripts/                   # Development automation
 │   ├── setup.sh              # .venv (app editable + core), npm ci, frontend build
 │   ├── dev.sh                # Start both servers
+│   ├── gen_synthetic_data.py # Test images with known aberrations
+│   ├── api_smoke_test.py     # API checks against a running backend
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
-└── docs/audit-2026-12/        # December 2026 revival audit, plan (00-synthese.md) and tools
+└── docs/audit-2026-12/        # December 2026 revival audit, plan and decisions (00-synthese.md)
 ```
 
 ## Technology Stack
@@ -150,14 +156,14 @@ Users: `pip install phase-diversity-app`, then `phase-diversity-app` (see README
 
 Contributors:
 
-1. `./scripts/setup.sh` - `.venv` with the app in editable mode + the core (PyPI, else GitHub
-   main, or `PHASE_DIVERSITY_CORE=<clone>`), `npm ci`, frontend build
+1. `./scripts/setup.sh` - `.venv` with the app in editable mode + the core (PyPI, or
+   `PHASE_DIVERSITY_CORE=<clone>`), `npm ci`, frontend build
 2. `./scripts/dev.sh` - Starts both servers: backend http://localhost:8000, frontend http://localhost:5173
-   (the frontend calls the API same-origin through the Vite proxy; `BACKEND_URL` / `VITE_API_URL` to change it)
+   (the frontend calls the API same-origin through the Vite proxy; `BACKEND_URL` to change its target)
 
 **Environment variables:** `PD_MAX_MEMORY_GB` (memory cap per computation, default 4),
 `PD_MAX_JOBS` (parallel computations, default 2), `BACKEND_URL` (Vite proxy target),
-`VITE_API_URL` (absolute API URL, empty = same origin), `DEV_HOST` (Vite listen address,
+`DEV_HOST` (Vite listen address,
 default `localhost`). The command's options set the `PD_*` ones.
 
 **Tests:**
@@ -169,7 +175,7 @@ MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo roo
 MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
-python docs/audit-2026-12/tools/api_smoke_test.py            # against a running backend
+python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
 ## Core Algorithm (pip package `phase-diversity`)

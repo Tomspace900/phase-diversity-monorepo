@@ -117,7 +117,8 @@ backend/phase_diversity_app/   Python package (published as phase-diversity-app)
   static/         built frontend (git-ignored, produced by `npm run build`)
 backend/tests/    standalone test scripts (python backend/tests/<file>.py)
 frontend/         React + TypeScript + Vite + Tailwind + Plotly
-docs/audit-2026-12/  audit reports; tools/ = synthetic data generator + API smoke test
+scripts/          setup, dev servers, synthetic data generator, API smoke test
+docs/audit-2026-12/  audit reports
 ```
 
 The interface reads internals of the core's `Opticsetup` (`compute.py`): a new
@@ -128,8 +129,8 @@ core release can break it. Hence the upper bound on `phase-diversity` in
 
 ```bash
 .venv/bin/phase-diversity-app --no-browser &
-python docs/audit-2026-12/tools/gen_synthetic_data.py --out /tmp/pd-data
-python docs/audit-2026-12/tools/api_smoke_test.py --data /tmp/pd-data --quick
+python scripts/gen_synthetic_data.py --out /tmp/pd-data
+python scripts/api_smoke_test.py --data /tmp/pd-data --quick
 cd frontend && npm test                         # vitest: display orientation guard
 python backend/tests/test_orientation.py        # core figures vs UI convention (+ fixture)
 python backend/tests/test_core_integration.py   # reproducible bases, confirmations
@@ -152,8 +153,6 @@ macOS (Python 3.11 and 3.13) and runs this test against it.
 
 - `PD_MAX_JOBS`, `PD_MAX_MEMORY_GB`, `PD_NO_UPDATE_CHECK`, `PD_LOG_LEVEL`
 - `PD_ALLOWED_HOSTS`: host names the server answers to (default: localhost only)
-- `PD_CORS_ORIGINS`: origins allowed to call the API from another address (a
-  separate dev frontend using `VITE_API_URL`); none by default
 - `PD_MP_START_METHOD`: `forkserver` (default) or `spawn`
 
 ## Credits
