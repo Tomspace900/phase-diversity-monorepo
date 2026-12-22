@@ -182,8 +182,9 @@ python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.
 
 The core algorithm is Eric Gendron's repository https://github.com/ricogendron/phase-diversity,
 installed as the `phase-diversity` package (imported as `phase_diversity`). `pyproject.toml`
-pins a range (`>=0.1,<0.2`): the interface reads `Opticsetup` internals, so the upper bound is
-raised only after testing a new core release.
+pins its **exact version**: the interface reads `Opticsetup` internals, and the core's author does
+not know what can break the interface. A new core release reaches users only through a new release
+of the app, after testing them together. Do not loosen the pin to a range.
 
 The core is imported **unmodified**: edits to its functions take effect in the web app.
 
@@ -206,8 +207,9 @@ The core is imported **unmodified**: edits to its functions take effect in the w
 - A fit on aberrant input may never converge: no timeout (Eric Gendron's decision), the user
   cancels it.
 
-**Update the core:** `pip install -U phase-diversity` in `.venv` (within the pinned range), or
-`PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh` for an unreleased version; restart the backend.
+**Update the core:** change the pinned version in `pyproject.toml`, `pip install -e .` in `.venv`, run
+every test and the API smoke test, then release the app. For an unreleased version:
+`PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh`. Restart the backend.
 
 ## Backend Architecture
 

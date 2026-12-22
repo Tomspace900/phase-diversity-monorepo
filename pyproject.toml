@@ -12,9 +12,9 @@ license-files = ["LICENSE"]
 authors = [{ name = "Thomas Gendron" }]
 requires-python = ">=3.11"
 dependencies = [
-    # The algorithm. Upper bound: raised after checking each new core release
-    # against the interface (it reads Opticsetup internals, see compute.py).
-    "phase-diversity>=0.1,<0.2",
+    # The algorithm. Exact version, changed only after testing a new core release with
+    # the interface (it reads Opticsetup internals, see compute.py).
+    "phase-diversity==0.1.0",
     "numpy>=2.0",
     "astropy>=6.1",
     "Pillow>=11.0",
