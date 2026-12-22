@@ -95,7 +95,7 @@ export const LogsDrawer: React.FC = () => {
                   Connected
                 </Badge>
               ) : (
-                <Badge variant="error" className="gap-1">
+                <Badge variant="error" className="text-error-foreground gap-1">
                   <HugeiconsIcon icon={WifiOff02Icon} className="h-3 w-3" />
                   Disconnected
                 </Badge>

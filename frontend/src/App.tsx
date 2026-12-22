@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { Header } from "./components/Header";
 import { SessionProvider } from "./contexts/SessionContext";
@@ -11,6 +11,9 @@ import PhaseSearchPage from "./pages/SearchPage";
 import AboutPage from "./pages/AboutPage";
 import { NoBackendNotice } from "./components/NoBackendNotice";
 import { UpdateNotice } from "./components/UpdateNotice";
+
+// Gallery of components/kit, development only (removed in step 3 of the redesign)
+const KitPage = import.meta.env.DEV ? lazy(() => import("./pages/KitPage")) : null;
 
 const App: React.FC = () => {
   return (
@@ -29,6 +32,16 @@ const App: React.FC = () => {
                 <Route path="/setup" element={<SetupPage />} />
                 <Route path="/search" element={<PhaseSearchPage />} />
                 <Route path="/about" element={<AboutPage />} />
+                {KitPage && (
+                  <Route
+                    path="/kit"
+                    element={
+                      <Suspense>
+                        <KitPage />
+                      </Suspense>
+                    }
+                  />
+                )}
               </Routes>
             </main>
 

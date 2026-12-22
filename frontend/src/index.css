@@ -1,303 +1,104 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
-/* ========================================
-   🎨 CSS CUSTOM PROPERTIES
-   ======================================== */
-
+/* Design tokens. `rule` separates panels and big sections, `border` separates lines inside
+   them. Text on primary, success and running is always primary-foreground. */
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  color-scheme: light;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  --background: #ffffff;
+  --foreground: #0b0b0f;
+  --muted: #e9e9ee;
+  --muted-foreground: #55555f;
+  --rule: #0b0b0f;
+  --border: #d9d9e0;
+  --field: #77777f;
+  --disabled: #b4b4be;
+  --drop: #e9e2ff;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --primary: #8d6dff;
+  --primary-hover: #a48bff;
+  --primary-foreground: #0b0b0f;
+  --success: #3df5a0;
+  --running: #35d6ff;
+  --error: #c4210b;
+  --error-foreground: #ffffff;
+  --ring: #5b2be0;
 
-  /* ========================================
-     🎨 ELECTRIC SCIENCE PALETTE - LIGHT MODE
-     ======================================== */
-
-  /* Backgrounds */
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(222 47% 11%);
-
-  /* Surface (cards, panels) */
-  --card: hsl(0 0% 98%);
-  --card-foreground: hsl(222 47% 11%);
-
-  /* Popover */
-  --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(222 47% 11%);
-
-  /* Muted (disabled, secondary) */
-  --muted: hsl(210 40% 96%);
-  --muted-foreground: hsl(215 16% 47%);
-
-  /* Borders */
-  --border: hsl(214 32% 91%);
-  --input: hsl(214 32% 91%);
-  --ring: hsl(217 91% 60%);
-
-  /* Primary - Bleu électrique */
-  --primary: hsl(217 91% 60%);
-  --primary-foreground: hsl(0 0% 100%);
-
-  /* Secondary */
-  --secondary: hsl(210 40% 96%);
-  --secondary-foreground: hsl(222 47% 11%);
-
-  /* Accent (default shadcn accent) */
-  --accent: hsl(210 40% 96%);
-  --accent-foreground: hsl(222 47% 11%);
-
-  /* Accents Néon */
-  --accent-cyan: hsl(189 94% 43%);
-  --accent-green: hsl(142 76% 36%);
-  --accent-pink: hsl(330 81% 60%);
-  --accent-purple: hsl(271 91% 65%);
-  --accent-orange: hsl(31 100% 50%);
-
-  /* Semantic */
-  --success: hsl(142 76% 36%);
-  --warning: hsl(31 100% 50%);
-  --error: hsl(0 84% 60%);
-  --info: hsl(189 94% 43%);
-
-  /* Data visualization */
-  --chart-1: hsl(217 91% 60%);
-  --chart-2: hsl(142 76% 36%);
-  --chart-3: hsl(330 81% 60%);
-  --chart-4: hsl(271 91% 65%);
-  --chart-5: hsl(31 100% 50%);
-
-  /* Radius */
-  --radius: 0.5rem;
+  /* Terminal and images stay dark in both themes */
+  --terminal: #0b0b0f;
+  --terminal-foreground: #f4f4f7;
+  --terminal-log: #c4c4ce;
+  --terminal-muted: #a6a6b2;
+  --terminal-accent: #a48bff;
+  --terminal-line: #33333d;
+  --image: #0b0b0f;
+  --image-foreground: #ffffff;
 }
 
 .dark {
-  /* ========================================
-     🌙 ELECTRIC SCIENCE PALETTE - DARK MODE
-     Inspiré Linear dark
-     ======================================== */
+  color-scheme: dark;
 
-  /* Backgrounds - Noir bleuté profond */
-  --background: hsl(224 71% 4%);
-  --foreground: hsl(210 40% 98%);
+  --background: #0b0b0f;
+  --foreground: #f4f4f7;
+  --muted: #1c1c23;
+  --muted-foreground: #a6a6b2;
+  --rule: #666672;
+  --border: #2a2a33;
+  --field: #8a8a96;
+  --disabled: #4a4a55;
+  --drop: #2a2144;
 
-  /* Surface */
-  --card: hsl(224 71% 8%);
-  --card-foreground: hsl(210 40% 98%);
+  --error: #ff7a5c;
+  --error-foreground: #0b0b0f;
+  --ring: #a48bff;
 
-  /* Popover */
-  --popover: hsl(224 71% 8%);
-  --popover-foreground: hsl(210 40% 98%);
-
-  /* Muted */
-  --muted: hsl(223 47% 11%);
-  --muted-foreground: hsl(215 20% 65%);
-
-  /* Borders */
-  --border: hsl(216 34% 17%);
-  --input: hsl(216 34% 17%);
-  --ring: hsl(217 91% 70%);
-
-  /* Primary - Bleu électrique PLUS VIF en dark */
-  --primary: hsl(217 91% 70%);
-  --primary-foreground: hsl(224 71% 4%);
-
-  /* Secondary */
-  --secondary: hsl(223 47% 11%);
-  --secondary-foreground: hsl(210 40% 98%);
-
-  /* Accent (default shadcn accent) */
-  --accent: hsl(223 47% 11%);
-  --accent-foreground: hsl(210 40% 98%);
-
-  /* Accents Néon - BOOSTED en dark mode */
-  --accent-cyan: hsl(189 94% 55%);
-  --accent-green: hsl(142 76% 46%);
-  --accent-pink: hsl(330 81% 70%);
-  --accent-purple: hsl(271 91% 75%);
-  --accent-orange: hsl(31 100% 60%);
-
-  /* Semantic - versions vives */
-  --success: hsl(142 76% 46%);
-  --warning: hsl(31 100% 60%);
-  --error: hsl(0 84% 70%);
-  --info: hsl(189 94% 55%);
-
-  /* Data viz - versions dark */
-  --chart-1: hsl(217 91% 70%);
-  --chart-2: hsl(142 76% 46%);
-  --chart-3: hsl(330 81% 70%);
-  --chart-4: hsl(271 91% 75%);
-  --chart-5: hsl(31 100% 60%);
+  --terminal: #000000;
 }
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-#root {
-  width: 100%;
-  min-height: 100vh;
-}
-
-/* ========================================
-   🌐 TAILWIND v4 THEME CONFIGURATION
-   ======================================== */
 
 @theme inline {
-  /* Base colors */
+  --font-sans: "Red Hat Text Variable", "Greek", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display:
+    "Red Hat Display Variable", "Greek", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono:
+    "Red Hat Mono Variable", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-
-  /* Card */
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-
-  /* Popover */
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-
-  /* Muted */
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-
-  /* Primary */
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-
-  /* Secondary */
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-
-  /* Accent */
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-
-  /* Neon accent colors */
-  --color-accent-cyan: var(--accent-cyan);
-  --color-accent-green: var(--accent-green);
-  --color-accent-pink: var(--accent-pink);
-  --color-accent-purple: var(--accent-purple);
-  --color-accent-orange: var(--accent-orange);
-
-  /* Semantic colors */
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-error: var(--error);
-  --color-info: var(--info);
-
-  /* UI elements */
+  --color-rule: var(--rule);
   --color-border: var(--border);
-  --color-input: var(--input);
+  --color-field: var(--field);
+  --color-disabled: var(--disabled);
+  --color-drop: var(--drop);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-running: var(--running);
+  --color-error: var(--error);
+  --color-error-foreground: var(--error-foreground);
   --color-ring: var(--ring);
+  --color-terminal: var(--terminal);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-log: var(--terminal-log);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-accent: var(--terminal-accent);
+  --color-terminal-line: var(--terminal-line);
+  --color-image: var(--image);
+  --color-image-foreground: var(--image-foreground);
 
-  /* Chart colors */
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-
-  /* Legacy science colors */
-  --color-science-blue: #0066cc;
-  --color-science-dark: #1a1a2e;
-  --color-science-light: #f8f9fa;
-  --color-science-accent: #00d4ff;
-
-  /* Border radius */
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
-
-  /* Animations */
-  --animate-glow: glow 2s ease-in-out infinite alternate;
-  --animate-glow-pulse: glow-pulse 3s ease-in-out infinite;
-  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
-  --animate-pulse-glow-green: pulse-glow-green 2s ease-in-out infinite;
-  --animate-pulse-glow-purple: pulse-glow-purple 2s ease-in-out infinite;
-
-  /* Keyframes */
-  @keyframes glow {
-    from {
-      box-shadow:
-        0 0 10px var(--primary),
-        0 0 20px var(--primary);
-    }
-    to {
-      box-shadow:
-        0 0 20px var(--primary),
-        0 0 30px var(--primary),
-        0 0 40px var(--primary);
-    }
-  }
-
-  @keyframes glow-pulse {
-    0%,
-    100% {
-      box-shadow:
-        0 0 5px var(--primary),
-        0 0 10px var(--primary);
-    }
-    50% {
-      box-shadow:
-        0 0 20px var(--primary),
-        0 0 30px var(--primary),
-        0 0 40px var(--primary);
-    }
-  }
-
-  @keyframes pulse-glow {
-    0%,
-    100% {
-      box-shadow: 0 0 10px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
-    }
-    50% {
-      box-shadow:
-        0 0 20px color-mix(in srgb, var(--accent-cyan) 60%, transparent),
-        0 0 30px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
-    }
-  }
-
-  @keyframes pulse-glow-green {
-    0%,
-    100% {
-      box-shadow: 0 0 10px color-mix(in srgb, var(--accent-green) 30%, transparent);
-    }
-    50% {
-      box-shadow:
-        0 0 20px color-mix(in srgb, var(--accent-green) 60%, transparent),
-        0 0 30px color-mix(in srgb, var(--accent-green) 30%, transparent);
-    }
-  }
-
-  @keyframes pulse-glow-purple {
-    0%,
-    100% {
-      box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 30%, transparent);
-    }
-    50% {
-      box-shadow:
-        0 0 20px color-mix(in srgb, var(--accent-purple) 60%, transparent),
-        0 0 30px color-mix(in srgb, var(--accent-purple) 30%, transparent);
-    }
-  }
+  --radius: 0px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 }
-
-/* ========================================
-   🎯 BASE STYLES
-   ======================================== */
 
 @layer base {
   * {
@@ -306,94 +107,104 @@ body {
 
   body {
     @apply bg-background text-foreground;
+    margin: 0;
+    min-width: 320px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100vh;
   }
 }
 
-/* ========================================
-   🎨 CUSTOM UTILITIES
-   ======================================== */
+/* Square slider of the kit: a 1px track and a violet thumb */
+@utility range-square {
+  appearance: none;
+  height: 16px;
+  background: linear-gradient(var(--foreground), var(--foreground)) center / 100% 1px no-repeat;
 
-/* Interactive Cards */
-@utility interactive-card {
-  @apply transition-all duration-200 ease-in-out;
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 10px;
+    height: 16px;
+    border: 0;
+    border-radius: 0;
+    background: var(--primary);
+  }
+
+  &::-moz-range-thumb {
+    width: 10px;
+    height: 16px;
+    border: 0;
+    border-radius: 0;
+    background: var(--primary);
+  }
 }
 
-/* Note: Hover states need to be handled in components or via CSS direct */
-
-/* Glow Effects */
-@utility glow-accent-cyan {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-cyan) 20%, transparent);
+/* LEGACY: colour names of the pages not redesigned yet, mapped onto the new palette.
+   Everything below goes away in step 3 of the redesign; do not use it in new code. */
+:root {
+  --legacy-green: #0a7a4b;
+  --legacy-cyan: #0b6b85;
+  --legacy-amber: #8a5300;
 }
 
-@utility glow-accent-green {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-green) 20%, transparent);
+.dark {
+  --legacy-green: var(--success);
+  --legacy-cyan: var(--running);
+  --legacy-amber: #ffc266;
 }
 
-@utility glow-accent-purple {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 20%, transparent);
+@theme inline {
+  --color-card: var(--background);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--background);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-input: var(--field);
+
+  --color-accent-green: var(--legacy-green);
+  --color-accent-cyan: var(--legacy-cyan);
+  --color-accent-purple: var(--ring);
+  --color-accent-pink: var(--ring);
+  --color-accent-orange: var(--legacy-amber);
+  --color-accent-yellow: var(--muted-foreground);
+  --color-accent-red: var(--error);
+  --color-warning: var(--legacy-amber);
+  --color-info: var(--legacy-cyan);
+  --color-yellow-400: var(--legacy-amber);
+  --color-yellow-500: var(--legacy-amber);
+  --color-red-400: var(--error);
+
+  --color-chart-1: var(--primary);
+  --color-chart-2: var(--legacy-green);
+  --color-chart-3: var(--legacy-cyan);
+  --color-chart-4: var(--legacy-amber);
+  --color-chart-5: var(--error);
+
+  /* Neon and violet used as text: unreadable on white, replaced by their dark version */
+  --text-color-primary: var(--ring);
+  --text-color-success: var(--legacy-green);
 }
 
-@utility glow-accent-pink {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-pink) 20%, transparent);
+/* Gradient labels of the old buttons: one flat, readable colour */
+.bg-clip-text.text-transparent {
+  background-image: linear-gradient(var(--tw-gradient-from), var(--tw-gradient-from));
+
+  &.from-primary {
+    --tw-gradient-from: var(--ring);
+  }
+
+  &.from-success {
+    --tw-gradient-from: var(--legacy-green);
+  }
 }
 
-@utility glow-accent-orange {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-orange) 20%, transparent);
-}
-
-/* Focus Rings with Neon Accents */
-@utility focus-ring-cyan {
-  @apply focus:ring-accent-cyan focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-none;
-}
-
-@utility focus-ring-green {
-  @apply focus:ring-accent-green focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-none;
-}
-
-@utility focus-ring-purple {
-  @apply focus:ring-accent-purple focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-none;
-}
-
-@utility focus-ring-pink {
-  @apply focus:ring-accent-pink focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-none;
-}
-
-@utility focus-ring-orange {
-  @apply focus:ring-accent-orange focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-none;
-}
-
-/* Link Hover Effects */
-@utility link-accent {
-  @apply decoration-accent-cyan hover:text-accent-cyan underline decoration-2 underline-offset-4 transition-colors;
-}
-
-/* ========================================
-   🎬 INTERACTIVE HOVER STATES (CSS)
-   ======================================== */
-
-.interactive-card:hover {
-  transform: scale(1.02);
-  box-shadow:
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -4px rgb(0 0 0 / 0.1);
-}
-
-.glow-accent-cyan:hover {
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-cyan) 40%, transparent);
-}
-
-.glow-accent-green:hover {
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-green) 40%, transparent);
-}
-
-.glow-accent-purple:hover {
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-purple) 40%, transparent);
-}
-
-.glow-accent-pink:hover {
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-pink) 40%, transparent);
-}
-
-.glow-accent-orange:hover {
-  box-shadow: 0 0 20px color-mix(in srgb, var(--accent-orange) 40%, transparent);
+/* Badge of the drop zone while dragging: white is unreadable on the neon blue */
+.dark .bg-accent-cyan.text-white {
+  color: var(--primary-foreground);
 }

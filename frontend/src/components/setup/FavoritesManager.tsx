@@ -13,10 +13,10 @@ import { Add01Icon, Album01Icon, Delete01Icon, StarIcon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react";
 
 interface FavoritesManagerProps {
-  iconOnly?: boolean;
+  triggerClassName?: string;
 }
 
-export const FavoritesManager: React.FC<FavoritesManagerProps> = ({ iconOnly = false }) => {
+export const FavoritesManager: React.FC<FavoritesManagerProps> = ({ triggerClassName }) => {
   const {
     currentSession,
     favoriteConfigs,
@@ -76,25 +76,7 @@ export const FavoritesManager: React.FC<FavoritesManagerProps> = ({ iconOnly = f
   return (
     <>
       <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant={iconOnly ? "icon" : "ghost"}
-            size={iconOnly ? "md" : "sm"}
-            color={iconOnly ? "secondary" : "primary"}
-            className={iconOnly ? "" : "gap-1.5 px-2"}
-            title="Favorite Configurations"
-            icon={iconOnly ? StarIcon : undefined}
-          >
-            {!iconOnly && (
-              <>
-                <HugeiconsIcon icon={StarIcon} className="h-4 w-4" />
-                {favoriteConfigs.length > 0 && (
-                  <span className="text-xs font-medium">{favoriteConfigs.length}</span>
-                )}
-              </>
-            )}
-          </Button>
-        </PopoverTrigger>
+        <PopoverTrigger className={triggerClassName}>Favorites</PopoverTrigger>
         <PopoverContent className="mx-4 w-80" align="start">
           <div className="space-y-3">
             <div className="flex items-center justify-between">

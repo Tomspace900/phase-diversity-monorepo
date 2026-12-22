@@ -1,36 +1,19 @@
-import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
-import { Moon02Icon, Sun01Icon } from "@hugeicons/core-free-icons";
+import React, { useState } from "react";
 
-export function ThemeSwitcher() {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-
-  useEffect(() => {
-    // Check localStorage et system preference
-    const stored = localStorage.getItem("theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const initial = stored === "dark" || (!stored && prefersDark) ? "dark" : "light";
-
-    setTheme(initial);
-    document.documentElement.classList.toggle("dark", initial === "dark");
-  }, []);
+/** The initial theme is set before the first paint, by the script in index.html */
+export const ThemeSwitcher: React.FC<{ className?: string }> = ({ className }) => {
+  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   const toggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
-    setTheme(newTheme);
-    localStorage.setItem("theme", newTheme);
-    document.documentElement.classList.toggle("dark", newTheme === "dark");
+    const next = !isDark;
+    setIsDark(next);
+    localStorage.setItem("theme", next ? "dark" : "light");
+    document.documentElement.classList.toggle("dark", next);
   };
 
   return (
-    <Button
-      variant="icon"
-      size="md"
-      color="secondary"
-      onClick={toggleTheme}
-      className="relative"
-      aria-label="Toggle theme"
-      icon={theme === "light" ? Sun01Icon : Moon02Icon}
-    ></Button>
+    <button type="button" onClick={toggleTheme} className={className}>
+      {isDark ? "Light theme" : "Dark theme"}
+    </button>
   );
-}
+};

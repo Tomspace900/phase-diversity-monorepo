@@ -128,7 +128,7 @@ phase-diversity/
 │   │   │   ├── SearchPage.tsx
 │   │   │   ├── ResultsPage.tsx
 │   │   │   └── SessionsPage.tsx
-│   │   └── components/        # Reusable React components
+│   │   └── components/        # Reusable React components (kit/ = new design system)
 │   ├── package.json           # React 18.3, TS 5.7, Vite 8, Plotly 4
 │   ├── tsconfig.json
 │   └── vite.config.ts
@@ -333,16 +333,30 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 ### Styling
 
-The project uses shadcn/ui for accessible, customizable UI components. Components are installed locally in `frontend/src/components/ui/`.
+**New design system (redesign in progress, December 2026).** Three steps: foundations (done),
+Search page, then Configure / Upload / Sessions / About. Until step 3 the pages not redesigned yet
+run on the old components (`components/ui/`, `components/common/`, next section).
 
-To add components:
+- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
+  Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
+  state, never decoration, always with a word or a number. Text on violet, green and blue is
+  `primary-foreground` (black). As text or link colour, use `ring`: `primary` and `success` are
+  unreadable on white. The LEGACY block at the end of the file goes away in step 3: never use its
+  names (`accent-*`, `card`, `warning`, `chart-*`…) in new code.
+- **Two line levels**, both 1 px: `border-rule` between panels and big sections, `border-border` inside
+  them.
+- Square shapes, no shadow, no gradient (except data scales), **no icon**: a word, or a typographic
+  sign (‹ › − +).
+- **Fonts** bundled in `src/fonts.css` (the app runs offline, no font CDN): `font-sans` (default),
+  `font-display` (titles, main figures), `font-mono` (values, units, code, logs). They have no Greek
+  letters: χ, λ, α, Σ come from system fallbacks.
+- **Components**: `frontend/src/components/kit/` (import from `@/components/kit`), for every new or
+  redesigned page. They are presentational: no scientific decision, no context. All of them, in all
+  their states: `npm run dev`, then `/kit` (development only, deleted in step 3).
 
-```bash
-cd frontend
-npx shadcn@latest add <component-name>
-```
+Old pages: shadcn/ui components, installed locally in `frontend/src/components/ui/`.
 
-### UI Component Guidelines
+### UI Component Guidelines (old pages, until step 3 of the redesign)
 
 **IMPORTANT: Always use existing components before writing raw HTML/CSS.**
 
