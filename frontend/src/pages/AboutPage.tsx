@@ -40,30 +40,14 @@ const AboutPage: React.FC = () => {
       </div>
 
       {versions && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <HugeiconsIcon icon={SourceCodeIcon} className="h-5 w-5" />
-              Versions
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StatsGrid
-              columns={1}
-              stats={[
-                { label: "Interface (phase-diversity-app)", value: versions.app },
-                { label: "Algorithm (phase-diversity)", value: versions.core },
-                {
-                  label: "Algorithm source",
-                  value: versions.core_local_copy ? "Local copy" : "Installed package",
-                },
-              ]}
-            />
-            <p className="text-muted-foreground mt-3 font-mono text-xs break-all">
-              {versions.core_path}
-            </p>
-          </CardContent>
-        </Card>
+        <StatsGrid
+          title="Versions"
+          columns={1}
+          stats={[
+            { label: "Interface (phase-diversity-app)", value: versions.app },
+            { label: "Algorithm (phase-diversity)", value: versions.core },
+          ]}
+        />
       )}
 
       <Card className="border-accent-green/20">

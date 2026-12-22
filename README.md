@@ -71,10 +71,12 @@ Options (`phase-diversity-app --help`):
 
 ## Update
 
-The app tells you when a newer version is available. Then:
+The app tells you when a newer version is available, in the terminal and in the
+browser, with the command that matches your installation:
 
 ```bash
-pip install -U phase-diversity-app      # or: pipx upgrade phase-diversity-app
+pip install -U phase-diversity-app      # installed with pip
+pipx upgrade phase-diversity-app        # installed with pipx
 ```
 
 The update check is one request to pypi.org at start-up; nothing about you or
@@ -85,11 +87,12 @@ your images is sent. `--no-update-check` disables it.
 Each version of the app is tested with one version of the algorithm, which pip
 installs automatically: updating the app also updates the algorithm. To use your
 own copy of the algorithm, install it after the app (`pip install -e <clone>`),
-and again after each update of the app. Both
-versions are shown on the About page: please include them when reporting a
-problem. The About page and the terminal also show the folder the algorithm is
-imported from: a modified copy (`pip install -e <clone>`) has the same version
-number as the released package.
+and again after each update of the app.
+
+Both versions are shown on the About page and in the terminal: please include
+them when reporting a problem. A modified copy has the same version number as
+the released package: the terminal says when a local copy is used, and shows its
+folder.
 
 ---
 

@@ -62,15 +62,52 @@ def _running_app_version(url: str):
     return body.get("version") if body.get("app") == "phase-diversity-app" else None
 
 
-def _open_browser_when_ready(url: str) -> None:
-    def wait_and_open() -> None:
+def _style(text: str, code: str) -> str:
+    """ANSI style, in a terminal only."""
+    if not sys.stdout.isatty() or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def _open_browser(url: str) -> None:
+    try:
+        opened = webbrowser.open(url)
+    except Exception:  # noqa: BLE001 - the address is printed anyway
+        opened = False
+    if opened:
+        print("  Opened in your browser.")
+    else:
+        print("  Your browser could not be opened: copy the address above into it.")
+
+
+def _welcome_when_ready(url: str, open_browser: bool) -> None:
+    """Once the server answers: print where it is, open the browser, mention an update."""
+
+    def welcome() -> None:
+        from .core_loader import core_location, core_version
+        from .updates import is_newer, latest_release, update_command
+
         for _ in range(100):  # up to ~20 s
             if _running_app_version(url):
-                webbrowser.open(url)
-                return
+                break
             time.sleep(0.2)
+        else:
+            return
+        core = core_location()
+        source = f"local copy: {core['path']}" if core["local_copy"] else "installed package"
+        print(f"\n  {_style('Phase Diversity is ready', '1;32')}\n")
+        print(f"  Address    {_style(url, '1;36')}")
+        print(f"  Interface  {__version__}")
+        print(f"  Algorithm  {core_version()} ({source})\n")
+        if open_browser:
+            _open_browser(url)
+        print("  Keep this terminal open while you work. Press Ctrl+C to stop.\n", flush=True)
+        latest = latest_release()
+        if latest and is_newer(latest, __version__):
+            print(f"  {_style(f'Version {latest} is available.', '1;33')} To update, stop the app and run:")
+            print(f"  {update_command()}\n", flush=True)
 
-    threading.Thread(target=wait_and_open, daemon=True).start()
+    threading.Thread(target=welcome, daemon=True).start()
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -121,9 +158,9 @@ def main(argv=None) -> int:
     if not _port_is_free(args.host, args.port):
         running = _running_app_version(url)
         if running:
-            print(f"phase-diversity-app {running} is already running at {url}")
+            print(f"\n  Phase Diversity {running} is already running: {_style(url, '1;36')}")
             if not args.no_browser:
-                webbrowser.open(url)
+                _open_browser(url)
             return 0
         print(
             f"Port {args.port} is used by another program. "
@@ -150,20 +187,14 @@ def main(argv=None) -> int:
             file=sys.stderr,
         )
 
+    print("Starting Phase Diversity...", flush=True)  # the first start can take a few seconds
     import uvicorn
 
-    from .core_loader import core_location, core_version
     from .main import app
 
-    core = core_location()
-    print(f"phase-diversity-app {__version__} running at {url}  (Ctrl+C to stop)")
-    print(
-        f"phase-diversity (algorithm) {core_version()}, "
-        f"{'local copy' if core['local_copy'] else 'installed package'}: {core['path']}"
-    )
-    if not args.no_browser:
-        _open_browser_when_ready(url)
+    _welcome_when_ready(url, open_browser=not args.no_browser)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info" if args.verbose else "warning")
+    print("\nPhase Diversity stopped. Your sessions are kept in your browser.")
     return 0
 
 
