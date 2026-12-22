@@ -185,6 +185,23 @@ def test_continue_with_more_modes():
             assert e.status == 400
 
 
+def test_default_modes_limited_to_the_basis():
+    payload = dict(images=synthetic_images().tolist(), nb_modes=None,
+                   defoc_z_flag=False, focscale_flag=False, optax_flag=True, amplitude_flag=True,
+                   background_flag=True, phase_flag=True, illum_flag=False, objsize_flag=False,
+                   estimate_snr=False, saturation_limit=None, tolerance=1e-5)
+    for basis, jmax, expected in (("eigen", 5, 5), ("zernike", 5, 4), ("eigen", 55, 10)):
+        config = dict(UI_CONFIG, basis=basis, Jmax=jmax)
+        first = compute.run_search(dict(payload, config=config), lambda line: None)
+        phase = first["results"]["phase"]
+        assert len(phase) == first["config_info"]["fitted_modes"] == expected, (basis, jmax)
+        assert len(first["results"]["phase_nm_rms"]["per_mode"]) == expected
+        config.update(initial_phase=phase,
+                      initial_basis_fingerprint=first["config_info"]["basis_fingerprint"])
+        resumed = compute.run_search(dict(payload, config=config), lambda line: None)
+        assert len(resumed["results"]["phase"]) == expected
+
+
 def test_core_location():
     from phase_diversity_app import core_loader
 

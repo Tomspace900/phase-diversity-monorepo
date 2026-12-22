@@ -8,7 +8,7 @@ Run core computations in worker processes, off the asyncio event loop.
   (pyplot figures), keeps the server responsive, and makes
   cancellation a simple ``terminate()``.
 - The worker streams the core's stdout lines through a ``multiprocessing``
-  queue; a pump thread hands them to the event loop as they arrive (real-time
+  pipe; a pump thread hands them to the event loop as they arrive (real-time
   WebSocket logs), followed by the final ``(status, body)``.
 - At most ``PD_MAX_JOBS`` (default 2) computations run at once; the others wait.
 """
@@ -17,12 +17,12 @@ import asyncio
 import logging
 import multiprocessing as mp
 import os
-import queue
 import re
 import threading
 import time
 import traceback
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
@@ -32,6 +32,9 @@ JOB_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 OnLog = Callable[[float, str], None]
 Result = Tuple[int, Dict[str, Any]]
+
+EARLY_CANCEL_TTL_S = 600
+MAX_EARLY_CANCELS = 100
 
 
 _BLAS_THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
@@ -54,7 +57,7 @@ def _mp_context(max_jobs: int):
     return ctx
 
 
-def _worker_main(kind: str, payload: Dict[str, Any], out_q) -> None:
+def _worker_main(kind: str, payload: Dict[str, Any], writer) -> None:
     """Entry point of a job process: run the computation, stream logs, send the result."""
     logging.basicConfig(
         level=os.environ.get("PD_LOG_LEVEL", "INFO"),
@@ -63,15 +66,15 @@ def _worker_main(kind: str, payload: Dict[str, Any], out_q) -> None:
     from . import compute  # matplotlib Agg + core, see core_loader
 
     def emit(line: str) -> None:
-        out_q.put(("log", time.time(), line))
+        writer.send(("log", time.time(), line))
 
     try:
         runner = compute.run_preview if kind == "preview" else compute.run_search
-        out_q.put(("done", 200, runner(payload, emit)))
+        writer.send(("done", 200, runner(payload, emit)))
     except compute.ComputeError as e:
-        out_q.put(("done", e.status, e.body()))
+        writer.send(("done", e.status, e.body()))
     except MemoryError:
-        out_q.put(
+        writer.send(
             (
                 "done",
                 500,
@@ -84,7 +87,7 @@ def _worker_main(kind: str, payload: Dict[str, Any], out_q) -> None:
         )
     except Exception as e:  # noqa: BLE001 - reported to the client
         traceback.print_exc()
-        out_q.put(("done", 500, {"detail": f"Computation failed: {type(e).__name__}: {e}"}))
+        writer.send(("done", 500, {"detail": f"Computation failed: {type(e).__name__}: {e}"}))
 
 
 @dataclass
@@ -113,28 +116,24 @@ class Job:
         }
 
 
-def _pump(out_q, process, loop, future, on_log: OnLog) -> None:
-    """Thread: forward queue items to the event loop until the job ends."""
+def _pump(reader, loop, future, on_log: OnLog) -> None:
+    """Thread: forward the worker's messages to the event loop until the job ends."""
 
     def finish(result) -> None:
         loop.call_soon_threadsafe(lambda: future.done() or future.set_result(result))
 
-    while True:
-        try:
-            item = out_q.get(timeout=0.2)
-        except queue.Empty:
-            if process.is_alive():
-                continue
-            try:  # the process is gone: drain what it may have flushed last
-                item = out_q.get(timeout=0.5)
-            except queue.Empty:
+    with reader:
+        while True:
+            try:
+                item = reader.recv()
+            except (EOFError, OSError):  # the process is gone, possibly in the middle of a message
                 finish(None)
                 return
-        if item[0] == "log":
-            loop.call_soon_threadsafe(on_log, item[1], item[2])
-        else:
-            finish((item[1], item[2]))
-            return
+            if item[0] == "log":
+                loop.call_soon_threadsafe(on_log, item[1], item[2])
+            else:
+                finish((item[1], item[2]))
+                return
 
 
 class JobManager:
@@ -143,6 +142,8 @@ class JobManager:
         self.max_jobs = max(1, int(os.environ.get("PD_MAX_JOBS", "2")))
         self._ctx = None
         self._slots: Optional[asyncio.Semaphore] = None
+        self._finished: deque = deque(maxlen=100)
+        self._early_cancels: Dict[str, float] = {}
 
     def _context(self):
         if self._ctx is None:
@@ -150,11 +151,20 @@ class JobManager:
         return self._ctx
 
     def cancel(self, job_id: str) -> bool:
+        """Cancel a job. False if it is not known (yet).
+
+        A job is only registered once its images are received and converted: a cancel
+        that arrives before is remembered, and applied when the job comes.
+        """
         job = self.jobs.get(job_id)
-        if job is None:
-            return False
-        job.cancel("cancelled by the user")
-        return True
+        if job is not None:
+            job.cancel("cancelled by the user")
+            return True
+        if job_id not in self._finished:
+            self._early_cancels[job_id] = time.time()
+            while len(self._early_cancels) > MAX_EARLY_CANCELS:
+                self._early_cancels.pop(next(iter(self._early_cancels)))
+        return False
 
     def shutdown(self) -> None:
         for job in list(self.jobs.values()):
@@ -174,29 +184,54 @@ class JobManager:
         if self._slots is None:
             self._slots = asyncio.Semaphore(self.max_jobs)
         job = Job(job_id, kind)
+        cancelled_at = self._early_cancels.pop(job_id, None)
+        if cancelled_at is not None and time.time() - cancelled_at < EARLY_CANCEL_TTL_S:
+            job.cancel("cancelled by the user")
+            return self._cancelled(job)
         self.jobs[job_id] = job
         try:
             if self._slots.locked():
                 on_log(time.time(), f"⏳ Waiting for a free worker ({self.max_jobs} computation(s) already running)...")
-            async with self._slots:
-                if job.cancel_reason:
-                    return self._cancelled(job)
+            if not await self._acquire_slot(job, is_disconnected):
+                return self._cancelled(job)
+            try:
                 return await self._run_process(job, payload, on_log, is_disconnected)
+            finally:
+                self._slots.release()
         finally:
             self.jobs.pop(job_id, None)
+            self._finished.append(job_id)
+
+    async def _acquire_slot(self, job, is_disconnected) -> bool:
+        """Wait for a free worker. False if the job is cancelled meanwhile."""
+        slot = asyncio.ensure_future(self._slots.acquire())
+        acquired = False
+        try:
+            while not slot.done() and not job.cancel_reason:
+                await asyncio.wait({slot}, timeout=0.5)
+                if not slot.done() and is_disconnected is not None and await is_disconnected():
+                    job.cancel("client disconnected")
+            acquired = not job.cancel_reason
+            return acquired
+        finally:
+            if not acquired and not slot.cancel():  # already granted: give it back
+                self._slots.release()
 
     async def _run_process(self, job, payload, on_log, is_disconnected) -> Result:
         ctx = self._context()
-        out_q = ctx.Queue()
+        reader, writer = ctx.Pipe(duplex=False)
         process = ctx.Process(
-            target=_worker_main, args=(job.kind, payload, out_q), name=f"pd-{job.kind}-{job.id[:8]}", daemon=True
+            target=_worker_main, args=(job.kind, payload, writer), name=f"pd-{job.kind}-{job.id[:8]}", daemon=True
         )
         loop = asyncio.get_running_loop()
         future = loop.create_future()
         process.start()
+        # The worker holds the only write end: if it dies, even in the middle of a message,
+        # the pump thread gets an end of file instead of waiting forever
+        writer.close()
         job.process, job.started = process, time.time()
         logger.info(f"▶️  Job {job.id} ({job.kind}) started in process {process.pid}")
-        threading.Thread(target=_pump, args=(out_q, process, loop, future, on_log), daemon=True).start()
+        threading.Thread(target=_pump, args=(reader, loop, future, on_log), daemon=True).start()
         try:
             while not future.done():
                 await asyncio.wait({future}, timeout=0.5)
@@ -208,7 +243,6 @@ class JobManager:
             if process.is_alive():
                 process.kill()
                 process.join(timeout=2)
-            out_q.close()
         logger.info(
             f"⏹️  Job {job.id} ({job.kind}) finished in {time.time() - job.started:.2f}s "
             f"(exit code {process.exitcode})"

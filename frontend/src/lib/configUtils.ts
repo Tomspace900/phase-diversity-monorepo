@@ -33,6 +33,18 @@ const pupilAffectingParams = [
 ] as const;
 
 /**
+ * Check if a preview made with oldConfig is outdated for newConfig: its images depend on the
+ * pupil, its warnings and basis size also on the modal basis.
+ */
+export function isPreviewOutdated(oldConfig: OpticalConfig, newConfig: OpticalConfig): boolean {
+  return (
+    oldConfig.basis !== newConfig.basis ||
+    oldConfig.Jmax !== newConfig.Jmax ||
+    hasPupilChanged(oldConfig, newConfig)
+  );
+}
+
+/**
  * Check if pupil-affecting parameters have changed between two configs.
  * This is more efficient than deep comparing entire configs.
  */

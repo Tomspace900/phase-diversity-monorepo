@@ -6,6 +6,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
+import { InvalidFieldsContext, useInvalidFields } from "../contexts/InvalidFieldsContext";
 import { useSession } from "../contexts/SessionContext";
 import { generateDefaultConfig, type OpticalConfig } from "../types/session";
 
@@ -17,6 +18,7 @@ const SetupPage: React.FC = () => {
     updateSessionConfig,
     updateSessionPreview,
   } = useSession();
+  const { hasInvalidFields, reportInvalidField } = useInvalidFields();
 
   useEffect(() => {
     if (!isSessionLoading && !currentSession) navigate("/");
@@ -77,7 +79,9 @@ const SetupPage: React.FC = () => {
         <ResizablePanelGroup direction="horizontal" className="flex-1 rounded-lg border">
           {/* Configuration Panel - Left (67%) */}
           <ResizablePanel defaultSize={67} minSize={50} maxSize={80}>
-            <SetupConfig config={config} updateConfig={updateConfig} patchConfig={patchConfig} />
+            <InvalidFieldsContext.Provider value={reportInvalidField}>
+              <SetupConfig config={config} updateConfig={updateConfig} patchConfig={patchConfig} />
+            </InvalidFieldsContext.Provider>
           </ResizablePanel>
 
           <ResizableHandle withHandle />
@@ -88,6 +92,7 @@ const SetupPage: React.FC = () => {
               images={currentSession.images?.images ?? null}
               currentSession={currentSession}
               onPreviewUpdate={updateSessionPreview}
+              hasInvalidFields={hasInvalidFields}
             />
           </ResizablePanel>
         </ResizablePanelGroup>

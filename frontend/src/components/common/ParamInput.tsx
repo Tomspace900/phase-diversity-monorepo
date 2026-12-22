@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React, { useContext, useEffect, useId, useState, useMemo } from "react";
+import { InvalidFieldsContext } from "@/contexts/InvalidFieldsContext";
 import { type ValidationResult } from "@/utils/validation";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -72,6 +73,15 @@ const ParamInput: React.FC<ParamInputProps> = ({
       : draftNumber === null && !optional
         ? "A value is required"
         : undefined;
+
+  const fieldId = useId();
+  const reportInvalidField = useContext(InvalidFieldsContext);
+  const isInvalid = draftError !== undefined && !disabled;
+  useEffect(() => {
+    if (!isInvalid) return;
+    reportInvalidField(fieldId, true);
+    return () => reportInvalidField(fieldId, false);
+  }, [isInvalid, fieldId, reportInvalidField]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const rawValue = e.target.value;

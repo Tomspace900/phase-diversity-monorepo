@@ -9,6 +9,9 @@ const backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
 // The dev server listens on localhost only. Exposing it on the network is opt-in
 // (DEV_HOST=0.0.0.0, or `npm run dev -- --host`).
 const devHost = process.env.DEV_HOST || "localhost";
+const exposed =
+  !["localhost", "127.0.0.1", "::1"].includes(devHost) ||
+  process.argv.some((arg) => arg.startsWith("--host"));
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -34,6 +37,10 @@ export default defineConfig({
       "/ws": {
         target: backendUrl.replace(/^http/, "ws"),
         ws: true,
+        changeOrigin: true,
+        // The backend only accepts local origins: needed when the page is opened from another
+        // machine. Not otherwise: that check keeps other web sites from reading the logs.
+        rewriteWsOrigin: exposed,
       },
     },
   },
