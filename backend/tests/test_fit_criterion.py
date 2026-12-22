@@ -37,7 +37,7 @@ FLAGS = dict(defoc_z_flag=False, focscale_flag=False, optax_flag=True, amplitude
 
 def synthetic_images(N=64):
     spec = importlib.util.spec_from_file_location(
-        "gen_synthetic_data", ROOT / "docs/audit-2026-12/tools/gen_synthetic_data.py")
+        "gen_synthetic_data", ROOT / "scripts/gen_synthetic_data.py")
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     imgs, _ = gen.simulate(div, zer, N, [-0.01, 0.01], gen.TRUTH_ZERNIKE_NM, seed=1)

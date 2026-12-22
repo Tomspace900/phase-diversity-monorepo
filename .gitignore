@@ -219,8 +219,5 @@ samples/
 # macOS
 .DS_Store
 
-# Docker volumes
-.docker-data/
-
 # Built frontend, shipped in the Python package (npm run build)
 backend/phase_diversity_app/static/

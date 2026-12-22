@@ -16,7 +16,7 @@ Dépendances : uniquement la bibliothèque standard + numpy (+ 'websockets'
 pour l'étape 5, installé avec uvicorn[standard]). Aucune dépendance à 'requests'.
 
 Usage :
-    python docs/audit-2026-12/tools/api_smoke_test.py \
+    python scripts/api_smoke_test.py \
         --api http://127.0.0.1:8765 --data /tmp/pd-data [--quick]
 
 Code retour : 0 si toutes les vérifications "bloquantes" passent, 1 sinon.

@@ -51,11 +51,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Install the core (PyPI, or GitHub main before its first release)
-        run: |
-          pip install "phase-diversity>=0.1,<0.2" \
-            || pip install "phase-diversity @ git+https://github.com/ricogendron/phase-diversity.git"
-      - name: Install the app from the wheel
+      - name: Install the app from the wheel (and the core from PyPI)
         run: pip install dist/*.whl
       - name: Backend unit tests
         run: pip install pytest && pytest backend/tests
@@ -71,8 +67,8 @@ jobs:
         run: curl -sf http://127.0.0.1:8765/setup | grep -q '<div id="root">'
       - name: Phase retrieval on synthetic data (injected aberrations recovered)
         run: |
-          python docs/audit-2026-12/tools/gen_synthetic_data.py --out "$RUNNER_TEMP/pd-data"
-          python docs/audit-2026-12/tools/api_smoke_test.py --data "$RUNNER_TEMP/pd-data" --quick
+          python scripts/gen_synthetic_data.py --out "$RUNNER_TEMP/pd-data"
+          python scripts/api_smoke_test.py --data "$RUNNER_TEMP/pd-data" --quick
 
   # Single check required by the protection of main: stays valid when the matrix
   # above changes.
