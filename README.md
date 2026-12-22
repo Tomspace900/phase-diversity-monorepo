@@ -84,8 +84,10 @@ your images is sent. `--no-update-check` disables it.
 
 Each version of the app is tested with a range of versions of the algorithm
 (`phase-diversity>=0.1,<0.2` today), which pip installs automatically. Both
-versions are shown at the bottom of the About page: please include them when
-reporting a problem.
+versions are shown on the About page: please include them when reporting a
+problem. The About page and the terminal also show the folder the algorithm is
+imported from: a modified copy (`pip install -e <clone>`) has the same version
+number as the released package.
 
 ---
 

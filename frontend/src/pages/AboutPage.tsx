@@ -1,6 +1,7 @@
 import React from "react";
 import { useVersionInfo } from "@/hooks/useVersionInfo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatsGrid } from "@/components/common";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Atom02Icon,
@@ -37,6 +38,33 @@ const AboutPage: React.FC = () => {
           Research Tool for Optical Wavefront Retrieval
         </p>
       </div>
+
+      {versions && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <HugeiconsIcon icon={SourceCodeIcon} className="h-5 w-5" />
+              Versions
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <StatsGrid
+              columns={1}
+              stats={[
+                { label: "Interface (phase-diversity-app)", value: versions.app },
+                { label: "Algorithm (phase-diversity)", value: versions.core },
+                {
+                  label: "Algorithm source",
+                  value: versions.core_local_copy ? "Local copy" : "Installed package",
+                },
+              ]}
+            />
+            <p className="text-muted-foreground mt-3 font-mono text-xs break-all">
+              {versions.core_path}
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="border-accent-green/20">
         <CardHeader className="bg-accent-green/5">
@@ -213,11 +241,6 @@ const AboutPage: React.FC = () => {
         <p className="text-muted-foreground text-center text-xs">
           © {new Date().getFullYear()} • Research tool for astronomers and astrophysicists
         </p>
-        {versions && (
-          <p className="text-muted-foreground mt-1 text-center text-xs">
-            phase-diversity-app {versions.app} • phase-diversity (algorithm) {versions.core}
-          </p>
-        )}
       </div>
     </div>
   );
