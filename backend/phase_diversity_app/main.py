@@ -173,8 +173,9 @@ class SearchPhaseRequest(BaseModel):
             "None = core default (10 for eigen/eigenfull/zernike, all points for zonal). "
             "Must not exceed the basis size (Jmax for eigen, Jmax-1 for zernike, nphi "
             "for eigenfull). The first 3 modes are tip, tilt and defocus. Ignored by "
-            "the zonal basis (400 if given). Mutually exclusive with a different-length "
-            "config.initial_phase."
+            "the zonal basis (400 if given). With config.initial_phase: None = its "
+            "length; a larger value adds modes starting from zero, a smaller one is "
+            "refused (400)."
         ),
     )
     force: bool = Field(

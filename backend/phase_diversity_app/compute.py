@@ -399,7 +399,9 @@ def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None
     """Size the core's phase vector before search_phase.
 
     The core fits len(opticsetup.phase) modes and initialises it to np.zeros(10)
-    (core README: ``mysetup.phase = np.zeros(20)`` to fit more).
+    (core README: ``mysetup.phase = np.zeros(20)`` to fit more). When a run is
+    continued with more modes, its coefficients are kept and the added modes
+    start from zero.
     """
     basis_size = basis_size_of(opticsetup)
     if opticsetup.basis_type == "zonal" and nb_modes is not None:
@@ -410,12 +412,12 @@ def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None
         )
     if initial_phase is not None:
         n = len(initial_phase)
-        if nb_modes is not None and nb_modes != n:
+        if nb_modes is not None and nb_modes < n:
             raise ComputeError(
                 400,
-                f"nb_modes={nb_modes} does not match the {n} coefficients of the "
-                f"run being continued (initial_phase). Reset to the initial setup "
-                f"to fit a different number of modes.",
+                f"nb_modes={nb_modes} is lower than the {n} modes of the run being "
+                f"continued (initial_phase): modes can only be added. Reset to the "
+                f"initial setup to fit fewer modes.",
             )
         if n > basis_size:
             raise ComputeError(
@@ -424,15 +426,21 @@ def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None
                 f"{opticsetup.basis_type} basis only has {basis_size} modes "
                 f"(Jmax / pupil changed since that run?).",
             )
-        opticsetup.phase = np.array(initial_phase, dtype=np.float64)
-        logger.info(f"   ↻ Continuing with initial phase ({n} coefficients)")
+    if nb_modes is not None and nb_modes > basis_size:
+        raise ComputeError(
+            400,
+            f"nb_modes={nb_modes} exceeds the size of the {opticsetup.basis_type} "
+            f"basis ({basis_size} modes). Increase Jmax in the setup or fit fewer modes.",
+        )
+    if initial_phase is not None:
+        phase = np.zeros(nb_modes or n)
+        phase[:n] = initial_phase
+        opticsetup.phase = phase
+        logger.info(
+            f"   ↻ Continuing with initial phase ({n} coefficients, "
+            f"{phase.size - n} modes added at zero)"
+        )
     elif nb_modes is not None:
-        if nb_modes > basis_size:
-            raise ComputeError(
-                400,
-                f"nb_modes={nb_modes} exceeds the size of the {opticsetup.basis_type} "
-                f"basis ({basis_size} modes). Increase Jmax in the setup or fit fewer modes.",
-            )
         opticsetup.phase = np.zeros(nb_modes)
     logger.info(f"   Fitting {len(opticsetup.phase)} phase modes (basis size {basis_size})")
 
@@ -538,7 +546,7 @@ def run_search(payload: Dict[str, Any], emit: Emit) -> Dict[str, Any]:
     """Complete phase diversity search. Returns the API response dict."""
     start_time = time.time()
     cfg = payload["config"]
-    img = prepare(payload, payload.get("nb_modes"))
+    img = prepare(payload, payload.get("nb_modes") or len(cfg.get("initial_phase") or []) or None)
     logger.info(f"🔬 Starting phase diversity search on {img.shape}...")
 
     with core_session(emit) as out:

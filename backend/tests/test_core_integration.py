@@ -6,7 +6,8 @@ Checks of what the app relies on in the phase-diversity core.
   eigen / eigenfull bases, and basis_fingerprint changes with what defines the
   basis, not with the rest;
 - "Run anyway": a suspicious configuration gives a 409 with the core's warning,
-  and force=True runs it and reports the warning.
+  and force=True runs it and reports the warning;
+- continuing a run with more modes keeps its coefficients, the others start at 0.
 
 Run from the repository root (pytest also collects the test_* functions):
 
@@ -149,6 +150,39 @@ def test_mode_counts_splitting_a_pair():
         payload = dict(flags, images=images.tolist(), config=UI_CONFIG, nb_modes=n, phase_flag=phase_flag)
         warnings = compute.run_search(payload, lambda line: None)["warnings"]
         assert any("equivalent pair" in w for w in warnings) == expected, (n, phase_flag)
+
+
+def test_continue_with_more_modes():
+    payload = dict(images=synthetic_images().tolist(), config=UI_CONFIG, nb_modes=10,
+                   defoc_z_flag=False, focscale_flag=False, optax_flag=True, amplitude_flag=True,
+                   background_flag=True, phase_flag=True, illum_flag=False, objsize_flag=False,
+                   estimate_snr=False, saturation_limit=None, tolerance=1e-5)
+    first = compute.run_search(payload, lambda line: None)
+    keys = ("phase", "illum", "defoc_z", "optax_x", "optax_y", "focscale", "object_fwhm_pix",
+            "amplitude", "background")
+    config = dict(UI_CONFIG, initial_basis_fingerprint=first["config_info"]["basis_fingerprint"],
+                  **{f"initial_{k}": first["results"][k] for k in keys})
+
+    def resume(**changes):
+        return compute.run_search(dict(payload, config=config, **changes), lambda line: None)
+
+    # phase not fitted: the phase returned is the starting point
+    start = resume(nb_modes=15, phase_flag=False)["results"]["phase"]
+    assert start == first["results"]["phase"] + [0.0] * 5
+    assert len(resume(nb_modes=None)["results"]["phase"]) == 10
+
+    more = resume(nb_modes=15)
+    assert more["config_info"]["fitted_modes"] == len(more["results"]["phase"]) == 15
+    assert np.any(more["results"]["phase"][10:])
+    chi2 = [r["results"]["fit_criterion"]["chi2"] for r in (first, more)]
+    assert chi2[1] < chi2[0], chi2
+
+    for n in (9, 56):
+        try:
+            resume(nb_modes=n)
+            raise AssertionError(f"nb_modes={n} accepted")
+        except compute.ComputeError as e:
+            assert e.status == 400
 
 
 if __name__ == "__main__":
