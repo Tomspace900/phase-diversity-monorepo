@@ -12,6 +12,8 @@ this module: ``from .core_loader import div``.
 import os
 
 os.environ["MPLBACKEND"] = "Agg"
+from pathlib import Path  # noqa: E402
+
 import matplotlib  # noqa: E402
 
 matplotlib.use("Agg", force=True)
@@ -36,4 +38,15 @@ def core_version() -> str:
         return "unknown"
 
 
-__all__ = ["div", "zer", "core_version"]
+def core_location() -> dict:
+    """Folder the core is imported from, and whether it is a local working copy.
+
+    A modified copy has the same version number as the released package: only the
+    folder tells them apart (`pip install -e` imports the core from its own folder).
+    """
+    folder = Path(div.__file__).resolve().parent
+    installed = {"site-packages", "dist-packages"} & set(folder.parts)
+    return {"path": str(folder), "local_copy": not installed}
+
+
+__all__ = ["div", "zer", "core_version", "core_location"]

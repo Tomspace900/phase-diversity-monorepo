@@ -399,7 +399,8 @@ def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None
     """Size the core's phase vector before search_phase.
 
     The core fits len(opticsetup.phase) modes and initialises it to np.zeros(10)
-    (core README: ``mysetup.phase = np.zeros(20)`` to fit more). When a run is
+    (core README: ``mysetup.phase = np.zeros(20)`` to fit more); this default is
+    reduced to the basis size when the basis has fewer modes. When a run is
     continued with more modes, its coefficients are kept and the added modes
     start from zero.
     """
@@ -442,6 +443,8 @@ def set_fitted_modes(opticsetup, nb_modes: Optional[int], initial_phase) -> None
         )
     elif nb_modes is not None:
         opticsetup.phase = np.zeros(nb_modes)
+    elif opticsetup.basis_type != "zonal" and len(opticsetup.phase) > basis_size:
+        opticsetup.phase = np.zeros(basis_size)
     logger.info(f"   Fitting {len(opticsetup.phase)} phase modes (basis size {basis_size})")
 
 

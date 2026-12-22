@@ -82,10 +82,14 @@ your images is sent. `--no-update-check` disables it.
 
 ## Versions
 
-Each version of the app is tested with a range of versions of the algorithm
-(`phase-diversity>=0.1,<0.2` today), which pip installs automatically. Both
-versions are shown at the bottom of the About page: please include them when
-reporting a problem.
+Each version of the app is tested with one version of the algorithm, which pip
+installs automatically: updating the app also updates the algorithm. To use your
+own copy of the algorithm, install it after the app (`pip install -e <clone>`),
+and again after each update of the app. Both
+versions are shown on the About page: please include them when reporting a
+problem. The About page and the terminal also show the folder the algorithm is
+imported from: a modified copy (`pip install -e <clone>`) has the same version
+number as the released package.
 
 ---
 
@@ -122,8 +126,8 @@ docs/audit-2026-12/  audit reports
 ```
 
 The interface reads internals of the core's `Opticsetup` (`compute.py`): a new
-core release can break it. Hence the upper bound on `phase-diversity` in
-`pyproject.toml`, raised only after testing a new core release.
+core release can break it. Hence the exact version of `phase-diversity` in
+`pyproject.toml`, changed only after testing a new core release.
 
 ### Tests
 

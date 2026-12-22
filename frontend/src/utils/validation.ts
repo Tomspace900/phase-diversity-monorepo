@@ -591,6 +591,9 @@ export const validateSaturationLimit = (
   return { isValid: true, helperText: countText };
 };
 
+/** Modes fitted when no number is given: the core's default (10), or the whole basis if smaller */
+export const defaultNbModes = (basisSize?: number): number => Math.min(10, basisSize ?? 10);
+
 /**
  * Validate the number of fitted phase modes (length of the core's phase vector).
  * null = core default (10). Must be an integer in [3, basis size].
@@ -610,7 +613,7 @@ export const validateNbModes = (
           ? "Zonal basis: every pupil point is fitted"
           : continuedModes !== undefined
             ? `Empty = same as the continued run (${continuedModes} modes)${sizeText}`
-            : `Empty = core default (10 modes)${sizeText}`,
+            : `Empty = ${defaultNbModes(basisSize)} modes${sizeText}`,
     };
   }
   if (basis === "zonal") {
@@ -626,7 +629,7 @@ export const validateNbModes = (
     return {
       isValid: false,
       error: "At least 3 modes (tip, tilt, defocus)",
-      helperText: `Empty = core default (10 modes)${sizeText}`,
+      helperText: `Empty = ${defaultNbModes(basisSize)} modes${sizeText}`,
     };
   }
   if (basisSize !== undefined && value > basisSize) {

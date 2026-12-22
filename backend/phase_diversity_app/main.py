@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import compute
 from . import __version__
-from .core_loader import core_version
+from .core_loader import core_location, core_version
 from .jobs import JOB_ID_PATTERN, jobs
 from .updates import latest_release
 
@@ -170,7 +170,8 @@ class SearchPhaseRequest(BaseModel):
         ge=3,
         description=(
             "Number of phase modes fitted (length of the core's phase vector). "
-            "None = core default (10 for eigen/eigenfull/zernike, all points for zonal). "
+            "None = core default (10 for eigen/eigenfull/zernike, or the basis size if "
+            "smaller; all points for zonal). "
             "Must not exceed the basis size (Jmax for eigen, Jmax-1 for zernike, nphi "
             "for eigenfull). The first 3 modes are tip, tilt and defocus. Ignored by "
             "the zonal basis (400 if given). With config.initial_phase: None = its "
@@ -448,9 +449,16 @@ async def health():
 
 @app.get("/api/version")
 async def version_info():
-    """Installed versions, and the latest release on PyPI (None if unknown/offline)."""
+    """Installed versions, where the core comes from, and the latest release on PyPI (None if unknown/offline)."""
     latest = await run_in_threadpool(latest_release)
-    return {"app": __version__, "core": core_version(), "latest_app": latest}
+    location = core_location()
+    return {
+        "app": __version__,
+        "core": core_version(),
+        "core_path": location["path"],
+        "core_local_copy": location["local_copy"],
+        "latest_app": latest,
+    }
 
 
 @app.post(
@@ -623,7 +631,14 @@ async def list_jobs():
 
 @app.post("/api/jobs/{job_id}/cancel")
 async def cancel_job(job_id: str):
-    """Cancel a queued or running computation (its request then returns 409 'cancelled')."""
+    """
+    Cancel a queued or running computation (its request then returns 409 'cancelled').
+
+    404 if the job is not known: either it is finished, or its request is still being
+    received, in which case it is cancelled as soon as it arrives.
+    """
+    if not JOB_ID_PATTERN.match(job_id):
+        raise HTTPException(status_code=404, detail="Invalid job id")
     if not jobs.cancel(job_id):
         raise HTTPException(status_code=404, detail=f"No running job {job_id}")
     return {"job_id": job_id, "cancelled": True}
@@ -684,7 +699,10 @@ async def frontend(path: str):
             "`npm run build` in frontend/, or use the Vite dev server (scripts/dev.sh).",
         )
     candidate = (STATIC_DIR / path).resolve()
-    if path and candidate.is_file() and candidate.is_relative_to(STATIC_DIR):
+    if candidate != index and candidate.is_file() and candidate.is_relative_to(STATIC_DIR):
         return FileResponse(candidate)
+    if path.startswith("assets/"):
+        raise HTTPException(status_code=404, detail="Not found")
     # Client-side routes (/upload, /setup, ...) are handled by React Router
-    return FileResponse(index)
+    # no-cache: after an upgrade, the browser must not reuse the previous version's page
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

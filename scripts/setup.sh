@@ -24,10 +24,12 @@ pip install --upgrade pip
 # The core: PHASE_DIVERSITY_CORE can point to a local clone of Eric's repository
 # (installed editable, to try unreleased changes); otherwise the released package,
 # installed from PyPI as a dependency of the app.
+# The clone goes last: installing the app would replace it with the version it pins
+# (pip then reports a version conflict if the clone's number differs: expected).
+pip install -e .
 if [ -n "$PHASE_DIVERSITY_CORE" ]; then
     pip install -e "$PHASE_DIVERSITY_CORE"
 fi
-pip install -e .
 python -c "from phase_diversity_app.core_loader import div, core_version; print('   Core OK:', core_version(), div.__file__)"
 
 echo "⚛️  Node dependencies and frontend build..."
