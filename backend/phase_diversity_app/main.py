@@ -28,7 +28,7 @@ from . import compute
 from . import __version__
 from .core_loader import core_location, core_version
 from .jobs import JOB_ID_PATTERN, jobs
-from .updates import latest_release
+from .updates import latest_release, update_command
 
 logging.basicConfig(
     level=os.environ.get("PD_LOG_LEVEL", "INFO"),
@@ -458,6 +458,7 @@ async def version_info():
         "core_path": location["path"],
         "core_local_copy": location["local_copy"],
         "latest_app": latest,
+        "update_command": update_command(),
     }
 
 
