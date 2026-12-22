@@ -197,6 +197,8 @@ The core is imported **unmodified**: edits to its functions take effect in the w
   `compute.basis_fingerprint` identifies it (409 `basis_mismatch` otherwise). **Bump
   `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
   for a given configuration, mode signs included.
+  A continued run can fit more modes (`nb_modes` larger than `initial_phase`): its coefficients
+  are kept, the added modes start at zero. Fewer modes is refused (400).
 - On a circular pupil many eigen modes come in degenerate pairs (e.g. 20-21): fitting a number of
   modes that splits a pair makes the result depend on the core's convention inside the pair. The
   UI warns before the run and the API after it (Eric Gendron's decision), it is never blocked:

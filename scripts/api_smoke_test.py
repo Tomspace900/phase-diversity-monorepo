@@ -221,8 +221,8 @@ def test_search(api, images, truth, quick=False):
     st, js = post_json(f"{api}/api/search-phase", {**base, **flags, "nb_modes": UI_DEFAULT_CONFIG["Jmax"] + 1})
     check("nb_modes > Jmax -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
     cfg = dict(UI_DEFAULT_CONFIG, initial_phase=[0.0] * 10)
-    st, js = post_json(f"{api}/api/search-phase", {"images": images, "config": cfg, **flags, "nb_modes": 20})
-    check("nb_modes != len(initial_phase) -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
+    st, js = post_json(f"{api}/api/search-phase", {"images": images, "config": cfg, **flags, "nb_modes": 9})
+    check("nb_modes < len(initial_phase) -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
 
 
 def test_guards(api, data, images):
