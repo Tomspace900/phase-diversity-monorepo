@@ -16,7 +16,7 @@ Dépendances : uniquement la bibliothèque standard + numpy (+ 'websockets'
 pour l'étape 5, installé avec uvicorn[standard]). Aucune dépendance à 'requests'.
 
 Usage :
-    python docs/audit-2026-12/tools/api_smoke_test.py \
+    python scripts/api_smoke_test.py \
         --api http://127.0.0.1:8765 --data /tmp/pd-data [--quick]
 
 Code retour : 0 si toutes les vérifications "bloquantes" passent, 1 sinon.
@@ -221,8 +221,8 @@ def test_search(api, images, truth, quick=False):
     st, js = post_json(f"{api}/api/search-phase", {**base, **flags, "nb_modes": UI_DEFAULT_CONFIG["Jmax"] + 1})
     check("nb_modes > Jmax -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
     cfg = dict(UI_DEFAULT_CONFIG, initial_phase=[0.0] * 10)
-    st, js = post_json(f"{api}/api/search-phase", {"images": images, "config": cfg, **flags, "nb_modes": 20})
-    check("nb_modes != len(initial_phase) -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
+    st, js = post_json(f"{api}/api/search-phase", {"images": images, "config": cfg, **flags, "nb_modes": 9})
+    check("nb_modes < len(initial_phase) -> 400", st == 400, f"HTTP {st} {js.get('detail') if isinstance(js, dict) else js}")
 
 
 def test_guards(api, data, images):

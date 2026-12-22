@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "tsc && VITE_NO_BACKEND=1 vite build --outDir dist --emptyOutDir",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/((?!api/|ws/|docs|redoc|openapi\\.json).*)", "destination": "/index.html" }
+  ]
+}

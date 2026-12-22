@@ -19,7 +19,6 @@ from urllib.parse import urlsplit
 import numpy as np
 from astropy.io import fits
 from fastapi import FastAPI, File, UploadFile, WebSocket, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
@@ -174,8 +173,9 @@ class SearchPhaseRequest(BaseModel):
             "None = core default (10 for eigen/eigenfull/zernike, all points for zonal). "
             "Must not exceed the basis size (Jmax for eigen, Jmax-1 for zernike, nphi "
             "for eigenfull). The first 3 modes are tip, tilt and defocus. Ignored by "
-            "the zonal basis (400 if given). Mutually exclusive with a different-length "
-            "config.initial_phase."
+            "the zonal basis (400 if given). With config.initial_phase: None = its "
+            "length; a larger value adds modes starting from zero, a smaller one is "
+            "refused (400)."
         ),
     )
     force: bool = Field(
@@ -254,8 +254,6 @@ app = FastAPI(
 class JSONErrorMiddleware:
     """Unhandled errors (e.g. a response that cannot be serialised) become JSON 500s.
 
-    Added before the CORS middleware (when enabled) so that it runs inside it:
-    the 500 still carries the CORS headers, instead of a bare "Failed to fetch".
     Pure ASGI (not @app.middleware("http")): BaseHTTPMiddleware hides client
     disconnects from Request.is_disconnected(), which job cancellation uses.
     """
@@ -290,25 +288,14 @@ class JSONErrorMiddleware:
 # - Host check: only requests addressed to localhost are served, which blocks
 #   DNS-rebinding attacks (a web page making the browser call this server under
 #   another host name). PD_ALLOWED_HOSTS widens it (set by `--host`).
-# - No CORS by default: the UI is served by this same server (same origin), so
-#   other web sites cannot read the API's answers. PD_CORS_ORIGINS (comma
-#   separated) allows a separate dev frontend (VITE_API_URL).
+# - No CORS: the UI is served by this same server (same origin; in dev, through the
+#   Vite proxy), so other web sites cannot read the API's answers.
 LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 ALLOWED_HOSTS = [
     h.strip() for h in os.environ.get("PD_ALLOWED_HOSTS", "").split(",") if h.strip()
 ] or LOCAL_HOSTS
-CORS_ORIGINS = [
-    o.strip() for o in os.environ.get("PD_CORS_ORIGINS", "").split(",") if o.strip()
-]
 
 app.add_middleware(JSONErrorMiddleware)
-if CORS_ORIGINS:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=CORS_ORIGINS,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
@@ -674,7 +661,7 @@ async def websocket_logs(websocket: WebSocket):
 
 
 def _origin_allowed(origin: str) -> bool:
-    if origin in CORS_ORIGINS or "*" in ALLOWED_HOSTS:
+    if "*" in ALLOWED_HOSTS:
         return True
     hostname = urlsplit(origin).hostname or ""
     return hostname in {h.strip("[]") for h in ALLOWED_HOSTS}

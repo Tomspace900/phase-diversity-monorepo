@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Design Principles:**
 
-- ✅ **Simplicity over security** - No .env files, no CORS restrictions, no production complexity
+- ✅ **Simplicity over security** - No .env files, no accounts, no production complexity
 - ✅ **Flexibility over robustness** - Scientists need to experiment freely
 - ✅ **Transparency over polish** - Show all logs, expose all internals
 - ❌ **NOT for public deployment** - Runs locally or on trusted research networks
@@ -24,9 +24,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Tensions to know about (December 2026):** the revival added a few guards that go against
 these principles: a per-computation memory cap (`PD_MAX_MEMORY_GB`), Pydantic bounds on optical
-parameters, NaN/geometry checks on uploads, and the interception of the core's prompts. They
-protect a shared server; on a single-user local install they may be relaxed. How the tool is
-deployed (local, pip package, shared lab server) is **not decided yet** — don't assume either.
+parameters, NaN/geometry checks on uploads, and the confirmation (409) of suspicious configurations. They
+also protect the user's own machine; they may be relaxed if they get in the way.
+
+**Distribution (decided December 2026):** a pip package that each user runs on their own machine.
+There is no hosted backend. The Vercel project (root `frontend/`, `vercel.json`) only hosts the
+interface as a showcase, without a backend (`VITE_NO_BACKEND`); never make the app depend on it.
 
 ## People and decisions
 
@@ -41,8 +44,9 @@ deployed (local, pip package, shared lab server) is **not decided yet** — don'
 
 ## Git workflow
 
-- **`develop` is the integration branch**; start work branches from `develop`, not `main`
-  (`main` lags behind). Check `git log main..develop` before reviewing "the current state".
+- **`develop` is the integration branch**; start work branches from `develop` and
+  open pull requests to it. `develop` is merged into `main` with a merge commit (not squash).
+- **Release**: bump `__version__`, merge into `main`, push a `v*` tag (publishes to PyPI).
 - Commit messages: `[FEAT]`, `[FIX]`, `[UPDATE]`, `[REFACTOR]`, `[DOCS]` + short imperative summary.
 - The core is not in this repo: it is the `phase-diversity` pip package (repository
   `ricogendron/phase-diversity`). Core changes are pull requests there; to try an unreleased
@@ -54,7 +58,7 @@ This is a **scientific research tool** for phase diversity analysis in optical s
 
 ### Architecture
 
-- **Backend**: Stateless FastAPI (Python 3.13) - pure compute gateway
+- **Backend**: Stateless FastAPI (Python 3.11+) - pure compute gateway
 - **Frontend**: React with TypeScript - manages ALL state in IndexedDB
 - **Core Algorithm**: Pure Python package `phase-diversity` (`from phase_diversity import diversity`),
   a dependency in `pyproject.toml`
@@ -99,12 +103,10 @@ phase-diversity/
 │   │   ├── main.py            # Stateless REST API + WebSocket, serves static/
 │   │   ├── compute.py         # Opticsetup construction, results packaging, guards
 │   │   ├── jobs.py            # One worker process per computation, cancel, live logs
-│   │   ├── core_loader.py     # Imports the core package UNMODIFIED (Agg backend) + shims
-│   │   ├── core_prompts.py    # Turns the core's input() prompts into 409 confirmations
-│   │   ├── core_shims.py      # TEMPORARY: reproducible eigen basis until upstream fix
+│   │   ├── core_loader.py     # Imports the core package UNMODIFIED (Agg backend)
 │   │   ├── updates.py         # Latest release on PyPI (update notice)
 │   │   └── static/            # Built frontend (git-ignored, `npm run build`)
-│   └── tests/                 # Standalone test scripts (orientation, shims, Zernike thumbnails, fit criterion)
+│   └── tests/                 # Standalone test scripts (orientation, core integration, Zernike thumbnails, fit criterion)
 │
 ├── frontend/                   # React + TypeScript Frontend
 │   ├── src/
@@ -134,10 +136,12 @@ phase-diversity/
 ├── scripts/                   # Development automation
 │   ├── setup.sh              # .venv (app editable + core), npm ci, frontend build
 │   ├── dev.sh                # Start both servers
+│   ├── gen_synthetic_data.py # Test images with known aberrations
+│   ├── api_smoke_test.py     # API checks against a running backend
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
-└── docs/audit-2026-12/        # December 2026 revival audit, plan (00-synthese.md) and tools
+└── docs/audit-2026-12/        # December 2026 revival audit, plan and decisions (00-synthese.md)
 ```
 
 ## Technology Stack
@@ -152,14 +156,14 @@ Users: `pip install phase-diversity-app`, then `phase-diversity-app` (see README
 
 Contributors:
 
-1. `./scripts/setup.sh` - `.venv` with the app in editable mode + the core (PyPI, else GitHub
-   main, or `PHASE_DIVERSITY_CORE=<clone>`), `npm ci`, frontend build
+1. `./scripts/setup.sh` - `.venv` with the app in editable mode + the core (PyPI, or
+   `PHASE_DIVERSITY_CORE=<clone>`), `npm ci`, frontend build
 2. `./scripts/dev.sh` - Starts both servers: backend http://localhost:8000, frontend http://localhost:5173
-   (the frontend calls the API same-origin through the Vite proxy; `BACKEND_URL` / `VITE_API_URL` to change it)
+   (the frontend calls the API same-origin through the Vite proxy; `BACKEND_URL` to change its target)
 
 **Environment variables:** `PD_MAX_MEMORY_GB` (memory cap per computation, default 4),
 `PD_MAX_JOBS` (parallel computations, default 2), `BACKEND_URL` (Vite proxy target),
-`VITE_API_URL` (absolute API URL, empty = same origin), `DEV_HOST` (Vite listen address,
+`DEV_HOST` (Vite listen address,
 default `localhost`). The command's options set the `PD_*` ones.
 
 **Tests:**
@@ -168,10 +172,10 @@ default `localhost`). The command's options set the `PD_*` ones.
 cd frontend && npm test              # vitest (orientation guard, run tree, mode names)
 cd frontend && npm run check         # type-check + lint (0 warnings) + prettier
 MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in .venv
-MPLBACKEND=Agg python backend/tests/test_core_shims.py
+MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
-python docs/audit-2026-12/tools/api_smoke_test.py            # against a running backend
+python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
 ## Core Algorithm (pip package `phase-diversity`)
@@ -181,26 +185,26 @@ installed as the `phase-diversity` package (imported as `phase_diversity`). `pyp
 pins a range (`>=0.1,<0.2`): the interface reads `Opticsetup` internals, so the upper bound is
 raised only after testing a new core release.
 
-> ⚠️ **While `core_shims.py` exists, edits to `make_modal_basis` / `make_full_modal_basis` in
-> `diversity.py` have NO effect in the web app** (the shim replaces them at import). Tell any
-> scientist editing those functions. An upstream PR (branch
-> `reproducible-basis-and-noninteractive-mode`) brings the reproducible basis, an
-> `interactive=False` mode and the fit criterion (`self.chi2`, `self.nfree`); once released,
-> delete `core_shims.py`, bump the shim version in the fingerprint, replace `core_prompts.py`
-> with the upstream option and read the χ² from the core.
-
-The core is imported **unmodified**:
+The core is imported **unmodified**: edits to its functions take effect in the web app.
 
 - **`core_loader.py`** selects the non-interactive `Agg` matplotlib backend before the core
-  imports pyplot, imports `phase_diversity`, and applies the shims. Every backend module, worker
-  process and tool imports the core through it: `from phase_diversity_app.core_loader import div`.
-- **`core_prompts.py`** routes the core's `input()` confirmation prompts: the API
-  answers 409 `confirmation_required` and the UI offers "Run anyway" (`force: true`). To be
-  replaced by the non-interactive option upstream.
-- **`core_shims.py`** (temporary) makes the `eigen` basis reproducible
-  (`eigsh` without `v0` gives sign-flipped modes between calls) so that "Continue from run"
-  re-injects coefficients into the same basis (`basis_fingerprint`, 409 `basis_mismatch`).
-  To be removed once the upstream fix is released.
+  imports pyplot, and imports `phase_diversity`. Every backend module, worker process and tool
+  imports the core through it: `from phase_diversity_app.core_loader import div`.
+- **Confirmations**: `Opticsetup` is built with `interactive=False, assume_yes=force`. Its
+  `ConfirmationRequired` becomes a 409 `confirmation_required` and the UI offers "Run anyway"
+  (`force: true`); the confirmed messages are read from `opticsetup.warnings`.
+- **"Continue from run"** re-injects coefficients, which needs the same modal basis:
+  `compute.basis_fingerprint` identifies it (409 `basis_mismatch` otherwise). **Bump
+  `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
+  for a given configuration, mode signs included.
+  A continued run can fit more modes (`nb_modes` larger than `initial_phase`): its coefficients
+  are kept, the added modes start at zero. Fewer modes is refused (400).
+- On a circular pupil many eigen modes come in degenerate pairs (e.g. 20-21): fitting a number of
+  modes that splits a pair makes the result depend on the core's convention inside the pair. The
+  UI warns before the run and the API after it (Eric Gendron's decision), it is never blocked:
+  `compute.pair_splitting_mode_counts`, `config_info.pair_splitting_modes`.
+- A fit on aberrant input may never converge: no timeout (Eric Gendron's decision), the user
+  cancels it.
 
 **Update the core:** `pip install -U phase-diversity` in `.venv` (within the pinned range), or
 `PHASE_DIVERSITY_CORE=<clone> ./scripts/setup.sh` for an unreleased version; restart the backend.
@@ -301,8 +305,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - Fit criterion (run comparison): the quantity `search_phase` minimises, lmfit's
   χ² = Σ w·(data − model)² over all pixels, w = `opt.weight` after the search (None → 1,
   1/variance with `estimate_snr`, 0 above `saturation_limit`); the UI shows the reduced χ² =
-  χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, computed
-  in **one place**, `compute.search_criterion` (temporary until the core exposes it). Runs are
+  χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, read
+  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. Runs are
   only compared (Δ%, improved/degraded) with the same weighting; runs without it show "n/a" —
   never substitute another metric.
 - Fitted modes: 10 by default (`nb_modes`), mode 1-3 = tip, tilt, defocus; in the `zernike`

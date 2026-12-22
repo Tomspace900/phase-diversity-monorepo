@@ -598,7 +598,8 @@ export const validateSaturationLimit = (
 export const validateNbModes = (
   value: number | null,
   basisSize?: number,
-  basis?: string
+  basis?: string,
+  continuedModes?: number
 ): ValidationResult => {
   const sizeText = basisSize !== undefined ? ` (basis size: ${basisSize})` : "";
   if (value === null) {
@@ -607,7 +608,9 @@ export const validateNbModes = (
       helperText:
         basis === "zonal"
           ? "Zonal basis: every pupil point is fitted"
-          : `Empty = core default (10 modes)${sizeText}`,
+          : continuedModes !== undefined
+            ? `Empty = same as the continued run (${continuedModes} modes)${sizeText}`
+            : `Empty = core default (10 modes)${sizeText}`,
     };
   }
   if (basis === "zonal") {
@@ -630,6 +633,18 @@ export const validateNbModes = (
     return {
       isValid: false,
       error: `Cannot exceed the basis size (${basisSize}); increase Jmax in the setup`,
+    };
+  }
+  if (continuedModes !== undefined && value < continuedModes) {
+    return {
+      isValid: false,
+      error: `At least ${continuedModes} modes, as in the continued run; reset to the initial setup to fit fewer`,
+    };
+  }
+  if (continuedModes !== undefined && value > continuedModes) {
+    return {
+      isValid: true,
+      helperText: `${value} modes fitted: ${continuedModes} from the continued run, ${value - continuedModes} added starting at zero${sizeText}`,
     };
   }
   return { isValid: true, helperText: `${value} modes fitted${sizeText}` };

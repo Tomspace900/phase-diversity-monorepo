@@ -1,12 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_URL?: string;
-  readonly DEV: boolean;
-  readonly PROD: boolean;
-  readonly MODE: string;
-}
-
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
+  /** Set by vercel.json: the interface is hosted without a backend */
+  readonly VITE_NO_BACKEND?: string;
 }

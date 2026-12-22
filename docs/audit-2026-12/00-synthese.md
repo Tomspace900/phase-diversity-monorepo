@@ -8,7 +8,7 @@ Synthèse des 4 audits (agents parallèles) réalisés le 2026-12-20 sur la bran
 | [02-code-review.md](02-code-review.md) | Revue de code générale |
 | [03-tests-fonctionnels.md](03-tests-fonctionnels.md) | Tests fonctionnels réels (API + Playwright) |
 | [04-ui-ux.md](04-ui-ux.md) + [patch](04-ui-quickwins.patch) + [captures](screenshots/) | Audit UI/UX et quick wins prototypés (patch **non appliqué**) |
-| [tools/](tools/) | Générateur de données synthétiques + smoke test API (graine d'une suite de tests) |
+| [scripts/](../../scripts/) (à l'origine `tools/`) | Générateur de données synthétiques + smoke test API (graine d'une suite de tests) |
 
 ## Verdict global
 

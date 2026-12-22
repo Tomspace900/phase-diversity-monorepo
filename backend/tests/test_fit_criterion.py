@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Checks of compute.search_criterion: the fit criterion returned by the API is
-exactly what the core's lmfit minimises at convergence.
+Checks of compute.search_criterion: the fit criterion returned by the API (read
+from the core's chi2 / nfree) is exactly what lmfit minimises at convergence.
 
 The core's lmfit is wrapped (not modified): every model evaluation is recorded
 with sum(w * (data - model)^2), w being the array lmfit receives, and the value
@@ -37,7 +37,7 @@ FLAGS = dict(defoc_z_flag=False, focscale_flag=False, optax_flag=True, amplitude
 
 def synthetic_images(N=64):
     spec = importlib.util.spec_from_file_location(
-        "gen_synthetic_data", ROOT / "docs/audit-2026-12/tools/gen_synthetic_data.py")
+        "gen_synthetic_data", ROOT / "scripts/gen_synthetic_data.py")
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     imgs, _ = gen.simulate(div, zer, N, [-0.01, 0.01], gen.TRUTH_ZERNIKE_NM, seed=1)
@@ -55,7 +55,8 @@ def run_with_lmfit_probe(images, **overrides):
 
         def recording_model(xx, a):
             m = fmodel(xx, a)
-            evals[np.asarray(a, float).tobytes()] = float(np.sum(ww * (y - m) ** 2))
+            d = y - m
+            evals[np.asarray(a, float).tobytes()] = float(np.sum(ww * d * d))  # as lmfit
             return m
 
         out = real_lmfit(recording_model, x, coeffs, data, w=w, fit=fit, **kw)

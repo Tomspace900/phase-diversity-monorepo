@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PhaseResults } from "../types/session";
-import { modeNmRms, nollIndexOfMode, zernikeName, zernikeOrders } from "./runMetrics";
+import type { ConfigInfo, PhaseResults } from "../types/session";
+import {
+  modeNmRms,
+  nollIndexOfMode,
+  pairSplitWarning,
+  zernikeName,
+  zernikeOrders,
+} from "./runMetrics";
 
 describe("Zernike naming (Noll, as the core's zernike.zer)", () => {
   it("computes (n, m) like zernike.zer", () => {
@@ -27,6 +33,16 @@ describe("Zernike naming (Noll, as the core's zernike.zer)", () => {
     expect(nollIndexOfMode(1, "zernike")).toBe(2);
     expect(nollIndexOfMode(3, "zernike")).toBe(4);
     expect(nollIndexOfMode(1, "eigen")).toBeNull();
+  });
+});
+
+describe("equivalent mode pairs", () => {
+  const info = { pair_splitting_modes: [8, 20] } as unknown as ConfigInfo;
+
+  it("warns only when the number of modes separates a pair", () => {
+    expect(pairSplitWarning(20, info)).toContain("Prefer 19 or 21 modes");
+    expect(pairSplitWarning(10, info)).toBeNull();
+    expect(pairSplitWarning(20, undefined)).toBeNull();
   });
 });
 

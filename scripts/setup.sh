@@ -22,12 +22,10 @@ source .venv/bin/activate
 pip install --upgrade pip
 
 # The core: PHASE_DIVERSITY_CORE can point to a local clone of Eric's repository
-# (installed editable, to try unreleased changes); otherwise the released package
-# from PyPI, or GitHub main until the first PyPI release exists.
+# (installed editable, to try unreleased changes); otherwise the released package,
+# installed from PyPI as a dependency of the app.
 if [ -n "$PHASE_DIVERSITY_CORE" ]; then
     pip install -e "$PHASE_DIVERSITY_CORE"
-elif ! pip install "phase-diversity>=0.1,<0.2"; then
-    pip install "phase-diversity @ git+https://github.com/ricogendron/phase-diversity.git"
 fi
 pip install -e .
 python -c "from phase_diversity_app.core_loader import div, core_version; print('   Core OK:', core_version(), div.__file__)"

@@ -113,19 +113,13 @@ backend/phase_diversity_app/   Python package (published as phase-diversity-app)
   compute.py      preview / phase search on top of the core's Opticsetup
   jobs.py         one worker process per computation, cancellation, live logs
   core_loader.py  imports the core (phase_diversity) with matplotlib's Agg backend
-  core_prompts.py turns the core's input() confirmations into a 409 / "Run anyway"
-  core_shims.py   temporary: reproducible eigen / eigenfull bases (see below)
   updates.py      latest release on PyPI
   static/         built frontend (git-ignored, produced by `npm run build`)
 backend/tests/    standalone test scripts (python backend/tests/<file>.py)
 frontend/         React + TypeScript + Vite + Tailwind + Plotly
-docs/audit-2026-12/  audit reports; tools/ = synthetic data generator + API smoke test
+scripts/          setup, dev servers, synthetic data generator, API smoke test
+docs/audit-2026-12/  audit reports
 ```
-
-`core_loader.py` also applies `core_shims.py`, a temporary workaround that makes
-the `eigen` / `eigenfull` modal bases reproducible (fixed ARPACK start vector,
-canonical signs and degenerate pairs) without editing the core. Remove it once a
-core release includes a reproducible eigen basis.
 
 The interface reads internals of the core's `Opticsetup` (`compute.py`): a new
 core release can break it. Hence the upper bound on `phase-diversity` in
@@ -135,11 +129,11 @@ core release can break it. Hence the upper bound on `phase-diversity` in
 
 ```bash
 .venv/bin/phase-diversity-app --no-browser &
-python docs/audit-2026-12/tools/gen_synthetic_data.py --out /tmp/pd-data
-python docs/audit-2026-12/tools/api_smoke_test.py --data /tmp/pd-data --quick
+python scripts/gen_synthetic_data.py --out /tmp/pd-data
+python scripts/api_smoke_test.py --data /tmp/pd-data --quick
 cd frontend && npm test                         # vitest: display orientation guard
 python backend/tests/test_orientation.py        # core figures vs UI convention (+ fixture)
-python backend/tests/test_core_shims.py         # reproducible eigen basis
+python backend/tests/test_core_integration.py   # reproducible bases, confirmations
 python backend/tests/test_fit_criterion.py      # chi2 identical to lmfit's
 python backend/tests/test_zernike_modes.py
 ```
@@ -159,8 +153,6 @@ macOS (Python 3.11 and 3.13) and runs this test against it.
 
 - `PD_MAX_JOBS`, `PD_MAX_MEMORY_GB`, `PD_NO_UPDATE_CHECK`, `PD_LOG_LEVEL`
 - `PD_ALLOWED_HOSTS`: host names the server answers to (default: localhost only)
-- `PD_CORS_ORIGINS`: origins allowed to call the API from another address (a
-  separate dev frontend using `VITE_API_URL`); none by default
 - `PD_MP_START_METHOD`: `forkserver` (default) or `spawn`
 
 ## Credits

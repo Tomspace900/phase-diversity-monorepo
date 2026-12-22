@@ -16,6 +16,8 @@ import { CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Label } from "../ui/label";
 import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
+import { hasPupilChanged } from "../../lib/configUtils";
+import { pairSplitWarning } from "../../lib/runMetrics";
 import { validateNbModes, validateSaturationLimit } from "../../utils/validation";
 import ParamInput from "../common/ParamInput";
 import { LogScaleSlider } from "./LogScaleSlider";
@@ -65,6 +67,8 @@ const PRESETS = {
   },
 } satisfies Record<string, FitSwitches>;
 
+const DEFAULT_NB_MODES = 10; // core default (Opticsetup.phase)
+
 interface ConfigPanelProps {
   hasContinuation: boolean;
 }
@@ -79,6 +83,10 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
     isAnalysisLoading: isLoading,
   } = useSession();
   const [flags, setFlags] = useState<SearchFlags>(DEFAULT_SEARCH_FLAGS);
+  const [continuedNbModes, setContinuedNbModes] = useState<{
+    runId: string | undefined;
+    value: number | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The algorithm asked for a confirmation (HTTP 409): its warnings, until "Run anyway"
   const [confirmation, setConfirmation] = useState<string[] | null>(null);
@@ -98,17 +106,19 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
           ? config.Jmax - 1
           : config.Jmax
         : undefined;
-  // When continuing a run, the number of modes is that of the continued phase vector
+  // A continued run keeps its modes by default; more can be added, starting at zero. The
+  // number typed is tied to that run, so that continuing another one starts from its own.
   const continuedModes = config?.initial_phase?.length;
+  const continuedRunId = config?.continued_from_run_id;
+  const nbModes =
+    continuedModes === undefined
+      ? (flags.nb_modes ?? null)
+      : continuedNbModes?.runId === continuedRunId
+        ? (continuedNbModes?.value ?? null)
+        : null;
   const nbModesValidation = useMemo(
-    () =>
-      continuedModes !== undefined
-        ? {
-            isValid: true,
-            helperText: `${continuedModes} modes (continued run). Reset to the initial setup to change it.`,
-          }
-        : validateNbModes(flags.nb_modes ?? null, basisSize, config?.basis),
-    [continuedModes, flags.nb_modes, basisSize, config?.basis]
+    () => validateNbModes(nbModes, basisSize, config?.basis, continuedModes),
+    [nbModes, basisSize, config?.basis, continuedModes]
   );
 
   const dataMax = useMemo(() => {
@@ -145,9 +155,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
       return;
     }
     try {
-      // A continued run fits as many modes as its initial phase vector
-      const runFlags = continuedModes !== undefined ? { ...flags, nb_modes: null } : flags;
-      await runAnalysis(runFlags, { force });
+      await runAnalysis({ ...flags, nb_modes: nbModes }, { force });
     } catch (err) {
       if (err instanceof ApiError && err.code === "confirmation_required") {
         setConfirmation(err.warnings.length > 0 ? err.warnings : [err.message]);
@@ -177,6 +185,24 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
   const applyPreset = (preset: keyof typeof PRESETS) => {
     setFlags((prev) => ({ ...prev, ...PRESETS[preset] }));
   };
+
+  // Known only if the last preview was made with the current setup (the backend also warns
+  // after the run)
+  const lastPreview = currentSession?.lastPreview;
+  const pairWarning = useMemo(
+    () =>
+      flags.phase_flag &&
+      lastPreview &&
+      config &&
+      lastPreview.config.basis === config.basis &&
+      !hasPupilChanged(lastPreview.config, config)
+        ? pairSplitWarning(
+            nbModes ?? continuedModes ?? DEFAULT_NB_MODES,
+            lastPreview.preview.config_info
+          )
+        : null,
+    [flags.phase_flag, nbModes, continuedModes, lastPreview, config]
+  );
 
   // Contextual warnings
   const warnings = useMemo(() => {
@@ -353,23 +379,34 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({ hasContinuation }) => 
           {/* Number of fitted modes (length of the core's phase vector) */}
           <ParamInput
             label="Fitted Phase Modes"
-            value={continuedModes ?? flags.nb_modes ?? ""}
+            value={nbModes ?? ""}
             optional
-            disabled={continuedModes !== undefined || !flags.phase_flag}
-            onChange={(val) =>
-              setFlags((prev) => ({
-                ...prev,
-                nb_modes: typeof val === "number" ? val : null,
-              }))
-            }
+            disabled={!flags.phase_flag}
+            onChange={(val) => {
+              const value = typeof val === "number" ? val : null;
+              if (continuedModes !== undefined) {
+                setContinuedNbModes({ runId: continuedRunId, value });
+              } else {
+                setFlags((prev) => ({ ...prev, nb_modes: value }));
+              }
+            }}
             type="number"
             step={1}
-            min={3}
+            min={continuedModes ?? 3}
             max={basisSize}
-            placeholder="10 (core default)"
-            tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10). Cannot exceed the basis size (Jmax, set in the setup)."
+            placeholder={
+              continuedModes !== undefined
+                ? `${continuedModes} (continued run)`
+                : `${DEFAULT_NB_MODES} (core default)`
+            }
+            tooltip="Number of phase modes fitted by the algorithm (the first three are tip, tilt and defocus). Leave empty for the core default (10), or for the number of modes of the run being continued: a larger number keeps its coefficients and adds modes starting at zero. Cannot exceed the basis size (Jmax, set in the setup)."
             validation={nbModesValidation}
           />
+          {pairWarning && (
+            <Alert variant="warning" size="sm">
+              <p className="text-xs">{pairWarning}</p>
+            </Alert>
+          )}
 
           {/* Saturation management (core search_phase saturation_limit) */}
           <ParamInput

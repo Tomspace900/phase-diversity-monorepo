@@ -1,4 +1,4 @@
-import type { AnalysisRun, PhaseResults } from "../types/session";
+import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
 
@@ -87,6 +87,13 @@ export const modeName = (mode: number, basis: string): string => {
   const noll = nollIndexOfMode(mode, basis);
   return noll !== null ? `Z${noll} · ${zernikeName(noll)}` : modeLabel(mode);
 };
+
+/** Warning when fitting n modes keeps only one mode of an equivalent pair, else null */
+export const pairSplitWarning = (n: number, info: ConfigInfo | undefined): string | null =>
+  info?.pair_splitting_modes?.includes(n)
+    ? `Modes ${n} and ${n + 1} are an equivalent pair: fitting only mode ${n} makes the result ` +
+      `depend on an arbitrary choice. Prefer ${n - 1} or ${n + 1} modes.`
+    : null;
 
 /** Modes 1-3 (tip, tilt, defocus) are shown with the core's own Zernike normalisation */
 export const CORE_NORMALISED_MODES = 3;
