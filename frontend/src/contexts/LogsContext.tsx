@@ -1,191 +1,69 @@
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { connectLogsWebSocket } from "../api";
-import { type LogEntry, type LogsContextType } from "../types/logs";
+import { LogCapture } from "../lib/logCapture";
+
+interface LogsContextType {
+  /** Lines of the running analysis, stored with the run at its end */
+  capture: LogCapture;
+  /** Lines of the preview of Configure, stored with it */
+  previewCapture: LogCapture;
+}
 
 const LogsContext = createContext<LogsContextType | undefined>(undefined);
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const useLogs = (): LogsContextType => {
   const context = useContext(LogsContext);
-  if (!context) {
-    throw new Error("useLogs must be used within LogsProvider");
-  }
+  if (!context) throw new Error("useLogs must be used within LogsProvider");
   return context;
 };
 
-interface LogsProviderProps {
-  children: ReactNode;
-}
+const MAX_RETRY_MS = 30000;
 
-export const LogsProvider: React.FC<LogsProviderProps> = ({ children }) => {
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [wsConnected, setWsConnected] = useState(false);
-
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const reconnectAttemptsRef = useRef(0);
-  const isConnectingRef = useRef(false);
-  const isOpenRef = useRef(isOpen);
-
-  // Keep ref in sync with state
-  useEffect(() => {
-    isOpenRef.current = isOpen;
-  }, [isOpen]);
-
-  const parseLogMessage = (rawMessage: string): LogEntry => {
-    const id = `${Date.now()}-${Math.random()}`;
-
-    // Expected format from backend: "2025-10-22 10:27:38,618|message"
-    const [timestampStr, ...messageParts] = rawMessage.split("|");
-    let message = messageParts.join("|").trim();
-
-    // Strip ANSI color codes (e.g., [32m, [0m, [1;31m, etc.)
+/** Format of the backend: "2026-12-22 10:27:38,618|message" */
+const messageOf = (raw: string): string =>
+  raw
+    .slice(raw.indexOf("|") + 1)
+    // Only the end is trimmed: the core aligns its tables with leading spaces
+    .trimEnd()
     // eslint-disable-next-line no-control-regex
-    message = message.replace(/\x1b\[[0-9;]*m/g, "");
+    .replace(/\x1b\[[0-9;]*m/g, "");
 
-    let timestamp = new Date().toISOString();
-
-    if (timestampStr) {
-      try {
-        // Convert "2025-10-22 10:27:38,618" to ISO
-        const cleanedTimestamp = timestampStr.trim().replace(",", ".");
-        const date = new Date(cleanedTimestamp);
-        if (!isNaN(date.getTime())) {
-          timestamp = date.toISOString();
-        }
-      } catch {
-        // Keep default timestamp
-      }
-    }
-
-    return { id, timestamp, message };
-  };
-
-  const handleMessage = (rawMessage: string) => {
-    const logEntry = parseLogMessage(rawMessage);
-
-    // Skip empty messages
-    if (!logEntry.message || logEntry.message.trim() === "") {
-      return;
-    }
-
-    setLogs((prev) => [...prev, logEntry]);
-
-    // Use ref to get current value of isOpen (avoids closure issue)
-    if (!isOpenRef.current) {
-      setUnreadCount((prev) => prev + 1);
-    }
-  };
+export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [value] = useState(() => ({
+    capture: new LogCapture(),
+    previewCapture: new LogCapture(),
+  }));
 
   useEffect(() => {
-    const connectWebSocket = () => {
-      // Prevent multiple simultaneous connection attempts
-      if (isConnectingRef.current) {
-        return;
-      }
+    if (import.meta.env.VITE_NO_BACKEND) return;
+    let socket: WebSocket;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    let isStopped = false;
 
-      // Clear any pending reconnection timeout
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-
-      isConnectingRef.current = true;
-
-      try {
-        const ws = connectLogsWebSocket(handleMessage);
-        wsRef.current = ws;
-
-        ws.addEventListener("open", () => {
-          setWsConnected(true);
-          isConnectingRef.current = false;
-          reconnectAttemptsRef.current = 0; // Reset attempts on successful connection
-        });
-
-        ws.addEventListener("close", () => {
-          setWsConnected(false);
-          isConnectingRef.current = false;
-
-          // Exponential backoff: 1s, 2s, 4s, 8s, max 30s
-          const backoffDelay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000);
-          reconnectAttemptsRef.current++;
-
-          reconnectTimeoutRef.current = setTimeout(() => {
-            connectWebSocket();
-          }, backoffDelay);
-        });
-
-        ws.addEventListener("error", () => {
-          setWsConnected(false);
-          isConnectingRef.current = false;
-        });
-      } catch (_error) {
-        setWsConnected(false);
-        isConnectingRef.current = false;
-      }
+    const connect = () => {
+      socket = connectLogsWebSocket((raw) => {
+        const message = messageOf(raw);
+        if (!message.trim()) return;
+        value.capture.push(message);
+        value.previewCapture.push(message);
+      });
+      socket.addEventListener("open", () => (attempts = 0));
+      socket.addEventListener("close", () => {
+        if (isStopped) return;
+        timer = setTimeout(connect, Math.min(1000 * 2 ** attempts, MAX_RETRY_MS));
+        attempts++;
+      });
     };
-
-    connectWebSocket();
+    connect();
 
     return () => {
-      // Cleanup: close WebSocket and cancel reconnection
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
+      isStopped = true;
+      clearTimeout(timer);
+      socket.close();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [value]);
 
-  const toggleDrawer = () => {
-    setIsOpen((prev) => {
-      // If we're opening the drawer (prev was false, now true), reset unread count
-      if (!prev) {
-        setUnreadCount(0);
-      }
-      return !prev;
-    });
-  };
-
-  const openDrawer = () => {
-    setIsOpen(true);
-    setUnreadCount(0);
-  };
-
-  const closeDrawer = () => {
-    setIsOpen(false);
-  };
-
-  const clearLogs = () => {
-    setLogs([]);
-    setUnreadCount(0);
-  };
-
-  return (
-    <LogsContext.Provider
-      value={{
-        logs,
-        isOpen,
-        unreadCount,
-        wsConnected,
-        toggleDrawer,
-        openDrawer,
-        closeDrawer,
-        clearLogs,
-      }}
-    >
-      {children}
-    </LogsContext.Provider>
-  );
+  return <LogsContext.Provider value={value}>{children}</LogsContext.Provider>;
 };

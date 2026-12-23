@@ -1,189 +1,94 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
-import { cn } from "@/lib/utils";
-import { useSession } from "@/contexts/SessionContext";
-import { useLogs } from "@/contexts/LogsContext";
-import { Badge } from "@/components/ui/badge";
 import React from "react";
-import { getCurrentSessionStatus } from "@/components/common";
-import { WORKFLOW_STEPS, WORKFLOW_ORDER, type AccentColor } from "@/constants/workflow";
-import { FavoritesManager } from "@/components/setup";
-import { ArrowRight01Icon, ComputerTerminal01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Link, useLocation } from "react-router-dom";
+import { focusRingInset } from "@/components/kit/styles";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { useSession } from "@/contexts/SessionContext";
+import { useSetup } from "@/contexts/SetupContext";
+import { MIN_IMAGES } from "@/lib/dataset";
+import { toCorrect } from "@/lib/setupFields";
+import { cn } from "@/lib/utils";
 
-const colorStyles: Record<
-  AccentColor,
-  {
-    backgroundGradient: string;
-    titleGradient: string;
-    iconBg: string;
-    iconBorder: string;
-    iconText: string;
-  }
-> = {
-  green: {
-    backgroundGradient: "bg-gradient-to-br from-accent-green/15 via-accent-green/5 to-background",
-    titleGradient: "bg-gradient-to-r from-accent-green to-primary bg-clip-text text-transparent",
-    iconBg: "bg-accent-green/10 hover:bg-accent-green/10",
-    iconBorder: "border-accent-green/20",
-    iconText: "text-accent-green",
-  },
-  cyan: {
-    backgroundGradient: "bg-gradient-to-br from-accent-cyan/15 via-accent-cyan/5 to-background",
-    titleGradient: "bg-gradient-to-r from-accent-cyan to-primary bg-clip-text text-transparent",
-    iconBg: "bg-accent-cyan/10 hover:bg-accent-cyan/10",
-    iconBorder: "border-accent-cyan/20",
-    iconText: "text-accent-cyan",
-  },
-  purple: {
-    backgroundGradient: "bg-gradient-to-br from-accent-purple/15 via-accent-purple/5 to-background",
-    titleGradient: "bg-gradient-to-r from-accent-purple to-primary bg-clip-text text-transparent",
-    iconBg: "bg-accent-purple/10 hover:bg-accent-purple/10",
-    iconBorder: "border-accent-purple/20",
-    iconText: "text-accent-purple",
-  },
-  pink: {
-    backgroundGradient: "bg-gradient-to-br from-accent-pink/15 via-accent-pink/5 to-background",
-    titleGradient: "bg-gradient-to-r from-accent-pink to-primary bg-clip-text text-transparent",
-    iconBg: "bg-accent-pink/10 hover:bg-accent-pink/10",
-    iconBorder: "border-accent-pink/20",
-    iconText: "text-accent-pink",
-  },
-  orange: {
-    backgroundGradient: "bg-gradient-to-br from-accent-orange/15 via-accent-orange/5 to-background",
-    titleGradient: "bg-gradient-to-r from-accent-orange to-primary bg-clip-text text-transparent",
-    iconBg: "bg-accent-orange/10 hover:bg-accent-orange/10",
-    iconBorder: "border-accent-orange/20",
-    iconText: "text-accent-orange",
-  },
-};
+const itemClass = cn(
+  "flex shrink-0 cursor-pointer items-center px-4 font-medium whitespace-nowrap hover:bg-muted",
+  focusRingInset
+);
+const activeClass =
+  "bg-primary text-primary-foreground hover:bg-primary focus-visible:-outline-offset-4 focus-visible:outline-primary-foreground";
 
-export function Header() {
-  const location = useLocation();
-  const navigate = useNavigate();
+const STEPS = [
+  { path: "/", label: "Sessions" },
+  { path: "/upload", label: "Upload" },
+  { path: "/setup", label: "Configure" },
+  { path: "/search", label: "Search" },
+];
+
+export const Header: React.FC = () => {
+  const { pathname } = useLocation();
   const { currentSession } = useSession();
-  const { toggleDrawer, unreadCount } = useLogs();
+  const { check } = useSetup();
 
-  const currentPath = location.pathname;
-  const currentStep = WORKFLOW_STEPS[currentPath];
-
-  const isWorkflowPath = (WORKFLOW_ORDER as readonly string[]).includes(currentPath);
-  const isOtherStepPath = (currentPath === "/" || currentPath === "/about") && currentStep;
-
-  const styles = currentStep ? colorStyles[currentStep.color] : null;
-
-  const canAccessStep = (path: string): boolean => {
-    const status = getCurrentSessionStatus(currentSession);
-    if (!currentSession && path !== "/" && path !== "/about") return false;
-    if (path === "/" || path === "/about") return true;
-    if (path === "/upload") return true;
-    if (path === "/setup") return status !== "needs-images";
-    if (path === "/search") return status !== "needs-images" && status !== "error";
-    return false;
+  /** Why a step cannot be opened, null if it can */
+  const blockedBy = (path: string): string | null => {
+    if (path === "/") return null;
+    if (!currentSession) return "Open a session first";
+    if (path === "/upload") return null;
+    if ((currentSession.images?.images.length ?? 0) < MIN_IMAGES)
+      return `${MIN_IMAGES} images needed at least`;
+    if (path === "/search" && check && check.refusedCount > 0)
+      return `${toCorrect(check.refusedCount)} in Configure`;
+    return null;
   };
 
   return (
-    <header
-      className={cn(
-        "supports-[backdrop-filter]:bg-background/70 sticky top-0 z-50 border-b backdrop-blur",
-        styles ? styles.backgroundGradient : "bg-card/50"
-      )}
-    >
-      <div className="px-4 py-3">
-        <nav className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Link to="/" className="group flex shrink-0 items-center gap-2">
-              <div className="bg-primary/10 border-primary/20 group-hover:bg-primary/20 rounded-lg border p-1.5 transition-colors">
-                <img src="/logo.png" alt="Logo" className="h-5 w-5" />
-              </div>
-              <h1 className="text-primary text-lg font-semibold">Phase Diversity</h1>
-            </Link>
+    <header className="border-rule bg-background flex h-14 shrink-0 items-stretch border-b text-[14px] leading-[1.4]">
+      <h1 className="font-display flex w-[264px] shrink-0 items-center px-4 text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap">
+        Phase Diversity
+      </h1>
 
-            <HugeiconsIcon
-              icon={ArrowRight01Icon}
-              className="text-muted-foreground h-4 w-4 shrink-0"
-            />
+      <nav aria-label="Steps" className="flex shrink-0 items-stretch">
+        {STEPS.map(({ path, label }) => {
+          const isCurrent = path === pathname;
+          const reason = isCurrent ? null : blockedBy(path);
 
-            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-              {isWorkflowPath ? (
-                <>
-                  {WORKFLOW_ORDER.map((path, index) => {
-                    const step = WORKFLOW_STEPS[path];
-                    if (!step) return null;
-
-                    const isCurrentStep = path === currentPath;
-                    const isAccessible = canAccessStep(path);
-
-                    return (
-                      <React.Fragment key={path}>
-                        {index > 0 && (
-                          <HugeiconsIcon
-                            icon={ArrowRight01Icon}
-                            className="text-muted-foreground/50 h-3.5 w-3.5 shrink-0"
-                          />
-                        )}
-                        <Button
-                          variant={isCurrentStep ? "default" : "ghost"}
-                          color={isCurrentStep ? step.color : "muted"}
-                          size="sm"
-                          icon={step.icon}
-                          disabled={!isAccessible}
-                          onClick={() => isAccessible && navigate(path)}
-                        >
-                          {step.shortTitle}
-                        </Button>
-                      </React.Fragment>
-                    );
-                  })}
-                </>
-              ) : isOtherStepPath ? (
-                <Button
-                  variant="default"
-                  color={currentStep.color}
-                  size="sm"
-                  icon={currentStep.icon}
-                >
-                  {currentStep.shortTitle}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <FavoritesManager iconOnly />
-            {WORKFLOW_STEPS["/about"] && (
-              <Button
-                variant="icon"
-                size="md"
-                color="secondary"
-                onClick={() => navigate("/about")}
-                title={WORKFLOW_STEPS["/about"].title}
-                icon={WORKFLOW_STEPS["/about"].icon}
-              />
-            )}
-            <Button
-              variant="icon"
-              size="md"
-              color="secondary"
-              onClick={toggleDrawer}
-              className="relative"
-              title="Backend Logs"
-              icon={ComputerTerminal01Icon}
+          return reason === null ? (
+            <Link
+              key={path}
+              to={path}
+              aria-current={isCurrent ? "page" : undefined}
+              className={cn(itemClass, "px-[22px]", isCurrent && activeClass)}
             >
-              {unreadCount > 0 && (
-                <Badge
-                  variant="error"
-                  className="absolute top-0 right-0 h-3.5 min-w-3.5 px-1 text-[8px] font-semibold"
-                >
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </Badge>
-              )}
-            </Button>
-            <ThemeSwitcher />
-          </div>
-        </nav>
+              {label}
+            </Link>
+          ) : (
+            <span
+              key={path}
+              role="link"
+              aria-disabled="true"
+              title={reason}
+              className="text-disabled flex shrink-0 items-center px-[22px] font-medium"
+            >
+              {label}
+            </span>
+          );
+        })}
+      </nav>
+
+      <div className="flex min-w-0 flex-1 items-center justify-end px-4">
+        {currentSession && (
+          <span className="text-muted-foreground truncate" title={currentSession.name}>
+            Session: {currentSession.name}
+          </span>
+        )}
       </div>
+
+      <Link
+        to="/about"
+        aria-current={pathname === "/about" ? "page" : undefined}
+        className={cn(itemClass, pathname === "/about" && activeClass)}
+      >
+        About
+      </Link>
+      <ThemeSwitcher className={itemClass} />
     </header>
   );
-}
+};

@@ -1,39 +1,43 @@
 import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
+import { chi2Text, signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
 
 /** Name of the first modes of the phase basis (1-based), empty for higher modes */
 export const modeLabel = (mode: number): string => MODE_NAMES[mode] ?? "";
 
-/** Headline wavefront error used to compare runs: weighted RMS without tip/tilt/defocus (nm) */
-export const runWfeNm = (run: AnalysisRun): number | null => {
-  const v = run.response.results.rms_stats?.weighted_notiltdef;
-  if (typeof v !== "number" || !Number.isFinite(v)) return null;
-  // Phase not fitted (and no inherited phase): 0 nm would be misleading
-  if (v === 0 && !run.flags.phase_flag) return null;
-  return v;
-};
+/** False without a phase, fitted or kept from the run it started from: a flat map would mislead */
+export const showsPhase = (run: AnalysisRun): boolean =>
+  run.flags.phase_flag || run.response.results.rms_stats.weighted_notiltdef !== 0;
 
 /**
  * Reduced χ² of the fit: the criterion minimised by search_phase (Σ w·(observed − model)² /
- * nfree, as lmfit prints it). Null for runs computed before it was returned.
+ * nfree, as lmfit prints it).
  */
-export const runChi2 = (run: AnalysisRun): number | null => {
-  const v = run.response.results.fit_criterion?.reduced_chi2;
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-};
+export const runChi2 = (run: AnalysisRun): number =>
+  run.response.results.fit_criterion.reduced_chi2;
+
+/** The SNR puts χ² on another scale: said next to each value */
+export const isSnrWeighted = (run: AnalysisRun): boolean =>
+  !run.response.results.fit_criterion.uniform_weights;
+
+export const chi2Unit = (snr: boolean): string => (snr ? "χ²/nfree, SNR" : "χ²/nfree");
+
+/** "χ²/nfree 526.2", "χ²/nfree 2.828, SNR" */
+export const chi2Label = (run: AnalysisRun): string =>
+  `χ²/nfree ${chi2Text(runChi2(run))}${isSnrWeighted(run) ? ", SNR" : ""}`;
 
 /** Fit weighting of a run (uniform or SNR weights, pixels excluded): χ² only compare within one */
-export const chi2Weighting = (run: AnalysisRun): string | null => {
+export const chi2Weighting = (run: AnalysisRun): string => {
   const fc = run.response.results.fit_criterion;
-  return fc ? `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}` : null;
+  return `${fc.uniform_weights ? "uniform" : "snr"}:${fc.zero_weight_pixels}`;
 };
 
 export const CHI2_TOOLTIP =
   "Reduced χ² of the fit: Σ w·(observed − model)² / (valid pixels − fitted parameters), the " +
   "quantity minimised by search_phase (lmfit). w = 1, or 1/variance when the SNR is estimated; " +
-  "pixels above the saturation limit are excluded. Only comparable between runs on the same " +
-  "images with the same weighting.";
+  "pixels above the saturation limit are excluded. Only comparable between runs with the " +
+  "same weighting.";
 
 export const formatChi2 = (v: number): string =>
   Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-2) ? v.toExponential(3) : v.toFixed(3);
@@ -90,7 +94,7 @@ export const modeName = (mode: number, basis: string): string => {
 
 /** Warning when fitting n modes keeps only one mode of an equivalent pair, else null */
 export const pairSplitWarning = (n: number, info: ConfigInfo | undefined): string | null =>
-  info?.pair_splitting_modes?.includes(n)
+  info?.pair_splitting_modes.includes(n)
     ? `Modes ${n} and ${n + 1} are an equivalent pair: fitting only mode ${n} makes the result ` +
       `depend on an arbitrary choice. Prefer ${n - 1} or ${n + 1} modes.`
     : null;
@@ -99,18 +103,28 @@ export const pairSplitWarning = (n: number, info: ConfigInfo | undefined): strin
 export const CORE_NORMALISED_MODES = 3;
 
 /**
- * Per-mode nm rms shown in the UI and exports (decision of the core's author): modes 1-3 =
+ * Per-mode nm rms shown in the UI (decision of the core's author): modes 1-3 =
  * the core's tip/tilt/defocus values (Zernike-normalised, tiptilt_defocus_stats), modes ≥ 4 =
- * weighted RMS of the mode over the pupil. Backend `phase_nm_rms.per_mode`; rebuilt from the
- * same fields for runs stored before it existed. Null without nm values (zonal, before Lot 3).
+ * weighted RMS of the mode over the pupil. Null for the zonal basis.
  */
-export const modeNmRms = (results: PhaseResults): number[] | null => {
-  const nm = results.phase_nm_rms;
-  if (!nm || !Array.isArray(nm.weighted)) return null;
-  if (Array.isArray(nm.per_mode)) return nm.per_mode;
-  const ttd = results.tiptilt_defocus_stats;
-  const core = [ttd?.tip?.nm_rms, ttd?.tilt?.nm_rms, ttd?.defocus?.nm_rms];
-  return nm.weighted.map((v, i) =>
-    i < CORE_NORMALISED_MODES && typeof core[i] === "number" ? (core[i] as number) : v
-  );
+export const modeNmRms = (results: PhaseResults): number[] | null =>
+  results.phase_nm_rms?.per_mode ?? null;
+
+export interface ModeValues {
+  values: number[];
+  unit: "nm rms" | "basis units";
+}
+
+/** nm rms per mode, or the raw coefficients in the zonal basis */
+export const modeValues = (results: PhaseResults): ModeValues => {
+  const nm = modeNmRms(results);
+  return nm && nm.length === results.phase.length
+    ? { values: nm, unit: "nm rms" }
+    : { values: results.phase, unit: "basis units" };
 };
+
+/** "+63.6" in nm rms, "+1.23e-2" in basis units */
+export const formatMode = (v: number, unit: ModeValues["unit"]): string =>
+  unit === "nm rms"
+    ? signed(v)
+    : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toExponential(1)}`;

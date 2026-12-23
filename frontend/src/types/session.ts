@@ -5,14 +5,16 @@ export interface DatasetStats {
   max: number;
   mean: number;
   std: number;
-  original_dtype: string;
-  shape_consistent: boolean; // Confirme que toutes les images avaient la même taille
+  original_dtype: string; // Of each file, "uint16, float32" if they differ
 }
 
 // Interface pour les infos SPECIFIQUES à chaque image
 export interface ImageInfo {
   source_file: string; // Nom du fichier d'origine
-  source_hdu_index: number; // Index du HDU dans ce fichier
+  source_hdu_index: number | null; // Index du HDU dans ce fichier, null pour un .npy
+  in_cube: boolean; // Read from a 3D array, even of a single image
+  file_id: string; // One per file added: two files can have the same name
+  dtype: string; // Type of the values in the file
   header: Record<string, unknown>; // Le header FITS sérialisé
 }
 
@@ -21,7 +23,6 @@ export interface ParsedImages {
   images: number[][][]; // Le gros tableau 3D [N, H, W]
   stats: DatasetStats; // Stats globales
   image_info: ImageInfo[]; // Liste d'infos [N], indexée comme le tableau 'images'
-  warning: string | null; // Pour le "max 10 images" etc.
 }
 
 export interface OpticalConfig {
@@ -60,10 +61,8 @@ export interface OpticalConfig {
   basis: "eigen" | "eigenfull" | "zernike" | "zonal";
   Jmax: number;
 
-  // Initial values for continuation from previous run
-  // Run whose results were injected by "Continue" (client-only, not sent to the backend):
-  // becomes the parent_run_id of the next runs, until "Reset to initial setup"
-  continued_from_run_id?: string;
+  // Result of the run a new run starts from: only in the config sent for a run and stored with
+  // it (lib/runStart.ts), never in Session.currentConfig
   initial_phase?: number[];
   // config_info.basis_fingerprint of the continued run: the backend refuses (409 basis_mismatch)
   // to inject initial_phase into a different modal basis
@@ -102,11 +101,11 @@ export interface ConfigInfo {
   data_format: string;
   basis_type: string;
   phase_modes: number; // size of the modal basis (same as basis_size)
-  basis_size?: number; // absent in runs stored before Lot 2
-  fitted_modes?: number; // modes actually fitted (core default 10); absent before Lot 2
-  basis_fingerprint?: string; // identifies the modal basis ("Continue" needs the same); absent before Lot 3
+  basis_size: number;
+  fitted_modes: number; // modes actually fitted (core default 10)
+  basis_fingerprint: string; // identifies the modal basis ("Continue" needs the same)
   // Numbers of fitted modes n that separate two equivalent modes (n and n + 1)
-  pair_splitting_modes?: number[];
+  pair_splitting_modes: number[];
 }
 
 export interface PreviewConfigResponse {
@@ -114,7 +113,7 @@ export interface PreviewConfigResponse {
   config_info: ConfigInfo;
   pupil_image: string; // base64 PNG
   illumination_image: string; // base64 PNG
-  warnings?: string[]; // algorithm warnings (absent in previews cached before Lot 2)
+  warnings: string[]; // algorithm warnings
 }
 
 export interface PhaseResults {
@@ -122,21 +121,20 @@ export interface PhaseResults {
   // Signed RMS (nm) of each fitted mode's phase over the pupil (sign = sign of the coefficient):
   // weighted = core's "Weighted" RMS (pupil-illumination weighted), raw = np.std; per_mode =
   // what the UI shows: modes 1-3 = core's Zernike-normalised tip/tilt/defocus
-  // (tiptilt_defocus_stats), modes >= 4 = weighted (use modeNmRms(), absent before 2026-12-21).
-  // Null for the zonal basis, absent in runs computed before Lot 3.
-  phase_nm_rms?: { weighted: number[]; raw: number[]; per_mode?: number[] } | null;
+  // (tiptilt_defocus_stats), modes >= 4 = weighted (use modeNmRms()).
+  // Null for the zonal basis.
+  phase_nm_rms: { weighted: number[]; raw: number[]; per_mode: number[] } | null;
   // Criterion minimised by search_phase (lmfit): chi2 = Σ w·(observed − model)² over all pixels,
   // w = fit weights (1, or 1/variance with estimate_snr; 0 above the saturation limit);
   // reduced_chi2 = chi2 / nfree, nfree = count(w ≠ 0) − nfit (the value lmfit prints).
-  // Absent in runs computed before 2026-12-21 (no other metric is substituted).
-  fit_criterion?: {
+  fit_criterion: {
     chi2: number;
     nfree: number;
     nfit: number;
-    reduced_chi2: number | null;
+    reduced_chi2: number;
     zero_weight_pixels: number;
     uniform_weights: boolean;
-  } | null;
+  };
   phase_map: number[][]; // 2D phase map (full, with tip-tilt-defocus)
   phase_map_notilt: number[][]; // 2D phase map without tip-tilt
   phase_map_notiltdef: number[][]; // 2D phase map without tip-tilt-defocus
@@ -154,8 +152,7 @@ export interface PhaseResults {
   origin_images: number[][][]; // processed input images used by diversity
   model_images: number[][][]; // fitted/retrieved PSF images
   image_differences: number[][][]; // input - retrieved differences (clipped to saturation limit if set)
-  saturation?: {
-    // absent in runs computed before the saturation feature
+  saturation: {
     limit: number | null; // raw ADU, null = no limit
     saturated_pixels: number[]; // per image, pixels excluded from the fit
     pixels_per_image: number; // size of the (cropped) image used by the fit
@@ -182,27 +179,33 @@ export interface SearchPhaseResponse {
   illumination_image: string; // base64 PNG
   results: PhaseResults;
   duration_ms: number;
-  warnings?: string[]; // non-blocking algorithm warnings (absent in runs stored before Lot 2)
+  warnings: string[]; // non-blocking algorithm warnings
 }
 
 export interface CachedPreview {
   preview: PreviewConfigResponse;
   config: OpticalConfig; // Config used to generate this preview
+  log: string[]; // Lines printed by the core
 }
+
+/** What the user thinks of a run */
+export type RunMark = "good" | "bad";
 
 export interface AnalysisRun {
   id: string; // UUID
+  number: number; // "Run 7": given when it is computed, never changed nor given again
   timestamp: string; // ISO timestamp
   parent_run_id?: string; // ID of parent run if this is a continuation
   config: OpticalConfig; // snapshot of config used
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
-  notes?: string; // User notes about this run
+  log?: string[]; // lines printed by the core during the run (absent if none was received)
 }
 
 export interface Session {
   id: string; // UUID
-  name: string; // user-editable
+  name: string;
+  is_named: boolean; // name typed by the user: the files do not change it
   created_at: string; // ISO timestamp
   updated_at: string; // ISO timestamp
 
@@ -217,16 +220,42 @@ export interface Session {
 
   // History of all analysis runs
   runs: AnalysisRun[];
+  next_run_number: number;
+  // By run id, no entry = neutral. Not in the runs: marking one must not write its maps again
+  marks: Record<string, RunMark>;
+}
+
+export type RunArrayKey =
+  | "phase_map"
+  | "phase_map_notilt"
+  | "phase_map_notiltdef"
+  | "pupilmap"
+  | "pupillum"
+  | "origin_images"
+  | "model_images"
+  | "image_differences";
+
+/** A map ready to draw (row 0 at the bottom of the screen), NaN outside the pupil */
+export interface Thumbnail {
+  shape: number[]; // [rows, columns]
+  data: Float32Array;
+  range: [number, number]; // scale
+}
+
+/** A session of the list: only the opened session is entirely in memory */
+export interface SessionSummary extends Pick<Session, "id" | "name" | "created_at" | "updated_at"> {
+  imageCount: number;
+  runCount: number;
+  chi2: number | null; // of the last run, reduced
+  isSnrWeighted: boolean; // last run: its χ² has another scale
+  observed: Thumbnail | null; // first image
+  phase: Thumbnail | null; // last run, null if not fitted
 }
 
 export interface FavoriteConfig {
   id: string; // UUID
   name: string;
-  description?: string;
   config: OpticalConfig;
-  imageCount: number; // Number of images this config was created for
-  tags?: string[];
-  created_at: string; // ISO timestamp
 }
 
 // Default optical configuration used as a base for generating configs
@@ -255,33 +284,17 @@ const DEFAULT_OPTICAL_CONFIG: OpticalConfig = {
   Jmax: 55,
 };
 
-/**
- * Generate default optical configuration based on number of images
- * Returns a config with predefined defocus values for 2-10 images
- */
-export const generateDefaultConfig = (numImages: number): OpticalConfig => {
-  // Predefined defocus values for each image count
-  const defocusPresets: Record<number, number[]> = {
-    2: [-0.01, 0.01],
-    3: [-0.01, 0.0, 0.01],
-    4: [-0.015, -0.005, 0.005, 0.015],
-    5: [-0.02, -0.01, 0.0, 0.01, 0.02],
-    6: [-0.025, -0.015, -0.005, 0.005, 0.015, 0.025],
-    7: [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03],
-    8: [-0.035, -0.025, -0.015, -0.005, 0.005, 0.015, 0.025, 0.035],
-    9: [-0.04, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03, 0.04],
-    10: [-0.045, -0.035, -0.025, -0.015, -0.005, 0.005, 0.015, 0.025, 0.035, 0.045],
-  };
+/** Metres: 10 mm between two images, symmetric around the focus. A pair is at ±10 mm. */
+const defaultDefocus = (count: number): number[] =>
+  count === 2
+    ? [-0.01, 0.01]
+    : Array.from({ length: count }, (_, i) => ((2 * i - (count - 1)) * 5) / 1000);
 
-  // Clamp to valid range and get preset
-  const clampedNum = Math.max(2, Math.min(10, numImages));
-  const defoc_z = defocusPresets[clampedNum];
-
-  return {
-    ...DEFAULT_OPTICAL_CONFIG,
-    defoc_z,
-  };
-};
+/** One defocus per image, at least two */
+export const generateDefaultConfig = (numImages: number): OpticalConfig => ({
+  ...DEFAULT_OPTICAL_CONFIG,
+  defoc_z: defaultDefocus(Math.max(2, numImages)),
+});
 
 export const DEFAULT_SEARCH_FLAGS: SearchFlags = {
   defoc_z_flag: false,

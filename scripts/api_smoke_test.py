@@ -150,7 +150,7 @@ def test_parse(api, data):
 
 EDGE_CASES = [  # (nom, fichiers, codes HTTP acceptables)
     ("2 x .npy (annoncé dans README)", ["nominal.npy", "nominal.npy"], (200,)),
-    ("image unique", ["edge_single.fits"], (400,)),
+    ("image unique", ["edge_single.fits"], (200,)),
     ("tailles différentes 128/96", ["edge_size_a.fits", "edge_size_b.fits"], (400,)),
     ("NaN", ["edge_nan_0.fits", "edge_nan_1.fits"], (200, 400)),
     ("saturé", ["edge_sat_0.fits", "edge_sat_1.fits"], (200,)),

@@ -1,77 +1,344 @@
-import { LoadingState } from "@/components/common";
-import { Alert } from "@/components/ui/alert";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ConfigPanel } from "../components/search/ConfigPanel";
-import { RunsHistoryPanel } from "../components/search/RunsHistoryPanel";
-import { VisualizationPanel } from "../components/search/VisualizationPanel";
-import { Button } from "../components/ui/button";
-import { useSession } from "../contexts/SessionContext";
+import { EmptyPanel, PixelResizeHandle } from "@/components/kit";
+import { OpenSession } from "@/components/OpenSession";
+import { CompareView } from "@/components/search/CompareView";
+import { ImagesPanel } from "@/components/search/ImagesPanel";
+import { ModesPanel } from "@/components/search/ModesPanel";
+import { NewRunPanel } from "@/components/search/NewRunPanel";
+import { RunBand, type SearchView } from "@/components/search/RunBand";
+import { SearchActionBar, type Blocked } from "@/components/search/SearchActionBar";
+import type { ScaleMode } from "@/components/search/scale";
+import { TreeView } from "@/components/search/TreeView";
+import { SETUP_CELL_WIDTH, useRunColumns, VISIBLE_RUNS } from "@/components/search/useRunColumns";
+import { Viewer, type ViewerTab } from "@/components/search/Viewer";
+import { useSearch, type Launch } from "@/contexts/SearchContext";
+import { useSession } from "@/contexts/SessionContext";
+import { useSetup } from "@/contexts/SetupContext";
+import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
+import { hasPupilChanged } from "@/lib/configUtils";
+import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
+import { searchCall } from "@/lib/pythonCall";
+import { checkStart, startNotice } from "@/lib/runStart";
+import { buildRunNodes, descendantsOf, openAfterDelete, type RunNode } from "@/lib/runUtils";
+import { DEFAULT_SIZES, fitSizes, MIN_SIZES } from "@/lib/searchLayout";
+import type { ParsedImages, Session } from "@/types/session";
 
-const PhaseSearchPage: React.FC = () => {
+const countPixels = (images: number[][][]): PixelCounter => {
+  let max = -Infinity;
+  let total = 0;
+  for (const image of images)
+    for (const row of image) {
+      total += row.length;
+      for (const v of row) if (v > max) max = v;
+    }
+  return {
+    max,
+    total,
+    above: (limit) => {
+      let count = 0;
+      for (const image of images)
+        for (const row of image) for (const v of row) if (v > limit) count++;
+      return count;
+    },
+  };
+};
+
+const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session, images }) => {
   const navigate = useNavigate();
-  const { currentSession, isLoading: isSessionLoading } = useSession();
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const search = useSearch();
+  const refusedCount = useSetup().check?.refusedCount ?? 0;
+  const { openRun, openRunById, form, updateForm, outcome, running, start } = search;
+  const panels = usePanelSizes("search_sizes", DEFAULT_SIZES);
+  const { pageRef, width, setSize } = panels;
+  const sizes = fitSizes(panels.sizes, width);
+  const [view, setView] = useState<SearchView>("detail");
+  const [tab, setTab] = useState<ViewerTab>("phase");
+  const [scale, setScale] = useState<ScaleMode>("all");
+  const [contrast, setContrast] = useState(0.5);
 
+  const { markRun, deleteRuns } = useSession();
+  const { runs, marks, currentConfig: config, lastPreview } = session;
+  const nodes = useMemo(() => buildRunNodes(runs, marks), [runs, marks]);
+  const latest = nodes[nodes.length - 1] ?? null;
+  const openNode =
+    openRun.kind === "initial"
+      ? null
+      : openRun.kind === "run"
+        ? (nodes.find((node) => node.run.id === openRun.id) ?? latest)
+        : latest;
+
+  const isRunning = running?.sessionId === session.id;
+  // The new run is numbered when it starts, and does not change with the run displayed meanwhile
+  const startNode = isRunning
+    ? (nodes.find((node) => node.run.id === running.startRunId) ?? null)
+    : openNode;
+  const runNumber = isRunning ? running.runNumber : session.next_run_number;
+
+  const pixels = useMemo(() => countPixels(images.images), [images]);
+  const previewInfo = lastPreview?.preview.config_info;
+  const previewIsCurrent =
+    !!lastPreview &&
+    !!config &&
+    lastPreview.config.basis === config.basis &&
+    !hasPupilChanged(lastPreview.config, config);
+  const check = useMemo(
+    () =>
+      checkNewRun(form, {
+        start: startNode && { run: startNode.run, runNumber: startNode.runNumber },
+        config,
+        basisSize: config ? basisSizeOf(config, previewInfo) : undefined,
+        previewInfo: previewIsCurrent ? previewInfo : undefined,
+        pixels,
+      }),
+    [form, startNode, config, previewInfo, previewIsCurrent, pixels]
+  );
+  const notice = useMemo(
+    () =>
+      startNode && config
+        ? startNotice(checkStart(startNode, config), startNode.runNumber, runNumber)
+        : null,
+    [startNode, config, runNumber]
+  );
+
+  const flags = isRunning ? running.flags : check.flags;
+  const call = useMemo(
+    () =>
+      searchCall(flags, {
+        runNumber: startNode?.runNumber ?? null,
+        runModes: startNode?.run.response.results.phase.length,
+        modeCount: check.modeCount,
+      }),
+    [flags, startNode, check.modeCount]
+  );
+
+  const errorCount = Object.keys(check.errors).length;
+  const blocked: Blocked | null = import.meta.env.VITE_NO_BACKEND
+    ? {
+        subtitle: "Not available online",
+        message: "This online copy has no server to compute.",
+      }
+    : running && !isRunning
+      ? {
+          subtitle: "Another session is running",
+          message: "A run of another session is being computed.",
+          link: { label: "Cancel it", onClick: search.cancel },
+        }
+      : !config
+        ? {
+            subtitle: "No setup",
+            message: "The optical setup is not configured yet.",
+            link: { label: "Go to Configure", onClick: () => navigate("/setup") },
+          }
+        : refusedCount > 0
+          ? {
+              subtitle: "Setup to correct",
+              message: "A value typed in Configure is not valid.",
+              link: { label: "Go to Configure", onClick: () => navigate("/setup") },
+            }
+          : form.fitted.length === 0
+            ? {
+                subtitle: "Nothing to fit",
+                message: "Choose at least one fitted parameter.",
+              }
+            : errorCount > 0
+              ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
+              : null;
+
+  // A failure or a confirmation is about the setup it was sent with
+  const currentOutcome = outcome?.launch.config === config ? outcome : null;
+
+  // "Run anyway" sends the same run again, even if another one was opened meanwhile
+  const actionStart =
+    currentOutcome?.kind === "confirm"
+      ? (nodes.find((node) => node.run.id === currentOutcome.launch.startRunId) ?? null)
+      : startNode;
+
+  const launch: Launch = {
+    sessionId: session.id,
+    runNumber,
+    startRunId: startNode?.run.id ?? null,
+    flags: check.flags,
+    config,
+  };
+
+  const columnWidth = (width - sizes.left) / VISIBLE_RUNS;
+  const columns = useRunColumns(
+    nodes.length,
+    columnWidth,
+    view === "compare" ? 0 : SETUP_CELL_WIDTH
+  );
+  const { reveal } = columns;
+  const openIndex = openNode ? openNode.index : -1;
+  const openId = openNode?.run.id ?? null;
   useEffect(() => {
-    if (!isSessionLoading && !currentSession) navigate("/");
+    reveal(openIndex);
+    // Only when another run is opened, not on each scroll or resize
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSession, isSessionLoading]);
+  }, [openId]);
 
-  if (isSessionLoading || !currentSession) {
-    return <LoadingState message="Loading session..." />;
-  }
+  const openDetail = useCallback(
+    (id: string) => {
+      openRunById(id);
+      setView("detail");
+    },
+    [openRunById]
+  );
 
-  if (!currentSession.images) {
-    return (
-      <div className="mx-auto max-w-2xl">
-        <Alert>No images loaded. Please upload images first.</Alert>
-        <Button onClick={() => navigate("/upload")} className="mt-4" icon={ArrowLeft02Icon}>
-          Back to Upload
-        </Button>
-      </div>
-    );
-  }
+  const deleteRun = useCallback(
+    (node: RunNode) => {
+      const next = openAfterDelete(nodes, node, openNode);
+      deleteRuns([node, ...descendantsOf(node)].map(({ run }) => run.id));
+      if (next !== openNode) openRunById(next?.run.id ?? null);
+    },
+    [nodes, openNode, deleteRuns, openRunById]
+  );
 
-  const latestRun =
-    currentSession.runs.length > 0 ? currentSession.runs[currentSession.runs.length - 1] : null;
-
-  const currentRun = selectedRunId
-    ? currentSession.runs.find((r) => r.id === selectedRunId) || latestRun
-    : latestRun;
-
-  const hasContinuation = currentSession.currentConfig?.initial_phase !== undefined;
+  const leftHandle = (
+    <PixelResizeHandle
+      label="Resize left column"
+      side="right"
+      value={sizes.left}
+      min={MIN_SIZES.left}
+      max={sizes.max.left}
+      onChange={(value) => setSize("left", value)}
+      onReset={() => setSize("left", DEFAULT_SIZES.left)}
+    />
+  );
 
   return (
-    <div className="h-[calc(100vh-8rem)]">
-      <ResizablePanelGroup direction="horizontal" className="h-full rounded-lg border">
-        {/* Left Panel - Configuration */}
-        <ResizablePanel defaultSize={20} minSize={15} maxSize={35}>
-          <ConfigPanel hasContinuation={hasContinuation} />
-        </ResizablePanel>
+    <div
+      ref={pageRef}
+      style={{ minWidth: MIN_PAGE_WIDTH }}
+      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+    >
+      <RunBand
+        images={images}
+        config={config}
+        nodes={nodes}
+        openId={openId}
+        onOpen={openRunById}
+        onMark={markRun}
+        view={view}
+        onViewChange={setView}
+        leftWidth={sizes.left}
+        columnWidth={columnWidth}
+        columns={columns}
+      />
 
-        <ResizableHandle withHandle />
-
-        {/* Center Panel - Visualization */}
-        <ResizablePanel defaultSize={60} minSize={35}>
-          <VisualizationPanel run={currentRun} />
-        </ResizablePanel>
-
-        <ResizableHandle withHandle />
-
-        {/* Right Panel - Runs History */}
-        <ResizablePanel defaultSize={20} minSize={15} maxSize={35}>
-          <RunsHistoryPanel
-            runs={currentSession.runs}
-            selectedRunId={selectedRunId}
-            onSelectRun={setSelectedRunId}
+      {view === "detail" ? (
+        <div className="flex min-h-0 flex-1">
+          <div style={{ width: sizes.left }} className="relative flex shrink-0 flex-col">
+            <NewRunPanel
+              start={startNode}
+              notice={notice}
+              onStartFromSetup={() => openRunById(null)}
+              form={form}
+              onFormChange={updateForm}
+              check={check}
+              runNumber={runNumber}
+              isRunning={isRunning}
+            />
+            {leftHandle}
+          </div>
+          <Viewer
+            node={openNode}
+            runCount={nodes.length}
+            nextRunNumber={runNumber}
+            isRunning={isRunning}
+            tab={tab}
+            onTabChange={setTab}
+            contrast={contrast}
+            onDelete={deleteRun}
           />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+          <div style={{ width: sizes.modes }} className="relative flex shrink-0 flex-col pl-px">
+            <ModesPanel run={openNode?.run ?? null} />
+            <PixelResizeHandle
+              label="Resize modes"
+              side="left"
+              value={sizes.modes}
+              min={MIN_SIZES.modes}
+              max={sizes.max.modes}
+              onChange={(value) => setSize("modes", value)}
+              onReset={() => setSize("modes", DEFAULT_SIZES.modes)}
+            />
+          </div>
+          <div style={{ width: sizes.images }} className="relative flex shrink-0 flex-col pl-px">
+            <ImagesPanel
+              run={openNode?.run ?? null}
+              images={images}
+              config={config}
+              contrast={contrast}
+              onContrastChange={setContrast}
+            />
+            <PixelResizeHandle
+              label="Resize images"
+              side="left"
+              value={sizes.images}
+              min={MIN_SIZES.images}
+              max={sizes.max.images}
+              onChange={(value) => setSize("images", value)}
+              onReset={() => setSize("images", DEFAULT_SIZES.images)}
+            />
+          </div>
+        </div>
+      ) : nodes.length === 0 ? (
+        <EmptyPanel className="flex-1">
+          <p>No run yet. {view === "compare" ? "Compare" : "Tree"} shows the runs side by side.</p>
+        </EmptyPanel>
+      ) : view === "compare" ? (
+        <CompareView
+          nodes={nodes}
+          leftWidth={sizes.left}
+          columnWidth={columnWidth}
+          columns={columns}
+          scale={scale}
+          onScaleChange={setScale}
+          onOpenDetail={openDetail}
+          leftHandle={leftHandle}
+        />
+      ) : (
+        <TreeView
+          nodes={nodes}
+          openId={openId}
+          leftWidth={sizes.left}
+          boardWidth={width - sizes.left}
+          scale={scale}
+          onScaleChange={setScale}
+          onOpen={openRunById}
+          onOpenDetail={openDetail}
+          leftHandle={leftHandle}
+        />
+      )}
+
+      <SearchActionBar
+        runNumber={runNumber}
+        startText={actionStart ? `from run ${actionStart.runNumber}` : "from initial setup"}
+        isRunning={isRunning}
+        outcome={currentOutcome}
+        blocked={blocked}
+        call={call}
+        openNode={openNode}
+        onRun={() => void start(launch)}
+        onRunAnyway={() => currentOutcome && void start(currentOutcome.launch, true)}
+        onCancel={search.cancel}
+        onDismiss={search.dismissOutcome}
+        onStartFromSetup={() => openRunById(null)}
+        logOpen={search.logOpen}
+        onLogOpenChange={search.setLogOpen}
+        logHeight={sizes.log}
+        onLogHeightChange={(height) => setSize("log", height)}
+        leftWidth={sizes.left}
+        pageWidth={width}
+      />
     </div>
   );
 };
 
-export default PhaseSearchPage;
+const SearchPage: React.FC = () => (
+  <OpenSession>
+    {(session, images) => <Search key={session.id} session={session} images={images} />}
+  </OpenSession>
+);
+
+export default SearchPage;

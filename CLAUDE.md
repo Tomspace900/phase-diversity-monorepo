@@ -86,7 +86,7 @@ The application performs phase retrieval from defocused focal plane images using
 - ALL state stored in browser IndexedDB
 - Sessions, images, configurations, analysis runs - everything client-side
 - Nothing is shared between users or browsers; clearing the browser loses the sessions
-  (JSON/CSV exports exist per run)
+  (there is no export)
 - Only `current_session_id` stored in localStorage for quick access
 - SessionContext provides React Context API for state management
 
@@ -111,24 +111,35 @@ phase-diversity/
 ├── frontend/                   # React + TypeScript Frontend
 │   ├── src/
 │   │   ├── main.tsx           # Entry point
-│   │   ├── App.tsx            # Root with SessionProvider + routing
+│   │   ├── App.tsx            # Providers, notices, header, routes
 │   │   ├── api.ts             # Typed API client (stateless calls)
 │   │   ├── types/
 │   │   │   └── session.ts     # Complete type definitions
 │   │   ├── contexts/
-│   │   │   └── SessionContext.tsx  # State management + IndexedDB
+│   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
+│   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only), units of the lengths
+│   │   │   ├── UploadContext.tsx   # Files being read, problems of Upload (memory only)
+│   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
+│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
 │   │   ├── lib/
-│   │   │   ├── indexedDB.ts   # IndexedDB wrapper utilities
+│   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
+│   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
+│   │   │   ├── sessionLock.ts   # One tab at a time per session
+│   │   │   ├── storedArrays.ts  # Nested lists <-> typed arrays (storage only)
+│   │   │   ├── sessionSummary.ts  # What a card of Sessions shows, thumbnails included
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
-│   │   │   ├── runMetrics.ts  # WFE (nm), mode / Zernike names
-│   │   │   └── runUtils.ts    # Run tree (Continue), filters, sort, session stats
-│   │   ├── pages/             # TypeScript pages
-│   │   │   ├── UploadPage.tsx
-│   │   │   ├── SetupPage.tsx
-│   │   │   ├── SearchPage.tsx
-│   │   │   ├── ResultsPage.tsx
-│   │   │   └── SessionsPage.tsx
-│   │   └── components/        # Reusable React components
+│   │   │   ├── raster.ts      # Same convention for the small canvas maps (+ vitest guard)
+│   │   │   ├── dataset.ts, readImageFiles.ts  # Upload: files, statistics, defocus of the kept images
+│   │   │   ├── setupFields.ts # Table of the fields of Configure: label, units, bounds
+│   │   │   ├── favorites.ts   # Favorite in use, favorite made for another number of images
+│   │   │   ├── runMetrics.ts  # χ² and its wording, mode / Zernike names
+│   │   │   ├── runStart.ts    # Start of a run: seed from a run, what the setup changed since
+│   │   │   ├── runUtils.ts    # Run nodes: number, parent, mark, lineage, deletion
+│   │   │   ├── runTree.ts     # Places of the runs in the Tree view
+│   │   │   └── newRun.ts, pythonCall.ts, failure.ts…  # Pure logic of the Search page, tested
+│   │   ├── hooks/             # usePanelSizes (remembered widths), useVersionInfo
+│   │   ├── pages/             # Sessions, Upload, Setup (Configure), Search, About
+│   │   └── components/        # kit/ = design system, maps/ = canvas maps, one folder per page
 │   ├── package.json           # React 18.3, TS 5.7, Vite 8, Plotly 4
 │   ├── tsconfig.json
 │   └── vite.config.ts
@@ -138,6 +149,7 @@ phase-diversity/
 │   ├── dev.sh                # Start both servers
 │   ├── gen_synthetic_data.py # Test images with known aberrations
 │   ├── api_smoke_test.py     # API checks against a running backend
+│   ├── generate_about_images.py  # Images of the About page
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
@@ -148,7 +160,7 @@ phase-diversity/
 
 **Backend:** Python 3.11+, FastAPI, NumPy/SciPy, Pydantic, astropy (see `pyproject.toml`)
 
-**Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, shadcn/ui, Plotly.js (see `frontend/package.json`)
+**Frontend:** React 18.3, TypeScript 5.7, Vite 8, TailwindCSS 4, Plotly.js (see `frontend/package.json`)
 
 ## Quick Start
 
@@ -169,12 +181,14 @@ default `localhost`). The command's options set the `PD_*` ones.
 **Tests:**
 
 ```bash
-cd frontend && npm test              # vitest (orientation guard, run tree, mode names)
+cd frontend && npm test              # vitest (orientation guard, run tree, storage)
 cd frontend && npm run check         # type-check + lint (0 warnings) + prettier
 MPLBACKEND=Agg python backend/tests/test_orientation.py      # from the repo root, in .venv
 MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmations
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
+python backend/tests/test_updates.py   # update check, without network
+python backend/tests/test_parse_images.py  # reading files, at least 2 images to compute
 python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
@@ -194,7 +208,7 @@ The core is imported **unmodified**: edits to its functions take effect in the w
 - **Confirmations**: `Opticsetup` is built with `interactive=False, assume_yes=force`. Its
   `ConfirmationRequired` becomes a 409 `confirmation_required` and the UI offers "Run anyway"
   (`force: true`); the confirmed messages are read from `opticsetup.warnings`.
-- **"Continue from run"** re-injects coefficients, which needs the same modal basis:
+- **Starting a run from another one** ("Continue", `lib/runStart.ts`) re-injects coefficients, which needs the same modal basis:
   `compute.basis_fingerprint` identifies it (409 `basis_mismatch` otherwise). **Bump
   `BASIS_VERSION`** in `compute.py` if a core release (or a local edit) changes the basis built
   for a given configuration, mode signs included.
@@ -221,6 +235,7 @@ every test and the API smoke test, then release the app. For an unreleased versi
 POST /api/parse-images        # Parse FITS / .npy → JSON arrays
 POST /api/preview-config      # Preview pupil WITHOUT search_phase (worker process)
 POST /api/search-phase        # Full analysis WITH search_phase (worker process)
+GET  /api/version             # Versions, latest release on PyPI (?refresh=true asks PyPI again)
 GET  /api/jobs                # Running computations
 POST /api/jobs/{job_id}/cancel  # Cancel a computation (kills its worker process)
 WS   /ws/logs                 # Real-time logging broadcast
@@ -228,14 +243,16 @@ WS   /ws/logs                 # Real-time logging broadcast
 
 Error contract: 400 invalid input (NaN, geometry, `memory_limit` from `PD_MAX_MEMORY_GB`),
 409 `confirmation_required` (core prompt, retry with `force: true`) or `basis_mismatch`
-(Continue into a different basis), 422 Pydantic bounds.
+(start from a run of a different basis), 422 Pydantic bounds.
 
 ### Endpoint Details
 
 **POST /api/parse-images**
 
-- Accepts: FITS files (single with multiple HDUs or multiple files), NumPy `.npy` (2D or 3D cube)
-- Returns: Images as nested JSON arrays, metadata (source file, HDU index, header)
+- Accepts: FITS files (single with multiple HDUs or multiple files), NumPy `.npy` (2D or 3D cube). A single image is
+  enough: the minimum of 2 images is checked by preview and search (`compute.validate_geometry`), there is no
+  maximum but the memory
+- Returns: Images as nested JSON arrays, metadata (source file, HDU index or null for `.npy`, header)
 - Stateless: Does NOT store anything - frontend receives data and stores in IndexedDB
 
 **POST /api/preview-config**
@@ -297,9 +314,9 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - FFT: Images FFT-shifted (center at corners)
 - Phase: Radians RMS internally, nm for display. Modal coefficients are shown in **nm rms per
   mode** (`results.phase_nm_rms.per_mode`, frontend `modeNmRms()`); raw coefficients are
-  "basis units" (what Continue re-injects). Decisions of the core's author:
+  "basis units" (what the next run starts from). Decisions of the core's author:
   - modes ≥ 4: RMS of the mode over the pupil **weighted by the pupil illumination** (the core's
-    "Weighted" RMS, `phase_nm_rms.weighted`; `raw` = `np.std` is exported, not shown);
+    "Weighted" RMS, `phase_nm_rms.weighted`; `raw` = `np.std` is not shown);
   - modes 1-3 (tip, tilt, defocus): **the core's own values**, Zernike-normalised
     (`self.convert * self.phase[0:3]`, its printed tip/tilt/defocus table, =
     `tiptilt_defocus_stats.*.nm_rms`), not our projection. `weighted`/`raw` keep the projection
@@ -308,9 +325,9 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   χ² = Σ w·(data − model)² over all pixels, w = `opt.weight` after the search (None → 1,
   1/variance with `estimate_snr`, 0 above `saturation_limit`); the UI shows the reduced χ² =
   χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, read
-  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. Runs are
-  only compared (Δ%, improved/degraded) with the same weighting; runs without it show "n/a" —
-  never substitute another metric.
+  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. χ² only
+  compares with the same weighting: a run with `estimate_snr` is labelled "SNR" next to its value
+  (`chi2Label`, `chi2Unit`). No change from the parent run is shown (Thomas Gendron's decision).
 - Fitted modes: 10 by default (`nb_modes`), mode 1-3 = tip, tilt, defocus; in the `zernike`
   basis fitted mode k is Noll Z(k+1) (the basis starts at Z2)
 
@@ -321,63 +338,124 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 **SessionContext** ([frontend/src/contexts/SessionContext.tsx](frontend/src/contexts/SessionContext.tsx)):
 
 - Central state manager using React Context API
-- Persists everything to IndexedDB (sessions, configs, runs, favorites)
+- Persists everything to IndexedDB (sessions, configs, runs, favorites), see "Browser storage"
+- `sessions` holds summaries (`SessionSummary`: no images, no maps); only `currentSession` is entirely in
+  memory (about 20 MB per run of 10 images of 256 × 256), read when it is opened
 - Only `current_session_id` stored in localStorage for quick access
 - Provides hooks: `useSession()` for all pages
+- The name of a session is typed when it is created (`is_named`), and then never changes. Left empty, the
+  session is `untitled` until its first file gives it its name (`nameAfterChange`)
 - All state update methods are async (await pattern)
-- Handles quota exceeded errors gracefully
+- `isUnsaved`: the browser refused to store the last changes of a session, open or not (quota). They stay in
+  memory and are tried again with the next change, and after each deletion of a session or of runs
+- **A session is open in one tab at a time** (`lib/sessionLock.ts`, Web Locks): each tab has its own copy of
+  it, run numbers included. Another tab can neither open nor delete it. No lock over plain http from another
+  machine (the browser has none there)
+
+**Browser storage** (`lib/indexedDB.ts`):
+
+- `sessions`: one light record (setup, preview, marks of the runs, information about the images, and
+  `summary` = the card of
+  the Sessions page with its two small maps: the list never reads a run or an image); `images`: one record per
+  uploaded image; `runs`: one record per run, key `[session_id, id]` (deleting a session
+  deletes a range of keys), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
+  runs or pixels back in the session record.
+- `saveSession(before, after)` writes what differs **by reference** from the last state that was really
+  written: never change a session, a run or an image in place. Go through `SessionStore`.
+- Typed arrays exist only in the database; the app and the API get plain nested lists.
+  Maps and images of the **results** (`RUN_ARRAY_KEYS`) are Float32: displayed only,
+  relative error 6e-8. **Uploaded images** go back to the core at each run: Float32 only when it changes
+  no value, else Float64. Everything else (coefficients, fitted values, statistics) stays as is, in
+  double precision. A new large array of the results must be added to `RUN_ARRAY_KEYS`.
+- **No migration** while the app has no users: after a change of the schema or of the stored data,
+  increment `DB_VERSION`, everything stored is erased. No code for data or files of earlier versions, no
+  optional field for "old runs".
 
 ### React Pages
 
-**Workflow:** SessionsPage → UploadPage → SetupPage → SearchPage → ResultsPage
+**Workflow:** Sessions → Upload → Configure → Search. Configure and Search need 2 images
+(`components/OpenSession.tsx`).
+
+### Sessions and Upload pages
+
+- The Sessions page closes the open session: the other steps are then disabled in the header.
+- Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
+  hide the good ones. `UploadContext` keeps the reading above the routes: leaving Upload loses no file.
+- Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
+  the last one, statistics have the backend's definitions.
+- **The images of a session are fixed from its first run on**, and while a run is computed: all its runs have
+  the same images, nothing else checks it. Upload says so and offers a new session; deleting every run frees them.
+
+### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
+
+- **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
+  meters. A choice of display (switch in the top bar), global, kept in localStorage (`length_units`),
+  read with `useSetup().units`; it
+  applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
+  are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
+  switching never changes a value. Label, units and bounds of each field are in **one table**, `FIELDS` in
+  `lib/setupFields.ts`.
+- Widths and offsets of the spider arms are fractions of the pupil diameter ("/ D"), as the core reads them.
+- Three levels: `refused` (the server would refuse it: never written to the setup, blocks Search), `error` (red,
+  but the core accepts it: never blocking), `note`.
+- **The preview always comes from the core** (`usePreview`), never from a pupil drawn in TypeScript. It is
+  computed 500 ms after a change listed in `lib/configUtils.ts`; a request for an older setup is aborted, which
+  also stops its computation. None is sent during a run: its lines would be mixed into the log of the run.
+- The `Opticsetup(...)` call (`lib/pythonCall.ts`) is checked by a test against `compute.build_opticsetup`.
+- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil, phase basis,
+  spider arms, illumination.
+- **Favorites exist only in its top bar.** The one shown is found by comparing values (`lib/favorites.ts`).
+
+### Search page (`pages/SearchPage.tsx`, `components/search/`)
+
+- **One opened run**: displaying a run AND starting the next one from it is the same thing (band,
+  Compare, Tree). Default: the latest; "Initial setup", first card of the band = no run opened. It lives in
+  `SearchContext`, in memory: opening a run never writes the session.
+- **Start of a run**: `runAnalysis(flags, { startRunId })` seeds the config **at launch**
+  (`seedFromRun`: the `initial_*` fields, basis fingerprint included) and sets `parent_run_id`.
+  `Session.currentConfig` is the setup alone, it never holds `initial_*` values.
+- The fitted values of the opened run **replace** defocus, illumination and object size typed in
+  Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
+- **Cards of the band**: χ²/nfree large, then the number of modes, and the mark. The wavefront error (nm rms) is
+  only in Phase and Parameters: it hardly differs between runs.
+- **Runs**: `run.number` is given once (`Session.next_run_number`) and never given again; use `node.index` for a
+  position. Good / bad marks are in the session record (`Session.marks`), so that marking a run does not write
+  its maps again. Deleting a run (bottom of Parameters) deletes every run started from it; never during a run.
+- **Tree** (`lib/runTree.ts`): one column per generation. A click selects the run, "Open detail" opens it.
+- **Log**: it opens when a run starts and closes with the results; it stays open when there are none.
+  The lines received during a run are stored with it (`AnalysisRun.log`, optional).
+  `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
+  websocket has no job id: another tab running meanwhile mixes its lines in.
+- **Python call** of the ActionBar = what `compute.run_search` really executes; change
+  `lib/pythonCall.ts` with it.
+- **Maps**: `PlotArea` (Plotly: hover, zoom) for the large viewer, `MapCanvas` for the small ones. Both
+  only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
+  maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
+  share one grey scale.
+- When the browser has no space left for the session, every page says "Session not saved" (`UnsavedNotice`).
 
 ### Styling
 
-The project uses shadcn/ui for accessible, customizable UI components. Components are installed locally in `frontend/src/components/ui/`.
-
-To add components:
-
-```bash
-cd frontend
-npx shadcn@latest add <component-name>
-```
-
-### UI Component Guidelines
-
-**IMPORTANT: Always use existing components before writing raw HTML/CSS.**
-
-**Reusable Components** (`frontend/src/components/common/`):
-
-- `StatsGrid` - Display key-value statistics in grid layout
-- `DataTable` - Tabular data with consistent styling
-- `EmptyState` - Empty state placeholders with icons
-- `LoadingState` - Loading indicators
-- `SquarePlot` - Plotly.js wrapper for scientific plots
-- `ColorbarLegend` - Colorbar legends for heatmaps
-
-**shadcn/ui Components** (`frontend/src/components/ui/`):
-
-- `Card`, `CardHeader`, `CardTitle`, `CardContent` - Container cards
-- `Button`, `Badge`, `Label` - Interactive elements
-- `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` - Tab navigation
-- `ScrollArea`, `Separator` - Layout utilities
-- And many more (see directory)
-
-**Rules:**
-
-1. ✅ **Use existing components** - Check `components/common/` and `components/ui/` before creating new markup
-2. ✅ **Preserve component structure** - Keep Card/CardHeader/CardTitle patterns
-3. ✅ **Maintain accent color system** - Use `border-accent-{color}/20`, `bg-accent-{color}/5`, `text-accent-{color}`
-4. ✅ **Create reusable components** - If you write the same HTML pattern 2+ times, extract to a component
-5. ❌ **Avoid raw HTML tables** - Use `DataTable` or `StatsGrid` for structured data
-6. ❌ **Don't reinvent styling** - shadcn/ui provides most UI patterns needed
-
-**When to create a new component:**
-
-- You're repeating the same HTML structure 2+ times
-- You're writing complex nested divs with many Tailwind classes
-- The pattern could be reused elsewhere in the app
-- It improves readability and maintainability
+- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
+  Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
+  state, never decoration, always with a word or a number. Text on violet, green and blue is
+  `primary-foreground` (black). As text or link colour, use `ring`: `primary` and `success` are
+  unreadable on white.
+- **Two line levels**, both 1 px: `border-rule` between panels and big sections, `border-border` inside
+  them.
+- Square shapes, no shadow, no gradient (except data scales), **no icon**: a word, or a typographic
+  sign (‹ › − +).
+- **Fonts** bundled in `src/fonts.css` (the app runs offline, no font CDN): `font-sans` (default),
+  `font-display` (titles, main figures), `font-mono` (values, units, code, logs). They have no Greek
+  letters: χ, λ, α, Σ come from system fallbacks.
+- **Components**: `frontend/src/components/kit/` (import from `@/components/kit`). They are presentational: no
+  scientific decision, no context. Use them before writing new markup; a pattern written twice goes there.
+- **Pages that fill the window** (Upload, Configure, Search): `h-full` flex column with an `ActionBar` at the
+  bottom (a click elsewhere closes its log), never `calc(100vh…)` (notices take room above).
+  Widths of the panels: `usePanelSizes`.
+- **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
+- Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.
+- UI texts in English, short, nothing implicit: say what is outdated, ignored, adapted or refused.
 
 ## Code Style
 

@@ -4,13 +4,12 @@ import { useVersionInfo } from "@/hooks/useVersionInfo";
 
 /** Thin banner shown when a newer phase-diversity-app is available on PyPI */
 export const UpdateNotice: React.FC = () => {
-  const info = useVersionInfo();
+  const { versions: info } = useVersionInfo();
   if (!info?.latest_app || !isNewerVersion(info.latest_app, info.app)) return null;
   return (
-    <div className="bg-primary/10 border-primary/20 border-b px-4 py-1.5 text-center text-xs">
+    <div className="bg-muted border-rule border-b px-4 py-2 text-[13px]">
       phase-diversity-app {info.latest_app} is available (installed: {info.app}). To update, stop
-      the app and run <code className="bg-muted rounded px-1">{info.update_command}</code>, then
-      start it again.
+      the app and run <code className="font-mono">{info.update_command}</code>, then start it again.
     </div>
   );
 };

@@ -1,205 +1,68 @@
-import type { AnalysisRun } from "../types/session";
-import { chi2Weighting, runChi2, runWfeNm } from "./runMetrics";
-
-export type RunStatus = "improved" | "degraded" | "neutral";
+import type { AnalysisRun, RunMark } from "../types/session";
 
 export interface RunNode {
   run: AnalysisRun;
-  children: RunNode[];
+  /** Given once: a deleted run leaves a hole. Never a position, see `index`. */
+  runNumber: number;
+  /** Position among the runs of the session, chronological */
+  index: number;
+  /** Run it started from, null = initial setup */
   parent: RunNode | null;
-  depth: number;
-  runNumber: number; // 1-based, chronological (order of session.runs)
-  chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same weighting only)
-  wfeDeltaNm: number | null; // WFE change vs the parent run (nm)
-  status: RunStatus | null; // from chi2DeltaPct, null for root runs and non-comparable runs
+  children: RunNode[]; // chronological
+  mark: RunMark | null;
 }
 
-export interface RunFilters {
-  searchTerm: string;
-  status: "all" | RunStatus;
-  minRMS: number | null;
-  maxRMS: number | null;
-}
-
-export const EMPTY_RUN_FILTERS: RunFilters = {
-  searchTerm: "",
-  status: "all",
-  minRMS: null,
-  maxRMS: null,
-};
-
-export type RunSortKey = "time" | "chi2" | "rms" | "duration";
-export type RunSortOrder = "asc" | "desc";
-
-export interface SessionStats {
-  totalRuns: number;
-  bestChi2: { value: number; runId: string } | null;
-  bestWfe: { value: number; runId: string } | null;
-  continuedRuns: number;
-  improvementRate: number | null; // % of comparable continued runs "improved" (χ² > 5% lower), null if none
-  avgDuration: number; // seconds
-}
-
-/** Relative χ² change (%) beyond which a continued run counts as improved/degraded */
-const STATUS_THRESHOLD_PCT = 5;
-
-const statusOf = (deltaPct: number): RunStatus =>
-  deltaPct < -STATUS_THRESHOLD_PCT
-    ? "improved"
-    : deltaPct > STATUS_THRESHOLD_PCT
-      ? "degraded"
-      : "neutral";
-
-/** Build the "continued from" forest. Runs whose parent was deleted become roots. */
-export function buildRunTree(runs: AnalysisRun[]): RunNode[] {
-  const nodes = new Map<string, RunNode>();
-  runs.forEach((run, idx) =>
-    nodes.set(run.id, {
+/** One node per run, in the order of session.runs */
+export const buildRunNodes = (
+  runs: AnalysisRun[],
+  marks: Record<string, RunMark> = {}
+): RunNode[] => {
+  const nodes = runs.map(
+    (run, index): RunNode => ({
       run,
-      children: [],
+      runNumber: run.number,
+      index,
       parent: null,
-      depth: 0,
-      runNumber: idx + 1,
-      chi2DeltaPct: null,
-      wfeDeltaNm: null,
-      status: null,
+      children: [],
+      mark: marks[run.id] ?? null,
     })
   );
-
-  const roots: RunNode[] = [];
-  for (const node of nodes.values()) {
-    const parent = node.run.parent_run_id ? nodes.get(node.run.parent_run_id) : undefined;
-    if (!parent) {
-      roots.push(node);
-      continue;
-    }
-    node.parent = parent;
-    parent.children.push(node);
-
-    // χ² of the fit, only between runs fitted with the same weighting (old runs: none)
-    const parentChi2 = runChi2(parent.run);
-    const chi2 = runChi2(node.run);
-    if (
-      parentChi2 !== null &&
-      chi2 !== null &&
-      parentChi2 > 0 &&
-      chi2Weighting(parent.run) === chi2Weighting(node.run)
-    ) {
-      node.chi2DeltaPct = ((chi2 - parentChi2) / parentChi2) * 100;
-      node.status = statusOf(node.chi2DeltaPct);
-    }
-    const parentWfe = runWfeNm(parent.run);
-    const wfe = runWfeNm(node.run);
-    if (parentWfe !== null && wfe !== null) node.wfeDeltaNm = wfe - parentWfe;
+  const byId = new Map(nodes.map((node) => [node.run.id, node]));
+  for (const node of nodes) {
+    node.parent = byId.get(node.run.parent_run_id ?? "") ?? null;
+    node.parent?.children.push(node);
   }
-
-  // Depths once all links exist (independent of the order of session.runs)
-  const setDepth = (node: RunNode, depth: number) => {
-    node.depth = depth;
-    node.children.forEach((child) => setDepth(child, depth + 1));
-  };
-  roots.forEach((root) => setDepth(root, 0));
-  return roots;
-}
-
-const sortValue = (node: RunNode, key: RunSortKey): number | null => {
-  switch (key) {
-    case "time":
-      return new Date(node.run.timestamp).getTime();
-    case "chi2":
-      return runChi2(node.run);
-    case "rms":
-      return runWfeNm(node.run);
-    case "duration":
-      return node.run.response.duration_ms;
-  }
+  return nodes;
 };
 
-const compareNodes =
-  (key: RunSortKey, order: RunSortOrder) =>
-  (a: RunNode, b: RunNode): number => {
-    const va = sortValue(a, key);
-    const vb = sortValue(b, key);
-    // Runs without a value (e.g. phase not fitted) always go last
-    if (va === null || vb === null) return va === null ? (vb === null ? 0 : 1) : -1;
-    return order === "asc" ? va - vb : vb - va;
-  };
+/** Every run started from this one, directly or not, in the order of the runs */
+export const descendantsOf = (node: RunNode): RunNode[] =>
+  node.children
+    .flatMap((child) => [child, ...descendantsOf(child)])
+    .sort((a, b) => a.index - b.index);
+
+/** From the initial setup to this run, then every run started from it */
+export const lineageOf = (node: RunNode): RunNode[] => {
+  const ancestors: RunNode[] = [];
+  for (let at = node.parent; at; at = at.parent) ancestors.unshift(at);
+  return [...ancestors, node, ...descendantsOf(node)];
+};
 
 /**
- * Depth-first list for rendering. Siblings are sorted (roots among roots, children
- * among the children of the same parent), so a continued run always stays right
- * under its parent whatever the sort.
+ * Run to open once `deleted` and the runs started from it are gone: the open one if it stays, else
+ * the run the deleted one started from, else the latest. Null when no run is left.
  */
-export function flattenRunTree(
-  roots: RunNode[],
-  key: RunSortKey = "time",
-  order: RunSortOrder = "desc"
-): RunNode[] {
-  const compare = compareNodes(key, order);
-  const result: RunNode[] = [];
-  const visit = (siblings: RunNode[]) => {
-    [...siblings].sort(compare).forEach((node) => {
-      result.push(node);
-      visit(node.children);
-    });
-  };
-  visit(roots);
-  return result;
-}
+export const openAfterDelete = (
+  nodes: RunNode[],
+  deleted: RunNode,
+  open: RunNode | null
+): RunNode | null => {
+  const gone = new Set([deleted, ...descendantsOf(deleted)]);
+  if (!open || !gone.has(open)) return open;
+  const left = nodes.filter((node) => !gone.has(node));
+  return deleted.parent ?? left[left.length - 1] ?? null;
+};
 
-export function filterRuns(nodes: RunNode[], filters: RunFilters): RunNode[] {
-  const term = filters.searchTerm.trim().toLowerCase();
-  return nodes.filter((node) => {
-    const { run } = node;
-
-    if (term) {
-      const haystack = [
-        `#${node.runNumber}`,
-        new Date(run.timestamp).toLocaleString(),
-        run.notes ?? "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(term)) return false;
-    }
-
-    if (filters.status !== "all" && node.status !== filters.status) return false;
-
-    if (filters.minRMS !== null || filters.maxRMS !== null) {
-      const wfe = runWfeNm(run);
-      if (wfe === null) return false;
-      if (filters.minRMS !== null && wfe < filters.minRMS) return false;
-      if (filters.maxRMS !== null && wfe > filters.maxRMS) return false;
-    }
-
-    return true;
-  });
-}
-
-export function calculateSessionStats(runs: AnalysisRun[]): SessionStats {
-  let bestChi2: SessionStats["bestChi2"] = null;
-  let bestWfe: SessionStats["bestWfe"] = null;
-  let totalDuration = 0;
-
-  for (const run of runs) {
-    const chi2 = runChi2(run);
-    if (chi2 !== null && (bestChi2 === null || chi2 < bestChi2.value))
-      bestChi2 = { value: chi2, runId: run.id };
-    const wfe = runWfeNm(run);
-    if (wfe !== null && (bestWfe === null || wfe < bestWfe.value))
-      bestWfe = { value: wfe, runId: run.id };
-    totalDuration += run.response.duration_ms;
-  }
-
-  const continued = flattenRunTree(buildRunTree(runs)).filter((n) => n.chi2DeltaPct !== null);
-  const improved = continued.filter((n) => n.status === "improved").length;
-
-  return {
-    totalRuns: runs.length,
-    bestChi2,
-    bestWfe,
-    continuedRuns: continued.length,
-    improvementRate: continued.length > 0 ? (improved / continued.length) * 100 : null,
-    avgDuration: runs.length > 0 ? totalDuration / runs.length / 1000 : 0,
-  };
-}
+/** "from run 3", "from initial setup" */
+export const originText = ({ parent }: RunNode): string =>
+  parent ? `from run ${parent.runNumber}` : "from initial setup";

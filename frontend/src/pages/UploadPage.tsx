@@ -1,122 +1,217 @@
-import { CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LoadingState, StatsGrid, type Stat } from "../components/common";
-import { Button } from "../components/ui/button";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../components/ui/resizable";
-import { ImagePlotGrid } from "../components/upload/ImagePlotGrid";
-import ImageUploader from "../components/upload/ImageUploader";
-import { useSession } from "../contexts/SessionContext";
-import { type ParsedImages } from "../types/session";
-const UploadPage: React.FC = () => {
+import {
+  ActionBar,
+  Button,
+  EmptyPanel,
+  PixelResizeHandle,
+  PythonCall,
+  TextButton,
+} from "@/components/kit";
+import { DatasetPanel } from "@/components/upload/DatasetPanel";
+import { DropZone } from "@/components/upload/DropZone";
+import { ImageGrid } from "@/components/upload/ImageGrid";
+import { useSearch } from "@/contexts/SearchContext";
+import { useSession } from "@/contexts/SessionContext";
+import { useUpload } from "@/contexts/UploadContext";
+import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
+import { loadingCode, loadingLog, MIN_IMAGES, removeFile } from "@/lib/dataset";
+import { plural } from "@/lib/format";
+import { ACCEPTED_FILES } from "@/lib/readImageFiles";
+import { cn } from "@/lib/utils";
+import type { Session } from "@/types/session";
+
+const DEFAULT_SIZES = { side: 320, log: 130 };
+const MIN_SIDE = 260;
+const MAX_SIDE = 560;
+
+const isOffline = !!import.meta.env.VITE_NO_BACKEND;
+
+const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const navigate = useNavigate();
-  const { currentSession, updateSessionImages, isLoading: isSessionLoading } = useSession();
+  const { updateSessionImages, createSession } = useSession();
+  const { running } = useSearch();
+  const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
+  const [logOpen, setLogOpen] = useState(false);
+  const { upload, read, setProblems } = useUpload();
+  const { isReading, problems } = upload;
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const [uploadData, setUploadData] = useState<ParsedImages | null>(null);
+  const { images: dataset, runs } = session;
+  const count = dataset?.images.length ?? 0;
+  /** The runs of a session all have the same images: why these can no longer change */
+  const fixedBy =
+    running?.sessionId === session.id
+      ? "a run is being computed with them"
+      : runs.length > 0
+        ? `${plural(runs.length, "run")} made with them`
+        : null;
 
-  useEffect(() => {
-    if (!isSessionLoading && !currentSession) navigate("/");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSession, isSessionLoading]);
-
-  useEffect(() => {
-    if (currentSession?.images) {
-      setUploadData(currentSession.images);
-    }
-  }, [currentSession]);
-
-  if (isSessionLoading || !currentSession) {
-    return <LoadingState message="Loading session..." />;
-  }
-
-  const handleUploadComplete = async (images: ParsedImages) => {
-    await updateSessionImages(images);
-    setUploadData(images);
-  };
-
-  const stats: Stat[] = uploadData
-    ? [
-        {
-          label: "Images",
-          value: uploadData.stats.shape[0],
-          precision: 0,
-        },
-        {
-          label: "Dimensions",
-          value: `${uploadData.stats.shape[1]} × ${uploadData.stats.shape[2]}`,
-          unit: "px",
-        },
-        {
-          label: "Data Type",
-          value: uploadData.stats.original_dtype,
-        },
-        {
-          label: "Dynamic Range",
-          value: uploadData.stats.max - uploadData.stats.min,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 2,
-        },
-        {
-          label: "Mean Flux",
-          value: uploadData.stats.mean,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 3,
-        },
-        {
-          label: "Std Dev",
-          value: uploadData.stats.std,
-          unit: "ADU",
-          notation: "scientific",
-          precision: 3,
-        },
-      ]
-    : [];
+  const choose = () => inputRef.current?.click();
+  const isBusy = isReading || isOffline || fixedBy !== null;
 
   return (
-    <div className="h-[calc(100vh-8rem)]">
-      {!uploadData ? (
-        <ImageUploader onUploadComplete={handleUploadComplete} />
-      ) : (
-        <ResizablePanelGroup direction="horizontal" className="h-full rounded-lg border">
-          <ResizablePanel defaultSize={70} minSize={50} maxSize={85}>
-            <div className="flex h-full flex-col">
-              <CardHeader className="shrink-0 pb-0">
-                <CardTitle className="text-lg">Uploaded Images</CardTitle>
-              </CardHeader>
-              <div className="min-h-0 flex-1 p-6">
-                <ImagePlotGrid images={uploadData.images} imageInfo={uploadData.image_info} />
-              </div>
-            </div>
-          </ResizablePanel>
+    <div
+      ref={pageRef}
+      style={{ minWidth: MIN_PAGE_WIDTH }}
+      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept={ACCEPTED_FILES}
+        aria-label="Image files"
+        className="hidden"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          // The same file can be chosen again
+          e.target.value = "";
+          if (files.length > 0) void read(session.id, files);
+        }}
+      />
 
-          <ResizableHandle withHandle />
-
-          <ResizablePanel defaultSize={30} minSize={15} maxSize={50}>
-            <div className="flex h-full flex-col">
-              <div className="flex-1 overflow-auto p-4">
-                <StatsGrid title="Dataset Information" stats={stats} columns={1} />
-              </div>
-
-              <div className="border-t p-4">
-                <Button
-                  icon={ArrowRight01Icon}
-                  color="primary"
-                  iconPosition="right"
-                  size="lg"
-                  onClick={() => navigate("/setup")}
-                  className="w-full"
-                >
-                  Continue to Setup
-                </Button>
-              </div>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+      {problems.length > 0 && (
+        <div
+          role="alert"
+          className="border-rule flex shrink-0 items-start gap-5 border-b px-6 py-3 text-[13px]"
+        >
+          <ul className="text-error min-w-0 flex-1 space-y-1">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+          <TextButton variant="muted" onClick={() => setProblems(session.id, [])}>
+            Close
+          </TextButton>
+        </div>
       )}
+
+      <DropZone
+        disabled={isBusy}
+        onFiles={(files) => void read(session.id, files)}
+        className="min-h-0 flex-1"
+      >
+        {(isOver) =>
+          dataset ? (
+            <>
+              <section
+                aria-label="Images"
+                className={cn("min-w-0 flex-1 overflow-y-auto p-6", isOver && "bg-drop")}
+              >
+                {isReading && (
+                  <p role="status" className="pb-4 text-[13px]">
+                    Reading the files…
+                  </p>
+                )}
+                <ImageGrid dataset={dataset} />
+              </section>
+              <aside
+                aria-label="Dataset"
+                style={{ width: sizes.side }}
+                className="relative shrink-0"
+              >
+                <div className="h-full overflow-y-auto p-6">
+                  <DatasetPanel
+                    dataset={dataset}
+                    disabled={isBusy}
+                    fixedBy={fixedBy}
+                    onNewSession={() =>
+                      createSession().catch(() =>
+                        setProblems(session.id, [
+                          "The browser refused to store a new session, no space left?",
+                        ])
+                      )
+                    }
+                    onAdd={choose}
+                    onRemove={(id) => {
+                      setProblems(session.id, []);
+                      void updateSessionImages(session.id, (images) =>
+                        images ? removeFile(images, id) : { images, kept: [], problems: [] }
+                      );
+                    }}
+                  />
+                </div>
+                <PixelResizeHandle
+                  label="Resize dataset"
+                  side="left"
+                  value={sizes.side}
+                  min={MIN_SIDE}
+                  max={MAX_SIDE}
+                  onChange={(value) => setSize("side", value)}
+                  onReset={() => setSize("side", DEFAULT_SIZES.side)}
+                />
+              </aside>
+            </>
+          ) : (
+            <div
+              className={cn(
+                "flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center",
+                isOver ? "bg-drop" : "bg-muted"
+              )}
+            >
+              <strong className="font-display text-[42px] leading-[48px] font-medium tracking-[-0.02em]">
+                {isReading ? "Reading the files…" : "Drop your images here"}
+              </strong>
+              <span>2 images or more, of the same size, FITS (.fits, .fit) or NumPy (.npy)</span>
+              {isOffline ? (
+                <span className="text-muted-foreground text-[13px]">
+                  Not available online: the files are read by the app installed on your machine.
+                </span>
+              ) : (
+                <Button onClick={choose} disabled={isBusy} className="mt-3">
+                  Choose files
+                </Button>
+              )}
+            </div>
+          )
+        }
+      </DropZone>
+
+      <ActionBar
+        action={{
+          title: "Go to Configure",
+          subtitle:
+            count >= MIN_IMAGES
+              ? `${count} images loaded`
+              : count === 1
+                ? "1 image loaded, 2 needed at least"
+                : "2 images needed at least",
+          onClick: () => navigate("/setup"),
+          state: count >= MIN_IMAGES ? "idle" : "disabled",
+        }}
+        log={dataset ? loadingLog(dataset).join("\n") : "No image loaded."}
+        logTitle="Images read"
+        logOpen={logOpen}
+        onLogOpenChange={setLogOpen}
+        logHeight={sizes.log}
+        onLogHeightChange={(height) => setSize("log", height)}
+        defaultLogHeight={DEFAULT_SIZES.log}
+      >
+        <PythonCall>
+          {dataset ? (
+            `img = np.array([${loadingCode(dataset).join(", ")}])`
+          ) : (
+            <span className="text-terminal-muted"># no image loaded</span>
+          )}
+        </PythonCall>
+      </ActionBar>
     </div>
+  );
+};
+
+const UploadPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { currentSession, isLoading } = useSession();
+
+  useEffect(() => {
+    if (!isLoading && !currentSession) navigate("/");
+  }, [currentSession, isLoading, navigate]);
+
+  return isLoading || !currentSession ? (
+    <EmptyPanel className="h-full">Loading the session…</EmptyPanel>
+  ) : (
+    <Upload key={currentSession.id} session={currentSession} />
   );
 };
 

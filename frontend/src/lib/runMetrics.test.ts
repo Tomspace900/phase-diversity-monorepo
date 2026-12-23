@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ConfigInfo, PhaseResults } from "../types/session";
+import { makeRun } from "./__fixtures__/runs";
 import {
+  chi2Label,
   modeNmRms,
   nollIndexOfMode,
   pairSplitWarning,
@@ -36,6 +38,13 @@ describe("Zernike naming (Noll, as the core's zernike.zer)", () => {
   });
 });
 
+describe("χ² in a sentence", () => {
+  it("says when the SNR puts it on another scale", () => {
+    expect(chi2Label(makeRun("a", { chi2: 526.23 }))).toBe("χ²/nfree 526.2");
+    expect(chi2Label(makeRun("a", { chi2: 2.8283, snr: true }))).toBe("χ²/nfree 2.828, SNR");
+  });
+});
+
 describe("equivalent mode pairs", () => {
   const info = { pair_splitting_modes: [8, 20] } as unknown as ConfigInfo;
 
@@ -47,29 +56,15 @@ describe("equivalent mode pairs", () => {
 });
 
 describe("per-mode nm rms shown in the UI", () => {
-  const ttd = {
-    tip: { nm_rms: -3, lambda_D: 0, pixels: 0, mm: 0 },
-    tilt: { nm_rms: 7, lambda_D: 0, pixels: 0, mm: 0 },
-    defocus: { nm_rms: 1, pixels: 0, mm: 0 },
-  };
-  const make = (nm: PhaseResults["phase_nm_rms"]) =>
-    ({ phase_nm_rms: nm, tiptilt_defocus_stats: ttd }) as unknown as PhaseResults;
+  const make = (nm: PhaseResults["phase_nm_rms"]) => ({ phase_nm_rms: nm }) as PhaseResults;
 
-  it("uses the backend per_mode array when present", () => {
+  it("is the per_mode array of the backend", () => {
     expect(modeNmRms(make({ weighted: [1, 2, 3, 4], raw: [], per_mode: [9, 8, 7, 4] }))).toEqual([
       9, 8, 7, 4,
     ]);
   });
 
-  it("rebuilds modes 1-3 from the core's tip/tilt/defocus values for older runs", () => {
-    expect(modeNmRms(make({ weighted: [-3.2, 7.9, 0.9, 40, -12], raw: [] }))).toEqual([
-      -3, 7, 1, 40, -12,
-    ]);
-    expect(modeNmRms(make({ weighted: [5, 6], raw: [] }))).toEqual([-3, 7]);
-  });
-
-  it("has no values without per-mode nm rms (zonal basis, runs before Lot 3)", () => {
+  it("has no values in the zonal basis", () => {
     expect(modeNmRms(make(null))).toBeNull();
-    expect(modeNmRms(make(undefined))).toBeNull();
   });
 });

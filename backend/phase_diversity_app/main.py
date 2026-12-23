@@ -28,7 +28,7 @@ from . import compute
 from . import __version__
 from .core_loader import core_location, core_version
 from .jobs import JOB_ID_PATTERN, jobs
-from .updates import latest_release, update_command
+from .updates import check_release, update_command
 
 logging.basicConfig(
     level=os.environ.get("PD_LOG_LEVEL", "INFO"),
@@ -318,13 +318,16 @@ SUPPORTED_IMAGE_EXTENSIONS = (".fits", ".fit", ".npy")
 
 def read_image_arrays(
     filename: str, content: bytes
-) -> List[Tuple[int, np.ndarray, Dict[str, Any]]]:
-    """Image arrays of a FITS or .npy file, as (hdu_index, data, header) tuples."""
+) -> List[Tuple[Optional[int], np.ndarray, Dict[str, Any]]]:
+    """Image arrays of a FITS or .npy file, as (hdu_index, data, header) tuples.
+
+    ``hdu_index`` is None for a .npy file, which has no HDU.
+    """
     if filename.lower().endswith(".npy"):
         data = np.load(io.BytesIO(content), allow_pickle=False)
         if data.dtype.kind not in "biuf":
             raise ValueError(f"unsupported .npy dtype {data.dtype}")
-        return [(0, data, {})]
+        return [(None, data, {})]
 
     arrays = []
     with fits.open(io.BytesIO(content)) as hdul:
@@ -334,25 +337,25 @@ def read_image_arrays(
     return arrays
 
 
+def source_name(filename: str, hdu_index: Optional[int]) -> str:
+    return filename if hdu_index is None else f"{filename} [HDU {hdu_index}]"
+
+
 async def load_flexible_image_collection(
     files: List[UploadFile],
-) -> Tuple[List[np.ndarray], List[Dict[str, Any]], Optional[str]]:
+) -> Tuple[List[np.ndarray], List[Dict[str, Any]]]:
     """
     Charge les images FITS / .npy de manière flexible.
 
-    Tente de charger entre 2 et 10 images 2D à partir de n'importe quelle
-    combinaison de fichiers, HDUs, ou cubes 3D.
+    Charge toutes les images 2D de n'importe quelle combinaison de fichiers,
+    HDUs, ou cubes 3D. Le minimum de 2 images concerne le jeu complet : il est
+    vérifié au calcul (compute.validate_geometry).
 
-    Retourne : (liste_images, liste_infos, message_warning)
+    Retourne : (liste_images, liste_infos)
     """
 
     images_list = []
     info_list = []  # Pour stocker le header et la source
-    warning = None
-
-    # Limites
-    MIN_IMAGES = 2
-    MAX_IMAGES = 10
     MIN_IMAGE_SIZE = 16
 
     # 1. Boucler sur chaque fichier envoyé
@@ -368,11 +371,13 @@ async def load_flexible_image_collection(
             arrays = read_image_arrays(filename, content)
         except Exception as e:
             logger.error(f"Erreur à la lecture de {filename}: {e}")
-            # On continue avec les autres fichiers
-            continue
+            raise HTTPException(
+                status_code=400, detail=f"{filename} could not be read: {e}"
+            )
 
         # 2. Boucler sur chaque HDU (un seul pour .npy) : cube 3D (N, H, W) ou image 2D (H, W)
         for hdu_index, data, header in arrays:
+            source = source_name(filename, hdu_index)
             if data.ndim == 3:
                 # Same rule as the core (check_image_format): the image index is
                 # the first and smallest axis. A (H, W, n) cube would otherwise be
@@ -381,7 +386,7 @@ async def load_flexible_image_collection(
                     raise HTTPException(
                         status_code=400,
                         detail=(
-                            f"{filename} [HDU {hdu_index}]: cube of shape {data.shape} "
+                            f"{source}: cube of shape {data.shape} "
                             "(numpy order). The image index must be the first and "
                             "smallest axis, i.e. (n_images, H, W); this cube looks "
                             "like (H, W, n_images). Reorder its axes before uploading."
@@ -392,53 +397,45 @@ async def load_flexible_image_collection(
                 frames = [data]
             else:
                 logger.warning(
-                    f"{filename} [HDU {hdu_index}] ignored: {data.ndim}D data {data.shape}"
+                    f"{source} ignored: {data.ndim}D data {data.shape}"
                 )
                 continue
             if min(data.shape[-2:]) < MIN_IMAGE_SIZE:
                 raise HTTPException(
                     status_code=400,
                     detail=(
-                        f"{filename} [HDU {hdu_index}]: images of {data.shape[-2]}x"
+                        f"{source}: images of {data.shape[-2]}x"
                         f"{data.shape[-1]} pixels are too small (minimum "
                         f"{MIN_IMAGE_SIZE}x{MIN_IMAGE_SIZE})."
                     ),
                 )
             logger.info(
-                f"Fichier {filename} [HDU {hdu_index}]: {len(frames)} image(s) {data.shape}"
+                f"Fichier {source}: {len(frames)} image(s) {data.shape}"
             )
 
             for frame in frames:
-                if len(images_list) >= MAX_IMAGES:
-                    warning = f"Limit of {MAX_IMAGES} images reached: the following images were ignored."
-                    break
-
                 images_list.append(frame)
                 info_list.append(
                     {
                         "source_file": filename,
                         "source_hdu_index": hdu_index,
+                        "in_cube": data.ndim == 3,
                         "header": header,
                     }
                 )
 
-            if warning:
-                break  # Sortir de la boucle des HDUs
-        if warning:
-            break  # Sortir de la boucle des Fichiers
-
-    # 3. Validation finale des contraintes
-    if len(images_list) < MIN_IMAGES:
+    if not images_list:
+        names = ", ".join(file.filename or "" for file in files)
         raise HTTPException(
             status_code=400,
             detail=(
-                f"At least {MIN_IMAGES} images are required, only {len(images_list)} found "
+                f"{names}: no image found "
                 f"(supported files: {', '.join(SUPPORTED_IMAGE_EXTENSIONS)})."
             ),
         )
 
     logger.info(f"Chargement terminé. {len(images_list)} images collectées.")
-    return images_list, info_list, warning
+    return images_list, info_list
 
 
 
@@ -448,16 +445,22 @@ async def health():
 
 
 @app.get("/api/version")
-async def version_info():
-    """Installed versions, where the core comes from, and the latest release on PyPI (None if unknown/offline)."""
-    latest = await run_in_threadpool(latest_release)
+async def version_info(refresh: bool = False):
+    """
+    Installed versions, where the core comes from, and the latest release on PyPI.
+
+    PyPI is asked once per server run, and again with ``refresh=true``. ``update_check`` is
+    "ok", "unreachable" (offline) or "disabled" (--no-update-check); ``latest_app`` is then None.
+    """
+    check = await run_in_threadpool(check_release, refresh)
     location = core_location()
     return {
         "app": __version__,
         "core": core_version(),
         "core_path": location["path"],
         "core_local_copy": location["local_copy"],
-        "latest_app": latest,
+        "latest_app": check.latest,
+        "update_check": check.status,
         "update_command": update_command(),
     }
 
@@ -467,13 +470,13 @@ async def version_info():
 )  # response_model=None pour flexibilité
 async def parse_images(files: List[UploadFile] = File(...)):
     """
-    Charge une collection d'images FITS ou .npy (min 2, max 10) pour la diversité de phase.
+    Charge une collection d'images FITS ou .npy pour la diversité de phase.
     Retourne la pile d'images 3D, les statistiques globales, et les métadonnées
     (source_file, source_hdu_index, header) pour chaque image.
     """
     try:
         # 1. Charger la collection
-        images_list, info_list, warning = await load_flexible_image_collection(files)
+        images_list, info_list = await load_flexible_image_collection(files)
 
         # 2. Valider la cohérence des dimensions (H, W)
         # C'est crucial pour la diversité de phase
@@ -498,12 +501,12 @@ async def parse_images(files: List[UploadFile] = File(...)):
                 detail=f"Cannot stack the images (inconsistent dimensions): {e}",
             )
 
-        original_dtype = str(img_collection.dtype)
+        original_dtype = img_collection.dtype.name  # without the byte order of FITS
 
         # NaN / inf pixels cannot be fitted (nor serialised to JSON)
         if img_collection.dtype.kind == "f":
             names = [
-                f"{info['source_file']} [HDU {info['source_hdu_index']}]"
+                source_name(info["source_file"], info["source_hdu_index"])
                 for info in info_list
             ]
             try:
@@ -543,7 +546,6 @@ async def parse_images(files: List[UploadFile] = File(...)):
             "images": img_collection_float.tolist(),  # Le gros tableau de données
             "stats": stats,
             "image_info": processed_image_info,
-            "warning": warning,
         }
 
     except HTTPException:

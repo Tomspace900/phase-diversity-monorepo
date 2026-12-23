@@ -2,8 +2,8 @@
 Is a newer release of phase-diversity-app available on PyPI?
 
 One small HTTPS request to pypi.org (no data about the user or their images is
-sent), at most once per server run, with a short timeout: offline machines just
-get ``None``. Disabled with PD_NO_UPDATE_CHECK=1 (`--no-update-check`).
+sent), once per server run and each time the user asks for it, with a short
+timeout: offline machines just get ``None``. Disabled with PD_NO_UPDATE_CHECK=1 (`--no-update-check`).
 """
 
 import json
@@ -11,22 +11,32 @@ import os
 import shlex
 import sys
 import urllib.request
-from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Literal, NamedTuple, Optional
 
 PYPI_URL = "https://pypi.org/pypi/phase-diversity-app/json"
 
 
-@lru_cache(maxsize=1)
-def latest_release() -> Optional[str]:
+class UpdateCheck(NamedTuple):
+    status: Literal["ok", "unreachable", "disabled"]
+    latest: Optional[str] = None
+
+
+_last_check: Optional[UpdateCheck] = None
+
+
+def check_release(refresh: bool = False) -> UpdateCheck:
+    """Latest release on PyPI: the answer of the first check, unless ``refresh``."""
+    global _last_check
     if os.environ.get("PD_NO_UPDATE_CHECK"):
-        return None
-    try:
-        with urllib.request.urlopen(PYPI_URL, timeout=3) as response:
-            return json.load(response)["info"]["version"]
-    except Exception:
-        return None
+        return UpdateCheck("disabled")
+    if _last_check is None or refresh:
+        try:
+            with urllib.request.urlopen(PYPI_URL, timeout=3) as response:
+                _last_check = UpdateCheck("ok", json.load(response)["info"]["version"])
+        except Exception:
+            _last_check = UpdateCheck("unreachable")
+    return _last_check
 
 
 def is_newer(a: str, b: str) -> bool:
