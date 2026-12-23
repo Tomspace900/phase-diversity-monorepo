@@ -200,7 +200,8 @@ export interface AnalysisRun {
 
 export interface Session {
   id: string; // UUID
-  name: string; // user-editable
+  name: string;
+  is_named: boolean; // name typed by the user: the files do not change it
   created_at: string; // ISO timestamp
   updated_at: string; // ISO timestamp
 

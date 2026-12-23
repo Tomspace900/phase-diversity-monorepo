@@ -30,6 +30,7 @@ export const makeFullRun = (id: string, seed = 1): AnalysisRun => {
 export const makeSession = (id: string, runIds: string[] = []): Session => ({
   id,
   name: `Session ${id}`,
+  is_named: false,
   created_at: "2026-12-20T10:00:00.000Z",
   updated_at: "2026-12-21T10:00:00.000Z",
   images: {

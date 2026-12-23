@@ -17,7 +17,7 @@ import {
 import { configForImages, type DatasetChange } from "../lib/dataset";
 import { newId } from "../lib/newId";
 import { seedFromRun } from "../lib/runStart";
-import { sessionName, UNTITLED } from "../lib/sessionName";
+import { nameAfterChange, UNTITLED } from "../lib/sessionName";
 import { SessionStore } from "../lib/sessionStore";
 import { summarizeSession } from "../lib/sessionSummary";
 import {
@@ -52,8 +52,11 @@ interface SessionContextType {
   isUnsaved: boolean;
 
   // Session management
-  /** Open a new session, without images: the one already waiting for its first file, if any */
-  createSession: () => Promise<void>;
+  /**
+   * Open a new session, without images. Without a name it takes the one of its first file, and a
+   * session already waiting for this file is opened again.
+   */
+  createSession: (name?: string) => Promise<void>;
   loadSession: (id: string) => Promise<void>;
   unsetCurrentSession: () => void;
   deleteSession: (id: string) => Promise<void>;
@@ -180,27 +183,31 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     loadData();
   }, [showSession, store]);
 
-  const createSession = useCallback(async (): Promise<void> => {
-    const waiting = sessionsRef.current.find((s) => s.imageCount === 0);
-    if (waiting) {
-      showSession(await store.open(waiting.id));
-      return;
-    }
-    const now = new Date().toISOString();
-    const session: Session = {
-      id: newId(),
-      name: UNTITLED,
-      created_at: now,
-      updated_at: now,
-      images: null,
-      currentConfig: null,
-      lastPreview: null,
-      runs: [],
-    };
-    await store.add(session);
-    setSessions((prev) => [...prev, summarizeSession(session)]);
-    showSession(session);
-  }, [showSession, store]);
+  const createSession = useCallback(
+    async (name?: string): Promise<void> => {
+      const waiting = sessionsRef.current.find((s) => s.imageCount === 0 && s.name === UNTITLED);
+      if (waiting && !name) {
+        showSession(await store.open(waiting.id));
+        return;
+      }
+      const now = new Date().toISOString();
+      const session: Session = {
+        id: newId(),
+        name: name ?? UNTITLED,
+        is_named: name !== undefined,
+        created_at: now,
+        updated_at: now,
+        images: null,
+        currentConfig: null,
+        lastPreview: null,
+        runs: [],
+      };
+      await store.add(session);
+      setSessions((prev) => [...prev, summarizeSession(session)]);
+      showSession(session);
+    },
+    [showSession, store]
+  );
 
   const loadSession = useCallback(
     async (id: string): Promise<void> => {
@@ -239,7 +246,6 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (current.runs.length > 0 || analysisSessionIdRef.current === current.id)
           throw new Error("The images are fixed: the session has a run");
         const taken = sessionsRef.current.filter((s) => s.id !== current.id).map((s) => s.name);
-        const isNamed = current.name !== UNTITLED;
         const sameSize =
           String(images?.stats.shape.slice(1)) === String(current.images?.stats.shape.slice(1));
         return {
@@ -247,11 +253,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           images,
           currentConfig: configForImages(current.currentConfig, change),
           lastPreview: sameSize ? current.lastPreview : null,
-          name: images
-            ? isNamed
-              ? current.name
-              : sessionName(images.image_info[0].source_file, taken)
-            : UNTITLED,
+          name: nameAfterChange(current, images?.image_info[0].source_file ?? null, taken),
         };
       }, "Failed to save session images:");
     },

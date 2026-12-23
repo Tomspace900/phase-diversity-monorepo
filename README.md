@@ -35,7 +35,8 @@ phase-diversity-app
 The browser opens on http://127.0.0.1:8765. Press `Ctrl+C` in the terminal to
 stop the app.
 
-1. **Sessions**: open a previous session, or start a new one
+1. **Sessions**: open a previous session, or start a new one, with the name of your choice or the one
+   of its first file
 2. **Upload** your defocused images (FITS or NPY), 2 or more, of the same size. They are fixed from
    the first run on: use a new session for other images, or delete every run
 3. **Configure**: the optical setup (defocus, wavelength, pupil...), with a preview of the pupil made by the

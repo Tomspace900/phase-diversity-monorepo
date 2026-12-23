@@ -1,9 +1,15 @@
 import React, { useState } from "react";
-import { Field, SelectField, TextButton } from "@/components/kit";
+import { Field, Segmented, SelectField, TextButton } from "@/components/kit";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { adaptedText, applySetup, CUSTOM_SETUP, DEFAULT_SETUP, matchSetup } from "@/lib/favorites";
+import type { Units } from "@/lib/setupFields";
 import type { FavoriteConfig, OpticalConfig } from "@/types/session";
+
+const UNITS: { value: Units; label: string }[] = [
+  { value: "adapted", label: "nm, µm, mm" },
+  { value: "metres", label: "meters" },
+];
 
 interface FavoritesBarProps {
   config: OpticalConfig;
@@ -13,7 +19,7 @@ interface FavoritesBarProps {
 
 export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, refusedCount }) => {
   const { favoriteConfigs, saveFavoriteConfig, deleteFavoriteConfig } = useSession();
-  const { replace, units } = useSetup();
+  const { replace, units, setUnits } = useSetup();
   const [chosen, setChosen] = useState<string | null>(null);
   const [mode, setMode] = useState<"choose" | "name">("choose");
   // Stays the one asked about, whatever changes meanwhile in the setup
@@ -68,7 +74,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, 
 
   return (
     <div className="border-border shrink-0 border-b text-[13px]">
-      <div className="flex h-12 items-center gap-5 px-4">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-5 px-4">
         {mode === "choose" && !toDelete && (
           <>
             <SelectField
@@ -128,9 +134,16 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({ config, imageCount, 
             <TextButton onClick={choose}>Keep</TextButton>
           </>
         )}
-        <TextButton onClick={() => apply(DEFAULT_SETUP)} className="ml-auto">
-          Reset
-        </TextButton>
+        <div className="ml-auto flex h-12 items-center gap-5">
+          <Segmented
+            label="Units of lengths"
+            options={UNITS}
+            value={units}
+            onChange={setUnits}
+            className="h-6 w-[164px]"
+          />
+          <TextButton onClick={() => apply(DEFAULT_SETUP)}>Reset</TextButton>
+        </div>
       </div>
       {notice?.config === config && (
         <p role="status" className="border-border border-t px-4 py-2">

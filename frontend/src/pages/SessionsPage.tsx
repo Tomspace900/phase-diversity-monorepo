@@ -1,11 +1,9 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@/components/kit";
-import { focusRing } from "@/components/kit/styles";
+import { Button, Field, TextButton } from "@/components/kit";
 import { SessionCard } from "@/components/SessionCard";
 import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
-import { cn } from "@/lib/utils";
 
 const SessionsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -19,22 +17,20 @@ const SessionsPage: React.FC = () => {
     unsetCurrentSession,
   } = useSession();
   const { running } = useSearch();
-  const [query, setQuery] = useState("");
+  const [isNaming, setIsNaming] = useState(false);
+  const [name, setName] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const findId = useId();
 
   // The list closes the open session
   useEffect(() => {
     unsetCurrentSession();
   }, [unsetCurrentSession]);
 
-  const found = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return sessions
-      .filter(({ name }) => name.toLowerCase().includes(text))
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  }, [sessions, query]);
+  const latestFirst = useMemo(
+    () => [...sessions].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
+    [sessions]
+  );
 
   const go = async (path: string, open: () => Promise<void>) => {
     if (openingId) return;
@@ -48,13 +44,21 @@ const SessionsPage: React.FC = () => {
     }
   };
 
+  const typedName = name.trim();
+  const nameError = sessions.some((s) => s.name === typedName) ? "already used" : undefined;
+  const create = () => {
+    if (!nameError) void go("/upload", () => createSession(typedName || undefined));
+  };
+  const stopNaming = () => {
+    setIsNaming(false);
+    setName("");
+  };
+
   const message = isLoading
     ? "Loading the sessions…"
     : sessions.length === 0
       ? "No session yet. A session keeps your images, their setup and the runs."
-      : found.length === 0
-        ? "No session with this name"
-        : null;
+      : null;
   const problem =
     error ??
     (loadError && `The sessions of this browser could not be read: ${loadError}. Reload the page.`);
@@ -65,23 +69,37 @@ const SessionsPage: React.FC = () => {
         <h2 className="font-display flex-1 text-[42px] leading-[44px] font-medium tracking-[-0.02em]">
           Sessions
         </h2>
-        <div className="flex h-11 items-center gap-2.5 text-[13px]">
-          <label htmlFor={findId}>Find</label>
-          <input
-            id={findId}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="session name"
-            className={cn(
-              "border-rule placeholder:text-muted-foreground h-7 w-[220px] border-b bg-transparent text-[14px]",
-              focusRing
-            )}
-          />
-        </div>
-        <Button onClick={() => void go("/upload", createSession)} disabled={isLoading}>
-          New session
-        </Button>
+        {isNaming ? (
+          <form
+            className="flex flex-wrap items-center gap-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create();
+            }}
+            onKeyDown={(e) => e.key === "Escape" && stopNaming()}
+          >
+            <Field
+              label="Name"
+              unit={false}
+              value={name}
+              onChange={setName}
+              error={nameError}
+              placeholder="empty: name of the first file"
+              autoFocus
+              inputClassName="border-rule h-7 w-[240px] text-left font-sans text-[14px]"
+            />
+            <Button type="submit" disabled={!!nameError}>
+              Create session
+            </Button>
+            <TextButton variant="muted" onClick={stopNaming}>
+              Cancel
+            </TextButton>
+          </form>
+        ) : (
+          <Button onClick={() => setIsNaming(true)} disabled={isLoading}>
+            New session
+          </Button>
+        )}
       </div>
 
       {problem && (
@@ -92,7 +110,7 @@ const SessionsPage: React.FC = () => {
       {message && !problem && <p>{message}</p>}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(400px,1fr))] gap-x-8 gap-y-10">
-        {found.map((session) => (
+        {latestFirst.map((session) => (
           <SessionCard
             key={session.id}
             session={session}

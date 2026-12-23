@@ -13,7 +13,7 @@ import { summarizeSession } from "./sessionSummary";
 import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const STORE_SESSIONS = "sessions";
 const STORE_IMAGES = "images";

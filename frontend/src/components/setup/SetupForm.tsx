@@ -15,7 +15,6 @@ import {
   withIllumCount,
   withPupilType,
   type FieldId,
-  type Units,
 } from "@/lib/setupFields";
 import { cn } from "@/lib/utils";
 import type { OpticalConfig, ParsedImages } from "@/types/session";
@@ -90,11 +89,6 @@ const ImageLabel: React.FC<{ image: number[][]; index: number }> = React.memo(
 );
 ImageLabel.displayName = "ImageLabel";
 
-const UNITS: { value: Units; label: string }[] = [
-  { value: "adapted", label: "nm, µm, mm" },
-  { value: "metres", label: "metres" },
-];
-
 const PUPIL_TYPES = [
   { value: "0", label: "Disk" },
   { value: "1", label: "Polygon" },
@@ -118,23 +112,19 @@ export const SetupForm: React.FC<{
   images: ParsedImages;
   imagesFixed: boolean;
 }> = ({ config, images, imagesFixed }) => {
-  const { change, units, setUnits } = useSetup();
+  const { change, units } = useSetup();
   const isElt = config.pupilType === 2;
   const defocus = checkDefocus(config.defoc_z, units);
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 overflow-y-auto">
       <div className="pt-1.5">
-        <div className="border-border flex h-11 items-center justify-between border-b px-4 text-[13px]">
-          <span className="font-semibold">Units of lengths</span>
-          <Segmented
-            label="Units of lengths"
-            options={UNITS}
-            value={units}
-            onChange={setUnits}
-            className="h-[26px] w-[200px]"
-          />
-        </div>
+        <Section title="Crop">
+          <SetupField id="xc" />
+          <SetupField id="yc" />
+          <SetupField id="N" />
+        </Section>
+
         <Section
           title="Defocus"
           side={
@@ -166,12 +156,6 @@ export const SetupForm: React.FC<{
           <SetupField id="pixelSize" />
         </Section>
 
-        <Section title="Crop">
-          <SetupField id="xc" />
-          <SetupField id="yc" />
-          <SetupField id="N" />
-        </Section>
-
         <Section title="Object">
           <SetupField id="object_fwhm_pix" />
           <SelectField
@@ -201,6 +185,18 @@ export const SetupForm: React.FC<{
           <SetupField id="edgeblur_percent" />
         </Section>
 
+        <Section title="Phase basis">
+          <SelectField
+            label="Basis"
+            value={config.basis}
+            options={asOptions(Object.keys(BASES))}
+            onChange={(basis) => change((c) => ({ ...c, basis: basis as OpticalConfig["basis"] }))}
+            className="pr-[38px]"
+          />
+          <Note>{BASES[config.basis]}</Note>
+          <SetupField id="Jmax" />
+        </Section>
+
         {!isElt && (
           <Section
             title="Spider arms"
@@ -223,18 +219,6 @@ export const SetupForm: React.FC<{
             ))}
           </Section>
         )}
-
-        <Section title="Phase basis">
-          <SelectField
-            label="Basis"
-            value={config.basis}
-            options={asOptions(Object.keys(BASES))}
-            onChange={(basis) => change((c) => ({ ...c, basis: basis as OpticalConfig["basis"] }))}
-            className="pr-[38px]"
-          />
-          <Note>{BASES[config.basis]}</Note>
-          <SetupField id="Jmax" />
-        </Section>
 
         <Section
           title="Illumination, Zernike"
