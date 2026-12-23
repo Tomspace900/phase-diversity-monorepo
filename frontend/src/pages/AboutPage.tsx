@@ -38,7 +38,9 @@ type Answer = VersionInfo | "checking" | "no answer" | null;
 const UpdateAnswer: React.FC<{ answer: Answer }> = ({ answer }) => {
   if (answer === null || answer === "checking") return null;
   if (answer === "no answer")
-    return <>No answer from the server. Check that phase-diversity-app is still running.</>;
+    return (
+      <>phase-diversity-app does not answer. Check that it is still running in the terminal.</>
+    );
   if (answer.update_check === "disabled")
     return <>Not checked: the app was started with --no-update-check.</>;
   if (answer.update_check === "unreachable" || !answer.latest_app)

@@ -29,19 +29,26 @@ export interface NewRunForm {
   estimateSnr: boolean;
   tolerance: string;
   saturation: string;
-  /** By start (run id or INITIAL_START): each start has its own minimum */
-  modes: Record<string, string>;
+  /** Empty: the modes of the run it starts from, or the default of the core */
+  modes: string;
 }
-
-export const INITIAL_START = "initial";
 
 export const DEFAULT_FORM: NewRunForm = {
   fitted: ["phase_flag", "optax_flag", "amplitude_flag"],
   estimateSnr: false,
   tolerance: "1e-5",
   saturation: "",
-  modes: {},
+  modes: "",
 };
+
+/** Settings a run was made with. Its number of modes is left empty: a run started from it keeps them. */
+export const formOfRun = ({ flags }: Pick<AnalysisRun, "flags">): NewRunForm => ({
+  fitted: FIT_FLAGS.map(({ key }) => key).filter((key) => flags[key]),
+  estimateSnr: flags.estimate_snr,
+  tolerance: pythonNumber(flags.tolerance),
+  saturation: flags.saturation_limit === null ? "" : String(flags.saturation_limit),
+  modes: "",
+});
 
 /** Modes fitted when no number is given: the core's default (10), or the whole basis if smaller */
 const defaultModes = (basisSize?: number): number => Math.min(10, basisSize ?? 10);
@@ -96,7 +103,7 @@ export const checkNewRun = (form: NewRunForm, context: NewRunContext): NewRunChe
   const startModes = start?.run.response.results.phase.length;
   const zonal = config?.basis === "zonal";
   const modesDisabled = zonal || !isFitted("phase_flag");
-  const typedModes = modesDisabled ? null : parse(form.modes[start?.run.id ?? INITIAL_START] ?? "");
+  const typedModes = modesDisabled ? null : parse(form.modes);
   if (typedModes !== null) {
     if (!Number.isInteger(typedModes)) errors.modes = "not an integer";
     else if (startModes !== undefined && typedModes < startModes)

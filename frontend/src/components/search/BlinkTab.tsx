@@ -16,11 +16,16 @@ const prefersStill = (): boolean => window.matchMedia("(prefers-reduced-motion: 
  * Alternates the observed and the model image, with one grey scale. Starts by itself, except with
  * reduced motion: one change per click then.
  */
-export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run, contrast }) => {
+export const BlinkTab: React.FC<{
+  run: AnalysisRun;
+  contrast: number;
+  /** Image shown, also chosen by a click in the list of images */
+  index: number;
+  onIndexChange: (index: number) => void;
+}> = ({ run, contrast, index, onIndexChange }) => {
   const { origin_images, model_images, background, defoc_z } = run.response.results;
   const { units } = useSetup();
   const unit = fieldUnit("defoc_z.0", units);
-  const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(() => !prefersStill());
   const [showsModel, setShowsModel] = useState(false);
 
@@ -111,7 +116,7 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
             label: `${defocusText(z, units)}${defoc_z.length > 5 ? "" : ` ${unit}`}`,
           }))}
           value={String(index)}
-          onChange={(value) => setIndex(Number(value))}
+          onChange={(value) => onIndexChange(Number(value))}
           // Many images: several lines
           className="grid h-auto auto-rows-[35px] grid-cols-[repeat(auto-fit,minmax(68px,1fr))]"
         />

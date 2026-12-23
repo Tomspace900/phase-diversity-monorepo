@@ -178,6 +178,13 @@ export const connectLogsWebSocket = (onMessage: (message: string) => void): WebS
   return ws;
 };
 
+/** False when phase-diversity-app is stopped; in dev, the Vite proxy answers 500 in its place */
+export const isAppAnswering = (): Promise<boolean> =>
+  fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(5000) }).then(
+    (response) => response.ok,
+    () => false
+  );
+
 export interface VersionInfo {
   app: string;
   core: string;

@@ -418,6 +418,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   `Session.currentConfig` is the setup alone, it never holds `initial_*` values.
 - The fitted values of the opened run **replace** defocus, illumination and object size typed in
   Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
+- **Settings of New run** (flags, tolerance, saturation) are those of the opened run, or the default ones for the
+  initial setup (`formOfRun`). Changes are kept until another run is opened; during a run, its own settings are shown.
 - **Cards of the band**: χ²/nfree large, then the number of modes, and the mark. The wavefront error (nm rms) is
   only in Phase and Parameters: it hardly differs between runs.
 - **Runs**: `run.number` is given once (`Session.next_run_number`) and never given again; use `node.index` for a
@@ -463,6 +465,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   Widths of the panels: `usePanelSizes`.
 - **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
 - Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.
+- Never "server", "backend" or "connection" in a UI text: the app runs on the user's machine. What can be stopped is
+  `phase-diversity-app`, named as the command they started.
 - UI texts in English, short, nothing implicit: say what is outdated, ignored, adapted or refused.
 
 ## Code Style

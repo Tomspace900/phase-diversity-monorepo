@@ -1,6 +1,6 @@
 import React from "react";
 import { Checkbox, Field, PanelHeader, TextButton } from "@/components/kit";
-import { FIT_FLAGS, INITIAL_START, type NewRunCheck, type NewRunForm } from "@/lib/newRun";
+import { FIT_FLAGS, type NewRunCheck, type NewRunForm } from "@/lib/newRun";
 import { chi2Label } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
 
@@ -31,7 +31,6 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
   runNumber,
   isRunning,
 }) => {
-  const startKey = start?.run.id ?? INITIAL_START;
   const { errors, notes } = check;
 
   return (
@@ -99,11 +98,9 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
         <Field
           label="Fitted modes"
           unit={false}
-          value={check.modesDisabled ? "" : (form.modes[startKey] ?? "")}
+          value={check.modesDisabled ? "" : form.modes}
           placeholder={check.modesPlaceholder}
-          onChange={(text) =>
-            onFormChange((f) => ({ ...f, modes: { ...f.modes, [startKey]: text } }))
-          }
+          onChange={(modes) => onFormChange((f) => ({ ...f, modes }))}
           error={errors.modes}
           disabled={isRunning || check.modesDisabled}
           inputClassName="w-14"

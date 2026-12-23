@@ -45,7 +45,7 @@ const STATUS_TEXT: Record<PreviewState["status"], string | null> = {
   computing: "Computing the preview…",
   run: "A run is being computed: the preview refreshes when it ends",
   failed: "No preview for this setup",
-  offline: "No preview online: this copy has no server to compute",
+  offline: "No preview online: this copy cannot compute",
 };
 
 interface PreviewPanelProps extends PreviewState {

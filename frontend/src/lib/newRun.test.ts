@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { generateDefaultConfig, type ConfigInfo } from "../types/session";
+import { DEFAULT_SEARCH_FLAGS, generateDefaultConfig, type ConfigInfo } from "../types/session";
 import { makeRun } from "./__fixtures__/runs";
-import { basisSizeOf, checkNewRun, DEFAULT_FORM, INITIAL_START, type NewRunForm } from "./newRun";
+import { basisSizeOf, checkNewRun, DEFAULT_FORM, formOfRun, type NewRunForm } from "./newRun";
 
 const config = generateDefaultConfig(2);
 const pixels = { max: 5000, total: 1000, above: (limit: number) => (limit < 5000 ? 100 : 0) };
@@ -9,10 +9,7 @@ const context = { start: null, config, basisSize: 55, pixels };
 const run = makeRun("a", { modes: 30 });
 const start = { run, runNumber: 5 };
 
-const withModes = (text: string, key = INITIAL_START): NewRunForm => ({
-  ...DEFAULT_FORM,
-  modes: { [key]: text },
-});
+const withModes = (modes: string): NewRunForm => ({ ...DEFAULT_FORM, modes });
 
 describe("fitted modes", () => {
   it("sends nothing when the field is empty, and shows what will be used", () => {
@@ -26,13 +23,9 @@ describe("fitted modes", () => {
   });
 
   it("refuses fewer modes than the run it starts from", () => {
-    const { errors } = checkNewRun(withModes("10", "a"), { ...context, start });
+    const { errors } = checkNewRun(withModes("10"), { ...context, start });
     expect(errors.modes).toBe("min 30, as run 5");
-    expect(checkNewRun(withModes("40", "a"), { ...context, start }).flags.nb_modes).toBe(40);
-  });
-
-  it("ties the number typed to its start", () => {
-    expect(checkNewRun(withModes("12"), { ...context, start }).flags.nb_modes).toBeNull();
+    expect(checkNewRun(withModes("40"), { ...context, start }).flags.nb_modes).toBe(40);
   });
 
   it("checks the number", () => {
@@ -93,6 +86,34 @@ describe("tolerance, saturation, flags", () => {
     ];
     expect(check({ fitted }).notes.flags).toBeUndefined();
     expect(check({ fitted, estimateSnr: true }).notes.flags).toBeDefined();
+  });
+});
+
+describe("formOfRun", () => {
+  it("gives the default form back from the default flags", () => {
+    expect(formOfRun({ flags: DEFAULT_SEARCH_FLAGS })).toEqual(DEFAULT_FORM);
+  });
+
+  it("gives the settings of the run, except its number of modes", () => {
+    const flags = {
+      ...DEFAULT_SEARCH_FLAGS,
+      amplitude_flag: false,
+      illum_flag: true,
+      estimate_snr: true,
+      saturation_limit: 60000,
+      tolerance: 1e-7,
+      nb_modes: 30,
+    };
+    const form = formOfRun({ flags });
+    expect(form).toEqual({
+      fitted: ["phase_flag", "optax_flag", "illum_flag"],
+      estimateSnr: true,
+      tolerance: "1e-7",
+      saturation: "60000",
+      modes: "",
+    });
+    const { flags: sent } = checkNewRun(form, context);
+    expect(sent).toEqual({ ...flags, nb_modes: null, verbose: true });
   });
 });
 

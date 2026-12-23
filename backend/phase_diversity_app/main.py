@@ -280,7 +280,7 @@ class JSONErrorMiddleware:
             if response_started:
                 raise
             response = JSONResponse(
-                status_code=500, content={"detail": f"Internal server error: {e}"}
+                status_code=500, content={"detail": f"Internal error: {e}"}
             )
             await response(scope, receive, send)
 

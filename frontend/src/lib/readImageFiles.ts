@@ -17,7 +17,7 @@ const problemOf = (file: File, error: unknown): string => {
     if (error.status === 500 && error.detail)
       return `${file.name} could not be read: ${error.detail}`;
   }
-  return "No answer from the server. Check that phase-diversity-app is still running.";
+  return "phase-diversity-app does not answer. Check that it is still running in the terminal.";
 };
 
 interface ReadFiles {
@@ -47,6 +47,6 @@ export const readImageFiles = async (chosen: File[]): Promise<ReadFiles> => {
       problems.push(problemOf(file, error));
     }
   }
-  // Without a server, every file has the same problem
+  // When the app is stopped, every file has the same problem
   return { files, problems: [...new Set(problems)] };
 };

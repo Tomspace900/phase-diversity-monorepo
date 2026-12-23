@@ -26,11 +26,24 @@ interface ViewerProps {
   tab: ViewerTab;
   onTabChange: (tab: ViewerTab) => void;
   contrast: number;
+  blinkIndex: number;
+  onBlinkIndexChange: (index: number) => void;
   onDelete: (node: RunNode) => void;
 }
 
 export const Viewer: React.FC<ViewerProps> = React.memo(
-  ({ node, runCount, nextRunNumber, isRunning, tab, onTabChange, contrast, onDelete }) => {
+  ({
+    node,
+    runCount,
+    nextRunNumber,
+    isRunning,
+    tab,
+    onTabChange,
+    contrast,
+    blinkIndex,
+    onBlinkIndexChange,
+    onDelete,
+  }) => {
     const warnings = node?.run.response.warnings.length ?? 0;
     const options = TABS.map((option) =>
       option.value === "parameters" && warnings > 0
@@ -79,7 +92,12 @@ export const Viewer: React.FC<ViewerProps> = React.memo(
         ) : tab === "pupil" ? (
           <PupilTab run={node.run} />
         ) : tab === "blink" ? (
-          <BlinkTab run={node.run} contrast={contrast} />
+          <BlinkTab
+            run={node.run}
+            contrast={contrast}
+            index={blinkIndex}
+            onIndexChange={onBlinkIndexChange}
+          />
         ) : (
           <ParametersTab key={node.run.id} node={node} isRunning={isRunning} onDelete={onDelete} />
         )}
