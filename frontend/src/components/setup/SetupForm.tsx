@@ -185,18 +185,6 @@ export const SetupForm: React.FC<{
           <SetupField id="edgeblur_percent" />
         </Section>
 
-        <Section title="Phase basis">
-          <SelectField
-            label="Basis"
-            value={config.basis}
-            options={asOptions(Object.keys(BASES))}
-            onChange={(basis) => change((c) => ({ ...c, basis: basis as OpticalConfig["basis"] }))}
-            className="pr-[38px]"
-          />
-          <Note>{BASES[config.basis]}</Note>
-          <SetupField id="Jmax" />
-        </Section>
-
         {!isElt && (
           <Section
             title="Spider arms"
@@ -235,6 +223,18 @@ export const SetupForm: React.FC<{
           {config.illum.map((_, i) => (
             <SetupField key={i} id={`illum.${i}`} />
           ))}
+        </Section>
+
+        <Section title="Phase basis">
+          <SelectField
+            label="Basis"
+            value={config.basis}
+            options={asOptions(Object.keys(BASES))}
+            onChange={(basis) => change((c) => ({ ...c, basis: basis as OpticalConfig["basis"] }))}
+            className="pr-[38px]"
+          />
+          <Note>{BASES[config.basis]}</Note>
+          <SetupField id="Jmax" />
         </Section>
       </div>
     </div>

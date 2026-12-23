@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { connectLogsWebSocket } from "../api";
 import { LogCapture } from "../lib/logCapture";
 
@@ -7,7 +15,12 @@ interface LogsContextType {
   capture: LogCapture;
   /** Lines of the preview of Configure, stored with it */
   previewCapture: LogCapture;
+  /** The log stays open on every page, until it is hidden: remembered in the browser */
+  logPinned: boolean;
+  setLogPinned: (pinned: boolean) => void;
 }
+
+const PINNED_KEY = "log_pinned";
 
 const LogsContext = createContext<LogsContextType | undefined>(undefined);
 
@@ -30,10 +43,20 @@ const messageOf = (raw: string): string =>
     .replace(/\x1b\[[0-9;]*m/g, "");
 
 export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [value] = useState(() => ({
+  const [captures] = useState(() => ({
     capture: new LogCapture(),
     previewCapture: new LogCapture(),
   }));
+  const [logPinned, setPinned] = useState(() => localStorage.getItem(PINNED_KEY) === "true");
+
+  const setLogPinned = useCallback((pinned: boolean) => {
+    setPinned(pinned);
+    try {
+      localStorage.setItem(PINNED_KEY, String(pinned));
+    } catch {
+      // Not remembered, that is all
+    }
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.VITE_NO_BACKEND) return;
@@ -46,8 +69,8 @@ export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       socket = connectLogsWebSocket((raw) => {
         const message = messageOf(raw);
         if (!message.trim()) return;
-        value.capture.push(message);
-        value.previewCapture.push(message);
+        captures.capture.push(message);
+        captures.previewCapture.push(message);
       });
       socket.addEventListener("open", () => (attempts = 0));
       socket.addEventListener("close", () => {
@@ -63,7 +86,12 @@ export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       clearTimeout(timer);
       socket.close();
     };
-  }, [value]);
+  }, [captures]);
+
+  const value = useMemo(
+    () => ({ ...captures, logPinned, setLogPinned }),
+    [captures, logPinned, setLogPinned]
+  );
 
   return <LogsContext.Provider value={value}>{children}</LogsContext.Provider>;
 };

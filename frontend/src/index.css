@@ -105,6 +105,14 @@
     @apply border-border;
   }
 
+  /* The window never scrolls nor bounces: only the panels inside do */
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     @apply bg-background text-foreground;
     margin: 0;
@@ -114,7 +122,7 @@
   }
 
   #root {
-    min-height: 100vh;
+    height: 100%;
   }
 }
 

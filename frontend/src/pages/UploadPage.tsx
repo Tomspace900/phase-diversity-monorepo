@@ -11,6 +11,7 @@ import {
 import { DatasetPanel } from "@/components/upload/DatasetPanel";
 import { DropZone } from "@/components/upload/DropZone";
 import { ImageGrid } from "@/components/upload/ImageGrid";
+import { useLogs } from "@/contexts/LogsContext";
 import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useUpload } from "@/contexts/UploadContext";
@@ -33,6 +34,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const { running } = useSearch();
   const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
   const [logOpen, setLogOpen] = useState(false);
+  const { logPinned, setLogPinned } = useLogs();
   const { upload, read, setProblems } = useUpload();
   const { isReading, problems } = upload;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +56,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
     <div
       ref={pageRef}
       style={{ minWidth: MIN_PAGE_WIDTH }}
-      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+      className="flex h-full flex-col overflow-hidden text-[14px] leading-[1.4]"
     >
       <input
         ref={inputRef}
@@ -184,6 +186,8 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
         logTitle="Images read"
         logOpen={logOpen}
         onLogOpenChange={setLogOpen}
+        logPinned={logPinned}
+        onLogPinnedChange={setLogPinned}
         logHeight={sizes.log}
         onLogHeightChange={(height) => setSize("log", height)}
         defaultLogHeight={DEFAULT_SIZES.log}

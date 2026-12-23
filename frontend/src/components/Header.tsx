@@ -2,6 +2,7 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { focusRingInset } from "@/components/kit/styles";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { UnitsSwitcher } from "@/components/UnitsSwitcher";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_IMAGES } from "@/lib/dataset";
@@ -41,7 +42,7 @@ export const Header: React.FC = () => {
 
   return (
     <header className="border-rule bg-background flex h-14 shrink-0 items-stretch border-b text-[14px] leading-[1.4]">
-      <h1 className="font-display flex w-[264px] shrink-0 items-center px-4 text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap">
+      <h1 className="font-display flex w-[264px] min-w-fit items-center px-4 text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap">
         Phase Diversity
       </h1>
 
@@ -73,12 +74,13 @@ export const Header: React.FC = () => {
         })}
       </nav>
 
-      <div className="flex min-w-0 flex-1 items-center justify-end px-4">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-5 px-4">
         {currentSession && (
           <span className="text-muted-foreground truncate" title={currentSession.name}>
             Session: {currentSession.name}
           </span>
         )}
+        {currentSession && <UnitsSwitcher />}
       </div>
 
       <Link

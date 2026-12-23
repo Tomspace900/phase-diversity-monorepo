@@ -120,7 +120,7 @@ phase-diversity/
 │   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only), units of the lengths
 │   │   │   ├── UploadContext.tsx   # Files being read, problems of Upload (memory only)
 │   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
-│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
+│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer; log kept open
 │   │   ├── lib/
 │   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
 │   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
@@ -391,7 +391,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
 
 - **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
-  meters. A choice of display (switch in the top bar), global, kept in localStorage (`length_units`),
+  meters. A choice of display (switch in the header, shown when a session is open), global, kept in localStorage (`length_units`),
   read with `useSetup().units`; it
   applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
   are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
@@ -404,8 +404,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   computed 500 ms after a change listed in `lib/configUtils.ts`; a request for an older setup is aborted, which
   also stops its computation. None is sent during a run: its lines would be mixed into the log of the run.
 - The `Opticsetup(...)` call (`lib/pythonCall.ts`) is checked by a test against `compute.build_opticsetup`.
-- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil, phase basis,
-  spider arms, illumination.
+- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil,
+  spider arms, illumination (the three describe the pupil), phase basis.
 - **Favorites exist only in its top bar.** The one shown is found by comparing values (`lib/favorites.ts`).
 
 ### Search page (`pages/SearchPage.tsx`, `components/search/`)
@@ -424,7 +424,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   position. Good / bad marks are in the session record (`Session.marks`), so that marking a run does not write
   its maps again. Deleting a run (bottom of Parameters) deletes every run started from it; never during a run.
 - **Tree** (`lib/runTree.ts`): one column per generation. A click selects the run, "Open detail" opens it.
-- **Log**: it opens when a run starts and closes with the results; it stays open when there are none.
+- **Log**: it opens when a run starts and closes with the results; it stays open when there are none, or with "Keep open".
   The lines received during a run are stored with it (`AnalysisRun.log`, optional).
   `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
   websocket has no job id: another tab running meanwhile mixes its lines in.
@@ -455,8 +455,11 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   letters: χ, λ, α, Σ come from system fallbacks.
 - **Components**: `frontend/src/components/kit/` (import from `@/components/kit`). They are presentational: no
   scientific decision, no context. Use them before writing new markup; a pattern written twice goes there.
-- **Pages that fill the window** (Upload, Configure, Search): `h-full` flex column with an `ActionBar` at the
-  bottom (a click elsewhere closes its log), never `calc(100vh…)` (notices take room above).
+- **The window never scrolls**: every page is an `h-full` flex column whose panels or lists scroll inside. No minimum
+  height on a page, never `calc(100vh…)` (notices take room above). About fits its figures to the height left; it only
+  scrolls in a very low window.
+- **`ActionBar`** at the bottom of Upload, Configure and Search: a click elsewhere closes its log, unless "Keep open"
+  was chosen (`logPinned` of `LogsContext`, for every page, kept in localStorage).
   Widths of the panels: `usePanelSizes`.
 - **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
 - Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.

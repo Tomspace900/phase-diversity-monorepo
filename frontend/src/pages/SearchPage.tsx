@@ -210,7 +210,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     <div
       ref={pageRef}
       style={{ minWidth: MIN_PAGE_WIDTH }}
-      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+      className="flex h-full flex-col overflow-hidden text-[14px] leading-[1.4]"
     >
       <RunBand
         images={images}

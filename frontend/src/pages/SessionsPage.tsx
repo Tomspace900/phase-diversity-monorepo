@@ -64,8 +64,8 @@ const SessionsPage: React.FC = () => {
     (loadError && `The sessions of this browser could not be read: ${loadError}. Reload the page.`);
 
   return (
-    <div className="flex min-h-full flex-col px-8 pt-8 pb-6 text-[14px] leading-[1.4]">
-      <div className="mb-7 flex flex-wrap items-end gap-x-8 gap-y-2">
+    <div className="flex h-full flex-col px-8 pt-8 pb-6 text-[14px] leading-[1.4]">
+      <div className="mb-7 flex shrink-0 flex-wrap items-end gap-x-8 gap-y-2">
         <h2 className="font-display flex-1 text-[42px] leading-[44px] font-medium tracking-[-0.02em]">
           Sessions
         </h2>
@@ -109,7 +109,7 @@ const SessionsPage: React.FC = () => {
       )}
       {message && !problem && <p>{message}</p>}
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(400px,1fr))] gap-x-8 gap-y-10">
+      <div className="-mx-8 grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(400px,1fr))] gap-x-8 gap-y-10 overflow-y-auto px-8 py-1">
         {latestFirst.map((session) => (
           <SessionCard
             key={session.id}
@@ -125,7 +125,7 @@ const SessionsPage: React.FC = () => {
         ))}
       </div>
 
-      <p className="text-muted-foreground mt-auto pt-8 text-[13px]">
+      <p className="text-muted-foreground shrink-0 pt-6 text-[13px]">
         Stored in this browser only. Clearing its data deletes the sessions.
       </p>
     </div>

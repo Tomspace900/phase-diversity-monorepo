@@ -6,6 +6,7 @@ import { FavoritesBar } from "@/components/setup/FavoritesBar";
 import { PreviewPanel } from "@/components/setup/PreviewPanel";
 import { SetupForm } from "@/components/setup/SetupForm";
 import { usePreview } from "@/components/setup/usePreview";
+import { useLogs } from "@/contexts/LogsContext";
 import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
@@ -48,6 +49,7 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
   const preview = usePreview(session, config);
   const { pageRef, width, sizes, setSize } = usePanelSizes("setup_sizes", DEFAULT_SIZES);
   const [logOpen, setLogOpen] = useState(false);
+  const { logPinned, setLogPinned } = useLogs();
   const call = useMemo(() => setupCall(config), [config]);
 
   const refusedCount = check?.refusedCount ?? 0;
@@ -72,7 +74,7 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
     <div
       ref={pageRef}
       style={{ minWidth: MIN_PAGE_WIDTH }}
-      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+      className="flex h-full flex-col overflow-hidden text-[14px] leading-[1.4]"
     >
       <div className="flex min-h-0 flex-1">
         <div style={{ width: left }} className="relative flex shrink-0 flex-col pr-px">
@@ -111,6 +113,8 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
         logTitle="Output of the core, preview"
         logOpen={logOpen}
         onLogOpenChange={setLogOpen}
+        logPinned={logPinned}
+        onLogPinnedChange={setLogPinned}
         logHeight={sizes.log}
         onLogHeightChange={(height) => setSize("log", height)}
         defaultLogHeight={DEFAULT_SIZES.log}
