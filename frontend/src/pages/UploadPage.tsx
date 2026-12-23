@@ -13,10 +13,11 @@ import { DropZone } from "@/components/upload/DropZone";
 import { ImageGrid } from "@/components/upload/ImageGrid";
 import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
+import { useUpload } from "@/contexts/UploadContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
-import { addFiles, loadingCode, loadingLog, MIN_IMAGES, removeFile } from "@/lib/dataset";
+import { loadingCode, loadingLog, MIN_IMAGES, removeFile } from "@/lib/dataset";
 import { plural } from "@/lib/format";
-import { ACCEPTED_FILES, readImageFiles } from "@/lib/readImageFiles";
+import { ACCEPTED_FILES } from "@/lib/readImageFiles";
 import { cn } from "@/lib/utils";
 import type { Session } from "@/types/session";
 
@@ -32,16 +33,9 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const { running } = useSearch();
   const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
   const [logOpen, setLogOpen] = useState(false);
-  const [isReading, setIsReading] = useState(false);
-  const [problems, setProblems] = useState<string[]>([]);
+  const { upload, read, setProblems } = useUpload();
+  const { isReading, problems } = upload;
   const inputRef = useRef<HTMLInputElement>(null);
-  const isShown = useRef(true);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
 
   const { images: dataset, runs } = session;
   const count = dataset?.images.length ?? 0;
@@ -52,17 +46,6 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
       : runs.length > 0
         ? `${plural(runs.length, "run")} made with them`
         : null;
-
-  const read = async (chosen: File[]) => {
-    setIsReading(true);
-    setProblems([]);
-    const { files, problems: unread } = await readImageFiles(chosen);
-    if (!isShown.current) return;
-    setIsReading(false);
-    const change = addFiles(dataset, files);
-    setProblems([...unread, ...change.problems]);
-    if ((change.images?.images.length ?? 0) > count) void updateSessionImages(change);
-  };
 
   const choose = () => inputRef.current?.click();
   const isBusy = isReading || isOffline || fixedBy !== null;
@@ -84,7 +67,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
           const files = [...(e.target.files ?? [])];
           // The same file can be chosen again
           e.target.value = "";
-          if (files.length > 0) void read(files);
+          if (files.length > 0) void read(session.id, files);
         }}
       />
 
@@ -98,13 +81,17 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
               <li key={problem}>{problem}</li>
             ))}
           </ul>
-          <TextButton variant="muted" onClick={() => setProblems([])}>
+          <TextButton variant="muted" onClick={() => setProblems(session.id, [])}>
             Close
           </TextButton>
         </div>
       )}
 
-      <DropZone disabled={isBusy} onFiles={(files) => void read(files)} className="min-h-0 flex-1">
+      <DropZone
+        disabled={isBusy}
+        onFiles={(files) => void read(session.id, files)}
+        className="min-h-0 flex-1"
+      >
         {(isOver) =>
           dataset ? (
             <>
@@ -131,13 +118,17 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
                     fixedBy={fixedBy}
                     onNewSession={() =>
                       createSession().catch(() =>
-                        setProblems(["The browser refused to store a new session, no space left?"])
+                        setProblems(session.id, [
+                          "The browser refused to store a new session, no space left?",
+                        ])
                       )
                     }
                     onAdd={choose}
                     onRemove={(id) => {
-                      setProblems([]);
-                      void updateSessionImages(removeFile(dataset, id));
+                      setProblems(session.id, []);
+                      void updateSessionImages(session.id, (images) =>
+                        images ? removeFile(images, id) : { images, kept: [], problems: [] }
+                      );
                     }}
                   />
                 </div>

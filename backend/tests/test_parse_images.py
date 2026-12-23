@@ -75,6 +75,12 @@ def test_npy_has_no_hdu():
     assert "bad.fits [HDU 0]: 1 pixel(s)" in refusal(bad_fits=fits_bytes(bad))
 
 
+def test_cube_of_a_single_image():
+    answer = parse(cube_fits=fits_bytes(IMAGE[None]), one_fits=fits_bytes(IMAGE))
+    assert answer["stats"]["shape"] == [2, 20, 24]
+    assert [i["in_cube"] for i in answer["image_info"]] == [True, False]
+
+
 def test_refusals_name_the_file():
     assert refusal(notes_txt=b"text").startswith("notes.txt: no image found")
     # Never left out in silence, even next to a good file

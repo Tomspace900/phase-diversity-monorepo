@@ -118,11 +118,13 @@ phase-diversity/
 │   │   ├── contexts/
 │   │   │   ├── SessionContext.tsx  # State management + IndexedDB, runAnalysis
 │   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only), units of the lengths
+│   │   │   ├── UploadContext.tsx   # Files being read, problems of Upload (memory only)
 │   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
 │   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
 │   │   ├── lib/
 │   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
 │   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
+│   │   │   ├── sessionLock.ts   # One tab at a time per session
 │   │   │   ├── storedArrays.ts  # Nested lists <-> typed arrays (storage only)
 │   │   │   ├── sessionSummary.ts  # What a card of Sessions shows, thumbnails included
 │   │   │   ├── plotUtils.ts   # Plotly helpers: diversity.py display convention (+ vitest guard)
@@ -344,8 +346,11 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - The name of a session is typed when it is created (`is_named`), and then never changes. Left empty, the
   session is `untitled` until its first file gives it its name (`nameAfterChange`)
 - All state update methods are async (await pattern)
-- `isUnsaved`: the browser refused to store the last changes (quota). They stay in memory and are tried
-  again with the next change
+- `isUnsaved`: the browser refused to store the last changes of a session, open or not (quota). They stay in
+  memory and are tried again with the next change, and after each deletion of a session or of runs
+- **A session is open in one tab at a time** (`lib/sessionLock.ts`, Web Locks): each tab has its own copy of
+  it, run numbers included. Another tab can neither open nor delete it. No lock over plain http from another
+  machine (the browser has none there)
 
 **Browser storage** (`lib/indexedDB.ts`):
 
@@ -375,7 +380,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 - The Sessions page closes the open session: the other steps are then disabled in the header.
 - Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
-  hide the good ones.
+  hide the good ones. `UploadContext` keeps the reading above the routes: leaving Upload loses no file.
 - Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
   the last one, statistics have the backend's definitions.
 - **The images of a session are fixed from its first run on**, and while a run is computed: all its runs have

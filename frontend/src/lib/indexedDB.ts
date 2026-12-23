@@ -13,7 +13,7 @@ import { summarizeSession } from "./sessionSummary";
 import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 const STORE_SESSIONS = "sessions";
 const STORE_IMAGES = "images";
@@ -46,6 +46,14 @@ class IndexedDBError extends Error {
   ) {
     super(message);
     this.name = "IndexedDBError";
+  }
+}
+
+/** Deleted elsewhere: writing only what changed would bring it back without its images and runs */
+export class SessionDeletedError extends Error {
+  constructor() {
+    super("This session was deleted in another tab");
+    this.name = "SessionDeletedError";
   }
 }
 
@@ -145,6 +153,7 @@ const inTransaction = async <T>(
     const [result] = await Promise.all([worked, committed]);
     return result;
   } catch (error) {
+    if (error instanceof SessionDeletedError) throw error;
     throw new IndexedDBError(errorLabel, error);
   } finally {
     db.close();
@@ -189,7 +198,7 @@ export const getSession = (id: string): Promise<Session | null> =>
 
 /**
  * Write what differs between two states of a session, compared by reference: `before` is the last
- * state written (null = new session).
+ * state written (null = new session). SessionDeletedError if it is no longer stored.
  */
 export const saveSession = async (before: Session | null, after: Session): Promise<void> => {
   const { id } = after;
@@ -212,7 +221,10 @@ export const saveSession = async (before: Session | null, after: Session): Promi
   if (newRuns.length > 0) stores.push(STORE_RUNS);
 
   await inTransaction(stores, "readwrite", "Failed to save session", async (transaction) => {
-    await resultOf(transaction.objectStore(STORE_SESSIONS).put(toSessionRecord(after)));
+    const sessions = transaction.objectStore(STORE_SESSIONS);
+    if (before && (await resultOf(sessions.getKey(id))) === undefined)
+      throw new SessionDeletedError();
+    await resultOf(sessions.put(toSessionRecord(after)));
 
     if (hasNewImages) {
       const store = transaction.objectStore(STORE_IMAGES);

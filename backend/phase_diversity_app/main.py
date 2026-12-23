@@ -419,6 +419,7 @@ async def load_flexible_image_collection(
                     {
                         "source_file": filename,
                         "source_hdu_index": hdu_index,
+                        "in_cube": data.ndim == 3,
                         "header": header,
                     }
                 )

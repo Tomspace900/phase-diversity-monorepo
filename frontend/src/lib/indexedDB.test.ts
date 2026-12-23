@@ -3,7 +3,14 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "../types/session";
 import { asStored, makeFullRun, makeSession } from "./__fixtures__/sessions";
-import { deleteSession, getSession, listSessions, saveSession } from "./indexedDB";
+import {
+  deleteSession,
+  getSession,
+  listSessions,
+  saveSession,
+  SessionDeletedError,
+} from "./indexedDB";
+import { SessionLockedError, type LockSession } from "./sessionLock";
 import { SessionStore } from "./sessionStore";
 
 const stored = (session: Session): Session => ({ ...session, runs: session.runs.map(asStored) });
@@ -111,6 +118,16 @@ describe("saveSession", () => {
   });
 });
 
+it("does not bring back a session deleted elsewhere", async () => {
+  const session = makeSession("a", ["r1"]);
+  await saveSession(null, session);
+  await deleteSession("a");
+  await expect(saveSession(session, { ...session, name: "Late" })).rejects.toThrow(
+    SessionDeletedError
+  );
+  expect(await listSessions()).toEqual([]);
+});
+
 describe("SessionStore", () => {
   const refuseRuns = () => {
     const put = IDBObjectStore.prototype.put;
@@ -159,6 +176,48 @@ describe("SessionStore", () => {
     vi.restoreAllMocks();
     await store.update({ ...lighter, name: "Again" });
     expect(await getSession("a")).toEqual(stored({ ...lighter, name: "Again" }));
+  });
+
+  it("writes the refused run once another session is deleted, even if it is no longer open", async () => {
+    const store = new SessionStore();
+    const session = makeSession("a");
+    await store.add(session);
+    await store.add(makeSession("b", []));
+
+    refuseRuns();
+    const withRun = { ...session, runs: [makeFullRun("r1")] };
+    await expect(store.update(withRun)).rejects.toThrow();
+    store.release([]);
+    expect(await store.retry()).toEqual(["a"]);
+
+    vi.restoreAllMocks();
+    await store.delete("b");
+    expect(await store.retry()).toEqual([]);
+    expect(await getSession("a")).toEqual(stored(withRun));
+  });
+
+  it("opens a session in one tab at a time", async () => {
+    const taken = new Set<string>();
+    const lock: LockSession = async (id) => {
+      if (taken.has(id)) throw new SessionLockedError();
+      taken.add(id);
+      return () => void taken.delete(id);
+    };
+    const [tabA, tabB] = [new SessionStore(lock), new SessionStore(lock)];
+    const session = makeSession("a", ["r1"]);
+    await tabA.add(session);
+    await expect(tabB.open("a")).rejects.toThrow(SessionLockedError);
+    await expect(tabB.delete("a")).rejects.toThrow(SessionLockedError);
+
+    await tabA.update({ ...session, next_run_number: 3 });
+    tabA.release([]);
+    const [first, second] = await Promise.all([tabB.open("a"), tabB.open("a")]);
+    expect(first?.next_run_number).toBe(3);
+    expect(second).toBe(first);
+
+    await tabB.delete("a");
+    expect(await tabA.open("a")).toBeNull();
+    expect(taken.size).toBe(0);
   });
 
   it("writes changes of the same tick together", async () => {

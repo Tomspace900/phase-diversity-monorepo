@@ -19,13 +19,15 @@ const makeFile = (
   name: string,
   images: number[][][],
   hdus: (number | null)[] = images.map((_, i) => i),
-  dtype = "float64"
+  dtype = "float64",
+  inCube = new Set(hdus).size < hdus.length
 ): LoadedFile => ({
   name,
   images,
   info: hdus.map((hdu) => ({
     source_file: name,
     source_hdu_index: hdu,
+    in_cube: inCube,
     file_id: `id-${name}`,
     dtype,
     header: {},
@@ -164,6 +166,11 @@ describe("files of the set", () => {
       "cube.fits [HDU 1]: 2 images (2, 3)",
       "one.npy: 1 image (2, 3)",
     ]);
+  });
+
+  it("unpacks a cube of a single image", () => {
+    const cube = load(makeFile("cube.fits", [image(1)], [0], "float64", true));
+    expect(loadingCode(cube)).toEqual(['*fits.getdata("cube.fits", 0)']);
   });
 
   it("names the source of an image, without HDU for .npy", () => {

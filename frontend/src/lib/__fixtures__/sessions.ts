@@ -46,6 +46,7 @@ export const makeSession = (id: string, runIds: string[] = []): Session => ({
     image_info: [0, 1].map((source_hdu_index) => ({
       source_file: "a.fits",
       source_hdu_index,
+      in_cube: false,
       file_id: "file-a",
       dtype: "float64",
       header: { EXPTIME: 1.5 },

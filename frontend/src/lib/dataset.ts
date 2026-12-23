@@ -128,16 +128,18 @@ export const filesOf = ({ image_info }: ParsedImages): FileSummary[] => {
 interface Source {
   file: string;
   hdu: number | null;
+  /** A cube may hold a single image */
+  isCube: boolean;
   imageCount: number;
 }
 
 const sourcesOf = ({ image_info }: ParsedImages): Source[] => {
   const sources = new Map<string, Source>();
-  for (const { file_id, source_file, source_hdu_index: hdu } of image_info) {
+  for (const { file_id, source_file, source_hdu_index: hdu, in_cube } of image_info) {
     const key = `${file_id} ${hdu}`;
     const source = sources.get(key);
     if (source) source.imageCount++;
-    else sources.set(key, { file: source_file, hdu, imageCount: 1 });
+    else sources.set(key, { file: source_file, hdu, isCube: in_cube, imageCount: 1 });
   }
   return [...sources.values()];
 };
@@ -148,10 +150,10 @@ export const sourceText = ({ source_file, source_hdu_index: hdu }: ImageInfo): s
 
 /** The same images in Python, one expression per HDU */
 export const loadingCode = (dataset: ParsedImages): string[] =>
-  sourcesOf(dataset).map(({ file, hdu, imageCount }) => {
+  sourcesOf(dataset).map(({ file, hdu, isCube }) => {
     const name = JSON.stringify(file);
     const array = hdu === null ? `np.load(${name})` : `fits.getdata(${name}, ${hdu})`;
-    return imageCount > 1 ? `*${array}` : array;
+    return isCube ? `*${array}` : array;
   });
 
 export const loadingLog = (dataset: ParsedImages): string[] => {

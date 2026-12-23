@@ -13,10 +13,12 @@ import {
   getAllFavoriteConfigs,
   listSessions,
   saveFavoriteConfig as saveFavoriteConfigToDB,
+  SessionDeletedError,
 } from "../lib/indexedDB";
 import { configForImages, type DatasetChange } from "../lib/dataset";
 import { newId } from "../lib/newId";
 import { seedFromRun } from "../lib/runStart";
+import { SessionLockedError } from "../lib/sessionLock";
 import { nameAfterChange, UNTITLED } from "../lib/sessionName";
 import { SessionStore } from "../lib/sessionStore";
 import { summarizeSession } from "../lib/sessionSummary";
@@ -25,6 +27,7 @@ import {
   type CachedPreview,
   type FavoriteConfig,
   type OpticalConfig,
+  type ParsedImages,
   type RunMark,
   type SearchFlags,
   type Session,
@@ -49,7 +52,7 @@ interface SessionContextType {
   isLoading: boolean;
   /** The sessions stored in the browser could not be read */
   loadError: string | null;
-  /** The browser refused to store the last changes of the current session (no space left) */
+  /** The browser refused to store the last changes of a session, open or not (no space left) */
   isUnsaved: boolean;
 
   // Session management
@@ -66,9 +69,13 @@ interface SessionContextType {
   updateSessionConfig: (config: OpticalConfig) => Promise<void>;
   /**
    * Replace the images; the defocus follows, and the first file gives its name to the session.
-   * Refused once the session has a run: its runs all have the same images.
+   * Refused once the session has a run: its runs all have the same images. For a given session,
+   * which may no longer be the open one. Returns the problems of the change.
    */
-  updateSessionImages: (change: DatasetChange) => Promise<void>;
+  updateSessionImages: (
+    sessionId: string,
+    changeOf: (images: ParsedImages | null) => DatasetChange
+  ) => Promise<string[]>;
   /** For the session it was computed for, which may no longer be the open one */
   updateSessionPreview: (sessionId: string, preview: CachedPreview) => Promise<void>;
 
@@ -110,16 +117,38 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     sessionsRef.current = sessions;
   }, [sessions]);
 
+  /** Sessions left and written: another tab can open them */
+  const releaseUnused = useCallback(
+    () => store.release([currentIdRef.current, analysisSessionIdRef.current]),
+    [store]
+  );
+
   const showSession = useCallback(
     (session: Session | null): void => {
       currentIdRef.current = session?.id ?? null;
-      store.release([currentIdRef.current, analysisSessionIdRef.current]);
+      releaseUnused();
       setCurrentSession(session);
       if (session) localStorage.setItem(CURRENT_SESSION_ID_KEY, session.id);
       else localStorage.removeItem(CURRENT_SESSION_ID_KEY);
     },
-    [store]
+    [releaseUnused]
   );
+
+  /** Take a deleted session off the list, and close it */
+  const removeSession = useCallback(
+    (id: string): void => {
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      setUnsavedIds((ids) => new Set([...ids].filter((other) => other !== id)));
+      if (currentIdRef.current === id) showSession(null);
+    },
+    [showSession]
+  );
+
+  /** After a deletion: there may be room for what the browser refused, whatever its session */
+  const retryUnsaved = useCallback(async (): Promise<void> => {
+    setUnsavedIds(new Set(await store.retry()));
+    releaseUnused();
+  }, [store, releaseUnused]);
 
   /**
    * Change an open session: memory at once (several changes in the same tick chain correctly),
@@ -134,21 +163,23 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       store
         .update(updated)
-        .then(() =>
+        .then(() => {
           setUnsavedIds((ids) =>
             ids.has(updated.id) ? new Set([...ids].filter((other) => other !== updated.id)) : ids
-          )
-        )
+          );
+          releaseUnused();
+        })
         .catch((err) => {
           console.error(errorLabel, err);
-          setUnsavedIds((ids) => new Set(ids).add(updated.id));
+          if (err instanceof SessionDeletedError) removeSession(updated.id);
+          else setUnsavedIds((ids) => new Set(ids).add(updated.id));
         });
 
       const summary = summarizeSession(updated);
       setSessions((prev) => prev.map((s) => (s.id === updated.id ? summary : s)));
       if (currentIdRef.current === updated.id) setCurrentSession(updated);
     },
-    [store]
+    [store, releaseUnused, removeSession]
   );
 
   const updateCurrentSession = useCallback(
@@ -171,10 +202,16 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         const currentSessionId = localStorage.getItem(CURRENT_SESSION_ID_KEY);
         if (currentSessionId) {
           const isListed = loadedSessions.some((s) => s.id === currentSessionId);
-          const session = isListed ? await store.open(currentSessionId) : null;
+          const session = isListed
+            ? await store.open(currentSessionId).catch((error: unknown) => {
+                if (error instanceof SessionLockedError) return null;
+                throw error;
+              })
+            : null;
           // Reading a large session takes a moment: the user may have left it meanwhile
           if (localStorage.getItem(CURRENT_SESSION_ID_KEY) === currentSessionId)
             showSession(session);
+          else releaseUnused();
         }
       } catch (error) {
         console.error("Error loading data from IndexedDB:", error);
@@ -185,14 +222,18 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     loadData();
-  }, [showSession, store]);
+  }, [showSession, releaseUnused, store]);
 
   const createSession = useCallback(
     async (name?: string): Promise<void> => {
       const waiting = sessionsRef.current.find((s) => s.imageCount === 0 && s.name === UNTITLED);
       if (waiting && !name) {
-        showSession(await store.open(waiting.id));
-        return;
+        // The list may be older than what another tab did: a new session then
+        const reopened = await store.open(waiting.id).catch(() => null);
+        if (reopened && !reopened.images) {
+          showSession(reopened);
+          return;
+        }
       }
       const now = new Date().toISOString();
       const session: Session = {
@@ -218,10 +259,16 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const loadSession = useCallback(
     async (id: string): Promise<void> => {
       const session = await store.open(id);
-      if (!session) throw new Error("This session no longer exists");
+      if (!session) {
+        removeSession(id);
+        throw new Error("This session no longer exists");
+      }
+      // Another tab may have changed it since the list was read
+      const summary = summarizeSession(session);
+      setSessions((prev) => prev.map((s) => (s.id === id ? summary : s)));
       showSession(session);
     },
-    [showSession, store]
+    [showSession, removeSession, store]
   );
 
   const unsetCurrentSession = useCallback(() => showSession(null), [showSession]);
@@ -229,10 +276,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const deleteSession = useCallback(
     async (id: string): Promise<void> => {
       await store.delete(id);
-      setSessions((prev) => prev.filter((s) => s.id !== id));
-      if (currentIdRef.current === id) showSession(null);
+      removeSession(id);
+      void retryUnsaved();
     },
-    [showSession, store]
+    [removeSession, retryUnsaved, store]
   );
 
   const updateSessionConfig = useCallback(
@@ -246,24 +293,41 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   );
 
   const updateSessionImages = useCallback(
-    async (change: DatasetChange): Promise<void> => {
-      const { images } = change;
-      updateCurrentSession((current) => {
-        if (current.runs.length > 0 || analysisSessionIdRef.current === current.id)
-          throw new Error("The images are fixed: the session has a run");
-        const taken = sessionsRef.current.filter((s) => s.id !== current.id).map((s) => s.name);
-        const sameSize =
-          String(images?.stats.shape.slice(1)) === String(current.images?.stats.shape.slice(1));
-        return {
-          ...current,
-          images,
-          currentConfig: configForImages(current.currentConfig, change),
-          lastPreview: sameSize ? current.lastPreview : null,
-          name: nameAfterChange(current, images?.image_info[0].source_file ?? null, taken),
-        };
-      }, "Failed to save session images:");
+    async (
+      sessionId: string,
+      changeOf: (images: ParsedImages | null) => DatasetChange
+    ): Promise<string[]> => {
+      const session = await store.open(sessionId);
+      if (!session) throw new Error("This session no longer exists.");
+      if (session.runs.length > 0 || analysisSessionIdRef.current === sessionId) {
+        releaseUnused();
+        throw new Error("The images of a session are fixed from its first run on.");
+      }
+      const change = changeOf(session.images);
+      const { images, problems } = change;
+      if (images?.images.length === session.images?.images.length) {
+        releaseUnused();
+        return problems;
+      }
+      updateSession(
+        sessionId,
+        (current) => {
+          const taken = sessionsRef.current.filter((s) => s.id !== current.id).map((s) => s.name);
+          const sameSize =
+            String(images?.stats.shape.slice(1)) === String(current.images?.stats.shape.slice(1));
+          return {
+            ...current,
+            images,
+            currentConfig: configForImages(current.currentConfig, change),
+            lastPreview: sameSize ? current.lastPreview : null,
+            name: nameAfterChange(current, images?.image_info[0].source_file ?? null, taken),
+          };
+        },
+        "Failed to save session images:"
+      );
+      return problems;
     },
-    [updateCurrentSession]
+    [store, releaseUnused, updateSession]
   );
 
   const updateSessionPreview = useCallback(
@@ -335,9 +399,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       } finally {
         analysisJobIdRef.current = null;
         analysisSessionIdRef.current = null;
+        releaseUnused();
       }
     },
-    [store, updateSession]
+    [store, releaseUnused, updateSession]
   );
 
   const cancelAnalysis = useCallback(async (): Promise<void> => {
@@ -357,8 +422,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         }),
         "Failed to save after deleting runs:"
       );
+      void retryUnsaved();
     },
-    [updateCurrentSession]
+    [updateCurrentSession, retryUnsaved]
   );
 
   const markRun = useCallback(
@@ -392,7 +458,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     favoriteConfigs,
     isLoading,
     loadError,
-    isUnsaved: currentSession !== null && unsavedIds.has(currentSession.id),
+    isUnsaved: unsavedIds.size > 0,
 
     // Session management
     createSession,

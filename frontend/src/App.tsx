@@ -8,6 +8,7 @@ import { LogsProvider } from "./contexts/LogsContext";
 import { SearchProvider } from "./contexts/SearchContext";
 import { SessionProvider } from "./contexts/SessionContext";
 import { SetupProvider } from "./contexts/SetupContext";
+import { UploadProvider } from "./contexts/UploadContext";
 import AboutPage from "./pages/AboutPage";
 import SearchPage from "./pages/SearchPage";
 import SessionsPage from "./pages/SessionsPage";
@@ -20,22 +21,24 @@ const App: React.FC = () => (
       <LogsProvider>
         <SetupProvider>
           <SearchProvider>
-            <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
-              <NoBackendNotice />
-              <UpdateNotice />
-              <Header />
-              <UnsavedNotice />
-              {/* Upload, Configure and Search fill it and scroll inside their own panels */}
-              <main className="min-h-0 flex-1 overflow-auto">
-                <Routes>
-                  <Route path="/" element={<SessionsPage />} />
-                  <Route path="/upload" element={<UploadPage />} />
-                  <Route path="/setup" element={<SetupPage />} />
-                  <Route path="/search" element={<SearchPage />} />
-                  <Route path="/about" element={<AboutPage />} />
-                </Routes>
-              </main>
-            </div>
+            <UploadProvider>
+              <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
+                <NoBackendNotice />
+                <UpdateNotice />
+                <Header />
+                <UnsavedNotice />
+                {/* Upload, Configure and Search fill it and scroll inside their own panels */}
+                <main className="min-h-0 flex-1 overflow-auto">
+                  <Routes>
+                    <Route path="/" element={<SessionsPage />} />
+                    <Route path="/upload" element={<UploadPage />} />
+                    <Route path="/setup" element={<SetupPage />} />
+                    <Route path="/search" element={<SearchPage />} />
+                    <Route path="/about" element={<AboutPage />} />
+                  </Routes>
+                </main>
+              </div>
+            </UploadProvider>
           </SearchProvider>
         </SetupProvider>
       </LogsProvider>

@@ -12,6 +12,7 @@ export interface DatasetStats {
 export interface ImageInfo {
   source_file: string; // Nom du fichier d'origine
   source_hdu_index: number | null; // Index du HDU dans ce fichier, null pour un .npy
+  in_cube: boolean; // Read from a 3D array, even of a single image
   file_id: string; // One per file added: two files can have the same name
   dtype: string; // Type of the values in the file
   header: Record<string, unknown>; // Le header FITS sérialisé

@@ -5,6 +5,7 @@ import { MapCanvas } from "@/components/maps/MapCanvas";
 import { MIN_IMAGES } from "@/lib/dataset";
 import { chi2Text, compact, plural } from "@/lib/format";
 import { CHI2_TOOLTIP, chi2Unit } from "@/lib/runMetrics";
+import { SessionLockedError } from "@/lib/sessionLock";
 import { unpackArray } from "@/lib/storedArrays";
 import { cn } from "@/lib/utils";
 import type { SessionSummary, Thumbnail } from "@/types/session";
@@ -67,7 +68,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   onDelete,
 }) => {
   const [isAsking, setIsAsking] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { name, imageCount, runCount, chi2, isSnrWeighted, observed, phase, updated_at } = session;
   const { path, verb } = nextStep(session);
   const open = () => onOpen(path);
@@ -151,16 +152,24 @@ export const SessionCard: React.FC<SessionCardProps> = ({
         <span className="flex-1" />
         {isAsking ? (
           <>
-            <span className="text-error font-semibold">
-              {error ? "Not deleted: the browser refused" : "Delete for good?"}
-            </span>
-            <TextButton onClick={() => void onDelete().catch(() => setError(true))}>
+            <span className="text-error font-semibold">{error ?? "Delete for good?"}</span>
+            <TextButton
+              onClick={() =>
+                void onDelete().catch((reason) =>
+                  setError(
+                    reason instanceof SessionLockedError
+                      ? "Not deleted: open in another tab"
+                      : "Not deleted: the browser refused"
+                  )
+                )
+              }
+            >
               Delete
             </TextButton>
             <TextButton
               onClick={() => {
                 setIsAsking(false);
-                setError(false);
+                setError(null);
               }}
             >
               Keep
