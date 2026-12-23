@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Colorbar, Segmented } from "@/components/kit";
-import { compact } from "@/lib/format";
+import { compact, fixed } from "@/lib/format";
 import { createPhaseMapLayout, DIVERGING_COLORSCALE } from "@/lib/plotUtils";
 import { mapStats, phaseDisplay, scaleBound, type PhaseKind } from "@/lib/runMaps";
 import { showsPhase } from "@/lib/runMetrics";
@@ -29,7 +29,7 @@ export const PhaseTab: React.FC<{ run: AnalysisRun }> = ({ run }) => {
         zmax: bound,
         showscale: false,
         hoverongaps: false,
-        hovertemplate: "x %{x}, y %{y}<br>%{z:.1f} nm<extra></extra>",
+        hoverinfo: "none" as const,
       },
     ],
     [z, bound]
@@ -51,6 +51,8 @@ export const PhaseTab: React.FC<{ run: AnalysisRun }> = ({ run }) => {
         data={data}
         layout={layout}
         label="Phase map over the pupil"
+        values={z}
+        valueText={(v) => `${fixed(v, 1)} nm`}
         padding={8}
         className="bg-muted"
       />

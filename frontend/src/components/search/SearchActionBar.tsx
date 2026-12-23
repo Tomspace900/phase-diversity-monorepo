@@ -82,7 +82,7 @@ export const SearchActionBar: React.FC<SearchActionBarProps> = ({
   leftWidth,
   pageWidth,
 }) => {
-  const { capture } = useLogs();
+  const { capture, logPinned, setLogPinned } = useLogs();
   const live = useSyncExternalStore(capture.subscribe, capture.getLines);
   const logRef = useRef<HTMLDivElement>(null);
   const followsEnd = useRef(true);
@@ -189,6 +189,8 @@ export const SearchActionBar: React.FC<SearchActionBarProps> = ({
       logRef={logRef}
       logOpen={logOpen}
       onLogOpenChange={onLogOpenChange}
+      logPinned={logPinned}
+      onLogPinnedChange={setLogPinned}
       logHeight={logHeight}
       onLogHeightChange={onLogHeightChange}
     >

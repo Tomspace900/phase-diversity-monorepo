@@ -42,6 +42,10 @@ export const adu = (v: number): string => {
   return `${v < 0 ? MINUS : ""}${integer(Number(whole))}${decimals ? `.${decimals}` : ""}`;
 };
 
+/** Pixel under the pointer, over a map */
+export const pixelText = (x: number, y: number, value: string): string =>
+  `x ${x}, y ${y}\n${value}`;
+
 /** χ²/nfree at a glance: "105 578", "774.9", "1.034" */
 export const chi2Text = (v: number): string => {
   if (Math.abs(v) >= 1e9 || (v !== 0 && Math.abs(v) < 1e-3)) return compact(v, 4);

@@ -22,12 +22,12 @@ const App: React.FC = () => (
         <SetupProvider>
           <SearchProvider>
             <UploadProvider>
-              <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
+              <div className="bg-background text-foreground flex h-full flex-col overflow-hidden">
                 <NoBackendNotice />
                 <UpdateNotice />
                 <Header />
                 <UnsavedNotice />
-                {/* Upload, Configure and Search fill it and scroll inside their own panels */}
+                {/* Each page fills it and scrolls inside its own panels */}
                 <main className="min-h-0 flex-1 overflow-auto">
                   <Routes>
                     <Route path="/" element={<SessionsPage />} />

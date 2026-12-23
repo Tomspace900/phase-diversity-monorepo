@@ -259,7 +259,7 @@ def check_memory(shape, cfg: Dict[str, Any], nb_modes: Optional[int]) -> None:
     raise ComputeError(
         400,
         f"This configuration would need about {gib:,.1f} GB of memory "
-        f"(server limit {cap / 1024**3:g} GB, PD_MAX_MEMORY_GB) for {shape[0]} images. "
+        f"(limit {cap / 1024**3:g} GB, PD_MAX_MEMORY_GB) for {shape[0]} images. "
         f"With a computation size of {est['N']}x{est['N']} px the pupil holds about "
         f"{est['nphi']:,} phase points, and the '{cfg.get('basis')}' basis grows with their square. "
         "Crop the images around the PSF (set N, e.g. 128 or 256 in the setup), "

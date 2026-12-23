@@ -34,6 +34,9 @@ export interface ActionBarProps {
   logTitle?: React.ReactNode;
   logOpen: boolean;
   onLogOpenChange: (open: boolean) => void;
+  /** Open whatever logOpen says, until the user hides it */
+  logPinned: boolean;
+  onLogPinnedChange: (pinned: boolean) => void;
   /** Height of the log alone, in px, without the bar */
   logHeight: number;
   onLogHeightChange: (height: number) => void;
@@ -48,7 +51,7 @@ export interface ActionBarProps {
 
 /**
  * Black bar at the bottom of a page: main action, Python call, and the log it opens. A click
- * anywhere else closes the log, on every page.
+ * anywhere else closes the log, on every page, unless "Keep open" was chosen.
  */
 export const ActionBar: React.FC<ActionBarProps> = ({
   action,
@@ -56,8 +59,10 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   dismiss,
   log,
   logTitle,
-  logOpen,
+  logOpen: isOpened,
   onLogOpenChange,
+  logPinned,
+  onLogPinnedChange,
   logHeight,
   onLogHeightChange,
   defaultLogHeight = 235,
@@ -66,7 +71,8 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   actionWidth = 264,
 }) => {
   const barRef = useRef<HTMLElement>(null);
-  useOutsideClick(barRef, logOpen, () => onLogOpenChange(false));
+  const logOpen = isOpened || logPinned;
+  useOutsideClick(barRef, logOpen && !logPinned, () => onLogOpenChange(false));
   const drag = useRef<{ y: number; height: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -74,9 +80,20 @@ export const ActionBar: React.FC<ActionBarProps> = ({
     Math.max(MIN_LOG_HEIGHT, window.innerHeight - barHeight - RESERVED_HEIGHT);
   const state = action.state ?? "idle";
 
+  const hideLog = () => {
+    onLogPinnedChange(false);
+    onLogOpenChange(false);
+  };
+
+  const togglePinned = () => {
+    onLogPinnedChange(!logPinned);
+    // Released, it closes at the next click elsewhere, not at once
+    onLogOpenChange(true);
+  };
+
   const resizeTo = (height: number) => {
     if (height < MIN_LOG_HEIGHT / 2) {
-      onLogOpenChange(false);
+      hideLog();
       return;
     }
     onLogOpenChange(true);
@@ -160,14 +177,30 @@ export const ActionBar: React.FC<ActionBarProps> = ({
             {dismiss.label}
           </button>
         ) : (
-          <button
-            type="button"
-            aria-expanded={logOpen}
-            onClick={() => onLogOpenChange(!logOpen)}
-            className={linkClass}
-          >
-            {logOpen ? "Hide log" : "Show log"}
-          </button>
+          <div className="flex shrink-0 flex-col items-start justify-center gap-1">
+            <button
+              type="button"
+              aria-expanded={logOpen}
+              onClick={logOpen ? hideLog : () => onLogOpenChange(true)}
+              className={linkClass}
+            >
+              {logOpen ? "Hide log" : "Show log"}
+            </button>
+            {logOpen && (
+              <button
+                type="button"
+                title={
+                  logPinned
+                    ? "The log closes again at a click elsewhere"
+                    : "The log stays open on every page, until it is hidden"
+                }
+                onClick={togglePinned}
+                className={linkClass}
+              >
+                {logPinned ? "Auto close" : "Keep open"}
+              </button>
+            )}
+          </div>
         )}
       </div>
 

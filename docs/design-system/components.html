@@ -1,0 +1,1828 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Design system, composants</title>
+    <!-- Documentation only: the app bundles its fonts, see frontend/src/fonts.css -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;family=Red+Hat+Mono:wght@400;500&amp;display=swap"
+    />
+    <style>
+      body {
+        margin: 0;
+      }
+      [data-theme="light"] {
+        color-scheme: light;
+        --background: #ffffff;
+        --foreground: #0b0b0f;
+        --muted: #e9e9ee;
+        --muted-foreground: #55555f;
+        --rule: #0b0b0f;
+        --border: #d9d9e0;
+        --field: #77777f;
+        --disabled: #b4b4be;
+        --drop: #e9e2ff;
+        --primary: #8d6dff;
+        --primary-hover: #a48bff;
+        --primary-foreground: #0b0b0f;
+        --success: #3df5a0;
+        --running: #35d6ff;
+        --error: #c4210b;
+        --error-foreground: #ffffff;
+        --ring: #5b2be0;
+        --terminal: #0b0b0f;
+        --terminal-foreground: #f4f4f7;
+        --terminal-log: #c4c4ce;
+        --terminal-muted: #a6a6b2;
+        --terminal-accent: #a48bff;
+        --terminal-line: #33333d;
+        --image: #0b0b0f;
+        --image-foreground: #ffffff;
+      }
+      [data-theme="dark"] {
+        color-scheme: dark;
+        --background: #0b0b0f;
+        --foreground: #f4f4f7;
+        --muted: #1c1c23;
+        --muted-foreground: #a6a6b2;
+        --rule: #666672;
+        --border: #2a2a33;
+        --field: #8a8a96;
+        --disabled: #4a4a55;
+        --drop: #2a2144;
+        --primary: #8d6dff;
+        --primary-hover: #a48bff;
+        --primary-foreground: #0b0b0f;
+        --success: #3df5a0;
+        --running: #35d6ff;
+        --error: #ff7a5c;
+        --error-foreground: #0b0b0f;
+        --ring: #a48bff;
+        --terminal: #000000;
+        --terminal-foreground: #f4f4f7;
+        --terminal-log: #c4c4ce;
+        --terminal-muted: #a6a6b2;
+        --terminal-accent: #a48bff;
+        --terminal-line: #33333d;
+        --image: #0b0b0f;
+        --image-foreground: #ffffff;
+      }
+      button {
+        color: inherit;
+      }
+      a {
+        color: var(--ring);
+      }
+      a:hover {
+        color: var(--ring);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        border-radius: 0;
+        margin: 0;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        width: 10px;
+        height: 16px;
+        border-radius: 0;
+        border: 0;
+        background: var(--primary);
+      }
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+      }
+      select {
+        font: inherit;
+        color: inherit;
+        border-radius: 0;
+        margin: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: -2px;
+      }
+      .demo:hover {
+        background: var(--primary-hover) !important;
+      }
+      .lnk:hover {
+        color: var(--ring);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      data-theme="light"
+      style="
+        min-height: 100vh;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+        font-size: 14px;
+        line-height: 1.4;
+        padding: 40px 48px 48px;
+      "
+    >
+      <h1
+        style="
+          margin: 0 0 32px;
+          font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+          font-size: 42px;
+          line-height: 44px;
+          font-weight: 500;
+          letter-spacing: -0.02em;
+        "
+      >
+        Composants
+      </h1>
+      <button
+        type="button"
+        class="lnk"
+        id="theme"
+        style="
+          position: absolute;
+          top: 54px;
+          right: 48px;
+          border: 0;
+          background: transparent;
+          padding: 0;
+          font-size: 13px;
+          text-decoration: underline;
+          text-underline-offset: 4px;
+          cursor: pointer;
+        "
+      >
+        Thème sombre
+      </button>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Boutons
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 32px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Principal</div>
+            <button
+              type="button"
+              class="demo"
+              style="
+                height: 44px;
+                padding: 0 24px;
+                border: 0;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+                background: var(--primary);
+                color: var(--primary-foreground);
+              "
+            >
+              New session
+            </button>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Survol</div>
+            <button
+              type="button"
+              style="
+                height: 44px;
+                padding: 0 24px;
+                border: 0;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                background: var(--primary-hover);
+              "
+            >
+              New session
+            </button>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Focus clavier</div>
+            <button
+              type="button"
+              style="
+                height: 44px;
+                padding: 0 24px;
+                border: 0;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                outline: 2px solid var(--ring);
+                outline-offset: 2px;
+              "
+            >
+              New session
+            </button>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Inactif</div>
+            <button
+              type="button"
+              disabled
+              style="
+                height: 44px;
+                padding: 0 24px;
+                border: 0;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                background: var(--muted);
+                color: var(--muted-foreground);
+                cursor: default;
+              "
+            >
+              New session
+            </button>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Contour</div>
+            <button
+              type="button"
+              style="
+                height: 36px;
+                padding: 0 16px;
+                border: 1px solid var(--rule);
+                background: transparent;
+                color: var(--foreground);
+                font-size: 13px;
+                font-weight: 600;
+                cursor: pointer;
+              "
+            >
+              Check for updates
+            </button>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Lien, suppression</div>
+            <span style="display: flex; gap: 20px; height: 36px; align-items: center"
+              ><button
+                type="button"
+                class="lnk"
+                style="
+                  border: 0;
+                  background: transparent;
+                  padding: 0;
+                  font-size: 13px;
+                  text-decoration: underline;
+                  text-underline-offset: 4px;
+                  cursor: pointer;
+                "
+              >
+                Open detail</button
+              ><strong style="font-size: 13px; font-weight: 600; color: var(--error)">Delete for good?</strong></span
+            >
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Barre d’action et terminal
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)">Un seul bouton principal par page, toujours en bas à gauche</span>
+        </div>
+        <div style="display: grid; gap: 20px">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Repliée, par défaut</div>
+            <div style="background: var(--terminal); color: var(--terminal-foreground); box-shadow: 0 0 0 1px var(--rule)">
+              <div style="display: flex; height: 65px">
+                <button
+                  type="button"
+                  style="
+                    width: 264px;
+                    flex: none;
+                    border: 0;
+                    background: var(--primary);
+                    color: var(--primary-foreground);
+                    text-align: left;
+                    padding: 0 16px;
+                    cursor: pointer;
+                  "
+                >
+                  <span
+                    style="
+                      display: block;
+                      font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                      font-size: 20px;
+                      line-height: 24px;
+                      font-weight: 700;
+                    "
+                    >Run analysis</span
+                  ><span style="display: block; font-size: 13px; line-height: 18px">Run 6, from run 5</span>
+                </button>
+                <div
+                  style="
+                    flex: 1;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 0 16px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 13px;
+                    line-height: 19px;
+                  "
+                >
+                  <span style="color: var(--terminal-muted)">&gt;&gt;&gt;</span
+                  ><span
+                    >opt.search_phase(<span style="color: var(--terminal-accent)">phase_flag</span>=True,
+                    <span style="color: var(--terminal-accent)">optax_flag</span>=True,
+                    <span style="color: var(--terminal-accent)">tolerance</span>=1e-5)</span
+                  ><span style="flex: 1"></span
+                  ><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Show log
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Calcul en cours, le log s’ouvre seul</div>
+            <div style="background: var(--terminal); color: var(--terminal-foreground); box-shadow: 0 0 0 1px var(--rule)">
+              <div style="display: flex; height: 65px">
+                <button
+                  type="button"
+                  style="
+                    width: 264px;
+                    flex: none;
+                    border: 0;
+                    background: var(--running);
+                    color: var(--primary-foreground);
+                    text-align: left;
+                    padding: 0 16px;
+                    cursor: pointer;
+                  "
+                >
+                  <span
+                    style="
+                      display: block;
+                      font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                      font-size: 20px;
+                      line-height: 24px;
+                      font-weight: 700;
+                    "
+                    >Cancel</span
+                  ><span style="display: block; font-size: 13px; line-height: 18px">Run 6 is running</span>
+                </button>
+                <div
+                  style="
+                    flex: 1;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 0 16px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 13px;
+                    line-height: 19px;
+                  "
+                >
+                  <span style="color: var(--terminal-muted)">&gt;&gt;&gt;</span
+                  ><span
+                    >opt.search_phase(<span style="color: var(--terminal-accent)">phase_flag</span>=True,
+                    <span style="color: var(--terminal-accent)">optax_flag</span>=True,
+                    <span style="color: var(--terminal-accent)">tolerance</span>=1e-5)</span
+                  ><span style="flex: 1"></span
+                  ><span style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px"
+                    ><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Hide log
+                  </button><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Keep open
+                  </button></span
+                  >
+                </div>
+              </div>
+              <div style="display: flex; border-top: 1px solid var(--terminal-line)">
+                <div style="width: 264px; flex: none; border-right: 1px solid var(--terminal-line); padding: 12px 16px; font-size: 13px">
+                  <span style="display: flex; align-items: center; gap: 8px"
+                    ><span style="width: 10px; height: 10px; background: var(--running)"></span>Log of run 6</span
+                  >
+                </div>
+                <pre
+                  style="
+                    margin: 0;
+                    padding: 10px 16px;
+                    white-space: pre;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 12px;
+                    line-height: 17px;
+                    color: var(--terminal-log);
+                  "
+                >
+Starting minimisation process:
+Iteration:   1     Chi2: 764.0725459146183     Progress: 0.482998  
+Iteration:   2     Chi2: 763.9169170534933     Progress: 0.000204  
+Iteration:   3     Chi2: 763.9155093655814     Progress: 0.000002  </pre
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Confirmation demandée par le core</div>
+            <div style="background: var(--terminal); color: var(--terminal-foreground); box-shadow: 0 0 0 1px var(--rule)">
+              <div style="display: flex; height: 65px">
+                <button
+                  type="button"
+                  style="
+                    width: 264px;
+                    flex: none;
+                    border: 0;
+                    background: var(--primary);
+                    color: var(--primary-foreground);
+                    text-align: left;
+                    padding: 0 16px;
+                    cursor: pointer;
+                  "
+                >
+                  <span
+                    style="
+                      display: block;
+                      font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                      font-size: 20px;
+                      line-height: 24px;
+                      font-weight: 700;
+                    "
+                    >Run anyway</span
+                  ><span style="display: block; font-size: 13px; line-height: 18px">Run 6, from run 5</span>
+                </button>
+                <div
+                  style="
+                    flex: 1;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 0 16px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 13px;
+                    line-height: 19px;
+                  "
+                >
+                  <span style="font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; font-size: 13px; line-height: 19px"
+                    ><strong style="font-weight: 600">Undersampled images</strong><br />1.62 px per λ·f/D, below 2</span
+                  ><span style="flex: 1"></span
+                  ><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Échec du calcul, le log reste ouvert</div>
+            <div style="background: var(--terminal); color: var(--terminal-foreground); box-shadow: 0 0 0 1px var(--rule)">
+              <div style="display: flex; height: 65px">
+                <button
+                  type="button"
+                  style="
+                    width: 264px;
+                    flex: none;
+                    border: 0;
+                    background: var(--primary);
+                    color: var(--primary-foreground);
+                    text-align: left;
+                    padding: 0 16px;
+                    cursor: pointer;
+                  "
+                >
+                  <span
+                    style="
+                      display: block;
+                      font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                      font-size: 20px;
+                      line-height: 24px;
+                      font-weight: 700;
+                    "
+                    >Run analysis</span
+                  ><span style="display: block; font-size: 13px; line-height: 18px">Run 6, from run 5</span>
+                </button>
+                <div
+                  style="
+                    flex: 1;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 0 16px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 13px;
+                    line-height: 19px;
+                  "
+                >
+                  <span style="font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; font-size: 13px; line-height: 19px"
+                    ><span style="background: var(--error); color: var(--error-foreground); padding: 1px 6px; font-weight: 500"
+                      >Run 6 failed</span
+                    >
+                    <span style="color: var(--terminal-log)">Message of the core, in full</span></span
+                  ><span style="flex: 1"></span
+                  ><span style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px"
+                    ><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Hide log
+                  </button><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Keep open
+                  </button></span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Étape suivante impossible</div>
+            <div style="background: var(--terminal); color: var(--terminal-foreground); box-shadow: 0 0 0 1px var(--rule)">
+              <div style="display: flex; height: 65px">
+                <button
+                  type="button"
+                  style="
+                    width: 264px;
+                    flex: none;
+                    border: 0;
+                    background: var(--terminal-line);
+                    color: var(--terminal-foreground);
+                    text-align: left;
+                    padding: 0 16px;
+                    cursor: pointer;
+                  "
+                >
+                  <span
+                    style="
+                      display: block;
+                      font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                      font-size: 20px;
+                      line-height: 24px;
+                      font-weight: 700;
+                    "
+                    >Go to Search</span
+                  ><span style="display: block; font-size: 13px; line-height: 18px">1 value to correct</span>
+                </button>
+                <div
+                  style="
+                    flex: 1;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 0 16px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 13px;
+                    line-height: 19px;
+                  "
+                >
+                  <span style="color: var(--terminal-muted)">&gt;&gt;&gt;</span
+                  ><span
+                    >opt = diversity.Opticsetup(<span style="color: var(--terminal-accent)">wvl</span>=8e-7,
+                    <span style="color: var(--terminal-accent)">fratio</span>=18,
+                    <span style="color: var(--terminal-accent)">pixelSize</span>=7.4e-6)</span
+                  ><span style="flex: 1"></span
+                  ><button
+                    type="button"
+                    style="
+                      border: 0;
+                      background: transparent;
+                      color: var(--terminal-foreground);
+                      padding: 0;
+                      font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+                      font-size: 13px;
+                      text-decoration: underline;
+                      text-underline-offset: 4px;
+                      cursor: pointer;
+                    "
+                  >
+                    Show log
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Navigation et choix
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Navigation : page active en violet</div>
+            <div style="display: flex; height: 44px">
+              <span style="display: flex; align-items: center; padding: 0 18px; font-size: 14px; font-weight: 500">Upload</span
+              ><span style="display: flex; align-items: center; padding: 0 18px; font-size: 14px; font-weight: 500">Configure</span
+              ><span
+                style="
+                  display: flex;
+                  align-items: center;
+                  padding: 0 18px;
+                  font-size: 14px;
+                  font-weight: 500;
+                  background: var(--primary);
+                  color: var(--primary-foreground);
+                "
+                >Search</span
+              >
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Onglets, vue : choix actif en noir</div>
+            <div style="display: flex; width: 100%; border: 1px solid var(--border)">
+              <button
+                type="button"
+                aria-pressed="true"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: var(--foreground);
+                  color: var(--background);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                Detail</button
+              ><button
+                type="button"
+                aria-pressed="false"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: transparent;
+                  color: var(--foreground);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                Compare</button
+              ><button
+                type="button"
+                aria-pressed="false"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: transparent;
+                  color: var(--foreground);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                Tree
+              </button>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Choix exclusif</div>
+            <div style="display: flex; width: 100%; border: 1px solid var(--border)">
+              <button
+                type="button"
+                aria-pressed="true"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: var(--foreground);
+                  color: var(--background);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                Disk</button
+              ><button
+                type="button"
+                aria-pressed="false"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: transparent;
+                  color: var(--foreground);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                Polygon</button
+              ><button
+                type="button"
+                aria-pressed="false"
+                style="
+                  flex: 1;
+                  height: 34px;
+                  border: 0;
+                  background: transparent;
+                  color: var(--foreground);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0 8px;
+                  cursor: pointer;
+                "
+              >
+                ELT
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Réglages
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Valeur et unité</div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px">
+              <span style="flex: 1">Wavelength λ</span
+              ><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--field);
+                  color: var(--foreground);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                "
+                >800</span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+                >nm</span
+              >
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px">
+              <span style="flex: 1">Centre x</span
+              ><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--field);
+                  color: var(--foreground);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                "
+                ><span style="color: var(--muted-foreground)">auto</span></span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+                >px</span
+              >
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px">
+              <span style="flex: 1">Obscuration</span
+              ><input
+                type="range"
+                aria-label="Obscuration"
+                min="0"
+                max="1"
+                step="0.01"
+                value="0.28"
+                style="
+                  width: 130px;
+                  height: 16px;
+                  appearance: none;
+                  background: linear-gradient(var(--foreground), var(--foreground)) center / 100% 1px no-repeat;
+                "
+              /><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--field);
+                  color: var(--foreground);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                "
+                >0.28</span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+                >/ D</span
+              >
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Focus, erreur, inactif</div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px">
+              <span style="flex: 1">Pixel size</span
+              ><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--field);
+                  color: var(--foreground);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                  outline: 2px solid var(--ring);
+                  outline-offset: 2px;
+                "
+                >7.4</span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+                >µm</span
+              >
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px">
+              <span style="flex: 1">Fitted modes</span><span style="font-size: 12px; color: var(--error)">min 30, as run 5</span
+              ><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--error);
+                  color: var(--error);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                "
+                >10</span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+              ></span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; height: 32px; font-size: 13px; opacity: 0.45">
+              <span style="flex: 1">Flattening</span
+              ><span
+                style="
+                  width: 72px;
+                  height: 24px;
+                  border-bottom: 1px solid var(--field);
+                  color: var(--foreground);
+                  text-align: right;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  line-height: 23px;
+                "
+                >1</span
+              ><span
+                style="
+                  width: 30px;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  color: var(--muted-foreground);
+                "
+              ></span>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Liste, compteur, cases</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; font-size: 13px">
+              Basis<select
+                aria-label="Basis"
+                style="
+                  width: 112px;
+                  height: 24px;
+                  border: 0;
+                  border-bottom: 1px solid var(--field);
+                  background: var(--background);
+                  color: var(--foreground);
+                  font-size: 13px;
+                  font-weight: 500;
+                  padding: 0;
+                "
+              >
+                <option>eigen</option>
+                <option>eigenfull</option>
+                <option>zernike</option>
+                <option>zonal</option>
+              </select>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; height: 32px; font-size: 13px">
+              Spider arms<span style="display: flex; align-items: center; gap: 4px"
+                ><span
+                  style="width: 26px; height: 24px; background: var(--muted); display: flex; align-items: center; justify-content: center"
+                  >−</span
+                ><span style="width: 24px; text-align: center; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace">4</span
+                ><span
+                  style="width: 26px; height: 24px; background: var(--muted); display: flex; align-items: center; justify-content: center"
+                  >+</span
+                ></span
+              >
+            </div>
+            <div style="display: flex; gap: 24px">
+              <span style="display: flex; align-items: center; gap: 10px; height: 26px; font-size: 13px; color: var(--foreground)"
+                ><span
+                  style="
+                    width: 14px;
+                    height: 14px;
+                    border: 1px solid var(--foreground);
+                    background: var(--primary);
+                    box-shadow: inset 0 0 0 2px var(--background);
+                  "
+                ></span
+                >Phase aberrations</span
+              ><span style="display: flex; align-items: center; gap: 10px; height: 26px; font-size: 13px; color: var(--muted-foreground)"
+                ><span
+                  style="
+                    width: 14px;
+                    height: 14px;
+                    border: 1px solid var(--field);
+                    background: transparent;
+                    box-shadow: inset 0 0 0 2px var(--background);
+                  "
+                ></span
+                >Focal scale</span
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Carte de run
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)">Le χ² en grand, sans variation par rapport au run de départ</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Normal</div>
+            <div
+              style="
+                height: 124px;
+                background: transparent;
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 2</strong><span style="color: var(--muted-foreground)">from run 1</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                8 911<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--muted-foreground)">10 modes</span>
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Survol : les deux marques apparaissent</div>
+            <div
+              style="
+                height: 124px;
+                background: var(--muted);
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 2</strong><span style="color: var(--muted-foreground)">from run 1</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                8 911<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--muted-foreground)">10 modes</span
+                ><span style="display: flex; gap: 4px"
+                  ><span style="padding: 1px 6px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">good</span
+                  ><span style="padding: 1px 6px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">bad</span></span
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">
+              Ouvert : affiché, et départ du prochain run
+            </div>
+            <div
+              style="
+                height: 124px;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 5</strong><span style="color: var(--primary-foreground)">from run 3</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                775<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--primary-foreground)">30 modes</span
+                ><span style="display: flex; gap: 4px"
+                  ><span style="padding: 1px 6px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">good</span
+                  ><span style="padding: 1px 6px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">bad</span></span
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Ouvert et marqué</div>
+            <div
+              style="
+                height: 124px;
+                background: var(--primary);
+                color: var(--primary-foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 5</strong><span style="color: var(--primary-foreground)">from run 3</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                775<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--primary-foreground)">30 modes</span
+                ><span
+                  style="
+                    background: var(--success);
+                    color: var(--primary-foreground);
+                    padding: 1px 6px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 12px;
+                    font-weight: 500;
+                  "
+                  >good</span
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Marqué « good »</div>
+            <div
+              style="
+                height: 124px;
+                background: transparent;
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 3</strong><span style="color: var(--muted-foreground)">from run 2</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                912.4<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--muted-foreground)">20 modes</span
+                ><span
+                  style="
+                    background: var(--success);
+                    color: var(--primary-foreground);
+                    padding: 1px 6px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 12px;
+                    font-weight: 500;
+                  "
+                  >good</span
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Marqué « bad »</div>
+            <div
+              style="
+                height: 124px;
+                background: transparent;
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 4</strong><span style="color: var(--muted-foreground)">from run 2</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                6 874<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--muted-foreground)">20 modes</span
+                ><span
+                  style="
+                    background: var(--error);
+                    color: var(--error-foreground);
+                    padding: 1px 6px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    font-size: 12px;
+                    font-weight: 500;
+                  "
+                  >bad</span
+                >
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Bruit estimé (SNR) : autre échelle de χ²</div>
+            <div
+              style="
+                height: 124px;
+                background: transparent;
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <div style="display: flex; justify-content: space-between; font-size: 13px">
+                <strong style="font-weight: 600">Run 6</strong><span style="color: var(--muted-foreground)">from run 5</span>
+              </div>
+              <div
+                style="
+                  font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+                  font-size: 42px;
+                  line-height: 44px;
+                  font-weight: 500;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+              >
+                2.828<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree, SNR</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; min-height: 20px; font-size: 12px">
+                <span style="color: var(--muted-foreground)">30 modes</span>
+              </div>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Avant le premier run, ouverte : violette</div>
+            <div
+              style="
+                width: 150px;
+                height: 124px;
+                background: transparent;
+                color: var(--foreground);
+                padding: 10px 16px 8px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                box-shadow: 0 0 0 1px var(--border);
+              "
+            >
+              <strong style="font-size: 13px; font-weight: 600">Initial setup</strong
+              ><span style="font-size: 12px; color: var(--muted-foreground)">zero phase</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Étiquettes d’état
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)">Toujours un mot ou un nombre, jamais la couleur seule</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 24px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Run marqué bon</div>
+            <span
+              style="
+                background: var(--success);
+                color: var(--primary-foreground);
+                padding: 1px 6px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                font-weight: 500;
+              "
+              >good</span
+            >
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Run marqué mauvais</div>
+            <span
+              style="
+                background: var(--error);
+                color: var(--error-foreground);
+                padding: 1px 6px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                font-weight: 500;
+              "
+              >bad</span
+            >
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Échec</div>
+            <span style="background: var(--error); color: var(--error-foreground); padding: 1px 6px; font-size: 12px; font-weight: 500"
+              >Run 6 failed</span
+            >
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Sampling ≥ 2.5</div>
+            <span style="background: var(--success); color: var(--primary-foreground); padding: 1px 6px; font-size: 12px; font-weight: 500"
+              >well sampled</span
+            >
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">De 2 à 2.5</div>
+            <span style="background: var(--foreground); color: var(--background); padding: 1px 6px; font-size: 12px; font-weight: 500"
+              >marginal, below 2.5</span
+            >
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Sous 2</div>
+            <span style="background: var(--error); color: var(--error-foreground); padding: 1px 6px; font-size: 12px; font-weight: 500"
+              >undersampled, below 2</span
+            >
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px; padding-bottom: 0">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Données
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 32px; align-items: start">
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Modes : 1 à 3 en gris, signe conservé</div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">1</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--muted-foreground) 50%,
+                      var(--muted-foreground) 50.4%,
+                      transparent 50.4%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">0.0</span
+              ><span style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+                >tip</span
+              >
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">2</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--muted-foreground) 50%,
+                      var(--muted-foreground) 50.4%,
+                      transparent 50.4%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">0.0</span
+              ><span style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+                >tilt</span
+              >
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">3</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--muted-foreground) 50%,
+                      var(--muted-foreground) 55.15%,
+                      transparent 55.15%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">+7.2</span
+              ><span style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+                >defocus</span
+              >
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">4</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(to right, transparent 27.55%, var(--primary) 27.55%, var(--primary) 50%, transparent 50%),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">−31.4</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">5</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--primary) 50%,
+                      var(--primary) 95.41428571428571%,
+                      transparent 95.41428571428571%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">+63.6</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">6</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--primary) 50%,
+                      var(--primary) 51.707142857142856%,
+                      transparent 51.707142857142856%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">+2.4</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">7</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 50%,
+                      var(--primary) 50%,
+                      var(--primary) 51.19285714285714%,
+                      transparent 51.19285714285714%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">+1.7</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">8</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 16.628571428571433%,
+                      var(--primary) 16.628571428571433%,
+                      var(--primary) 50%,
+                      transparent 50%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">−46.7</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                height: 16px;
+                gap: 8px;
+                font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                font-size: 12px;
+                line-height: 16px;
+              "
+            >
+              <span style="width: 16px; text-align: right; color: var(--muted-foreground)">9</span
+              ><span
+                style="
+                  flex: 1;
+                  height: 10px;
+                  background:
+                    linear-gradient(
+                      to right,
+                      transparent 45.042857142857144%,
+                      var(--primary) 45.042857142857144%,
+                      var(--primary) 50%,
+                      transparent 50%
+                    ),
+                    linear-gradient(var(--foreground), var(--foreground)) center / 1px 100% no-repeat;
+                "
+              ></span
+              ><span style="width: 42px; text-align: right">−6.9</span
+              ><span
+                style="width: 46px; font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif; color: var(--muted-foreground)"
+              ></span>
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Image observée</div>
+            <div
+              style="
+                position: relative;
+                aspect-ratio: 1 / 1;
+                background: var(--image);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              "
+            >
+              <img src="observed.png" alt="−10 mm" style="width: 100%; image-rendering: pixelated; display: block" /><span
+                style="
+                  position: absolute;
+                  left: 8px;
+                  top: 8px;
+                  background: var(--image);
+                  color: var(--image-foreground);
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  padding: 2px 6px;
+                "
+                >−10 mm</span
+              >
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Carte de phase</div>
+            <div
+              style="
+                position: relative;
+                aspect-ratio: 1 / 1;
+                background: var(--muted);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              "
+            >
+              <img src="phase.png" alt="Phase" style="width: 84%; image-rendering: pixelated; display: block" /><span
+                style="
+                  position: absolute;
+                  left: 8px;
+                  top: 8px;
+                  background: var(--image);
+                  color: var(--image-foreground);
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  padding: 2px 6px;
+                "
+                >Phase</span
+              >
+            </div>
+          </div>
+          <div style="min-width: 0">
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">Bord à tirer : repos, survol</div>
+            <div style="height: 120px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+              <div style="position: relative; border: 1px solid var(--border)">
+                <span style="position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--rule)"></span
+                ><span
+                  style="position: absolute; left: calc(50% - 2px); top: 44px; height: 32px; width: 5px; background: var(--foreground)"
+                ></span>
+              </div>
+              <div style="position: relative; border: 1px solid var(--border)">
+                <span style="position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--rule)"></span
+                ><span style="position: absolute; left: calc(50% - 2px); top: 0; bottom: 0; width: 3px; background: var(--primary)"></span>
+              </div>
+            </div>
+            <div style="height: 24px"></div>
+            <div style="font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px">État vide</div>
+            <div
+              style="
+                height: 96px;
+                background: var(--muted);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-size: 13px;
+                padding: 0 16px;
+              "
+            >
+              No run selected. Run 6 starts from zero phase.
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script>
+      // components.html#dark opens the dark theme
+      const board = document.querySelector("[data-theme]");
+      const button = document.getElementById("theme");
+      const show = () => {
+        const isDark = location.hash === "#dark";
+        board.dataset.theme = isDark ? "dark" : "light";
+        button.textContent = isDark ? "Thème clair" : "Thème sombre";
+      };
+      button.addEventListener("click", () => {
+        location.hash = location.hash === "#dark" ? "" : "dark";
+      });
+      window.addEventListener("hashchange", show);
+      show();
+    </script>
+  </body>
+</html>

@@ -12,12 +12,13 @@ import type { ScaleMode } from "@/components/search/scale";
 import { TreeView } from "@/components/search/TreeView";
 import { SETUP_CELL_WIDTH, useRunColumns, VISIBLE_RUNS } from "@/components/search/useRunColumns";
 import { Viewer, type ViewerTab } from "@/components/search/Viewer";
+import { useLogs } from "@/contexts/LogsContext";
 import { useSearch, type Launch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
 import { hasPupilChanged } from "@/lib/configUtils";
-import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
+import { basisSizeOf, checkNewRun, formOfRun, type PixelCounter } from "@/lib/newRun";
 import { searchCall } from "@/lib/pythonCall";
 import { checkStart, startNotice } from "@/lib/runStart";
 import { buildRunNodes, descendantsOf, openAfterDelete, type RunNode } from "@/lib/runUtils";
@@ -49,24 +50,20 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   const search = useSearch();
   const refusedCount = useSetup().check?.refusedCount ?? 0;
   const { openRun, openRunById, form, updateForm, outcome, running, start } = search;
+  const { isAnswering } = useLogs();
   const panels = usePanelSizes("search_sizes", DEFAULT_SIZES);
   const { pageRef, width, setSize } = panels;
   const sizes = fitSizes(panels.sizes, width);
   const [view, setView] = useState<SearchView>("detail");
   const [tab, setTab] = useState<ViewerTab>("phase");
+  const [blinkIndex, setBlinkIndex] = useState(0);
   const [scale, setScale] = useState<ScaleMode>("all");
   const [contrast, setContrast] = useState(0.5);
 
   const { markRun, deleteRuns } = useSession();
   const { runs, marks, currentConfig: config, lastPreview } = session;
   const nodes = useMemo(() => buildRunNodes(runs, marks), [runs, marks]);
-  const latest = nodes[nodes.length - 1] ?? null;
-  const openNode =
-    openRun.kind === "initial"
-      ? null
-      : openRun.kind === "run"
-        ? (nodes.find((node) => node.run.id === openRun.id) ?? latest)
-        : latest;
+  const openNode = nodes.find((node) => node.run.id === openRun?.id) ?? null;
 
   const isRunning = running?.sessionId === session.id;
   // The new run is numbered when it starts, and does not change with the run displayed meanwhile
@@ -74,6 +71,13 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     ? (nodes.find((node) => node.run.id === running.startRunId) ?? null)
     : openNode;
   const runNumber = isRunning ? running.runNumber : session.next_run_number;
+
+  // Of the run being computed, whatever the run displayed meanwhile
+  const shownForm = useMemo(
+    () =>
+      isRunning ? { ...formOfRun(running), modes: String(running.flags.nb_modes ?? "") } : form,
+    [isRunning, running, form]
+  );
 
   const pixels = useMemo(() => countPixels(images.images), [images]);
   const previewInfo = lastPreview?.preview.config_info;
@@ -84,14 +88,14 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     !hasPupilChanged(lastPreview.config, config);
   const check = useMemo(
     () =>
-      checkNewRun(form, {
+      checkNewRun(shownForm, {
         start: startNode && { run: startNode.run, runNumber: startNode.runNumber },
         config,
         basisSize: config ? basisSizeOf(config, previewInfo) : undefined,
         previewInfo: previewIsCurrent ? previewInfo : undefined,
         pixels,
       }),
-    [form, startNode, config, previewInfo, previewIsCurrent, pixels]
+    [shownForm, startNode, config, previewInfo, previewIsCurrent, pixels]
   );
   const notice = useMemo(
     () =>
@@ -116,34 +120,40 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   const blocked: Blocked | null = import.meta.env.VITE_NO_BACKEND
     ? {
         subtitle: "Not available online",
-        message: "This online copy has no server to compute.",
+        message: "This online copy cannot compute.",
       }
-    : running && !isRunning
+    : !isAnswering
       ? {
-          subtitle: "Another session is running",
-          message: "A run of another session is being computed.",
-          link: { label: "Cancel it", onClick: search.cancel },
+          subtitle: "phase-diversity-app is stopped",
+          message:
+            "phase-diversity-app does not answer: no run can start. Start it again in the terminal, this page will notice.",
         }
-      : !config
+      : running && !isRunning
         ? {
-            subtitle: "No setup",
-            message: "The optical setup is not configured yet.",
-            link: { label: "Go to Configure", onClick: () => navigate("/setup") },
+            subtitle: "Another session is running",
+            message: "A run of another session is being computed.",
+            link: { label: "Cancel it", onClick: search.cancel },
           }
-        : refusedCount > 0
+        : !config
           ? {
-              subtitle: "Setup to correct",
-              message: "A value typed in Configure is not valid.",
+              subtitle: "No setup",
+              message: "The optical setup is not configured yet.",
               link: { label: "Go to Configure", onClick: () => navigate("/setup") },
             }
-          : form.fitted.length === 0
+          : refusedCount > 0
             ? {
-                subtitle: "Nothing to fit",
-                message: "Choose at least one fitted parameter.",
+                subtitle: "Setup to correct",
+                message: "A value typed in Configure is not valid.",
+                link: { label: "Go to Configure", onClick: () => navigate("/setup") },
               }
-            : errorCount > 0
-              ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
-              : null;
+            : shownForm.fitted.length === 0
+              ? {
+                  subtitle: "Nothing to fit",
+                  message: "Choose at least one fitted parameter.",
+                }
+              : errorCount > 0
+                ? { subtitle: `${errorCount} value${errorCount > 1 ? "s" : ""} to correct` }
+                : null;
 
   // A failure or a confirmation is about the setup it was sent with
   const currentOutcome = outcome?.launch.config === config ? outcome : null;
@@ -185,6 +195,11 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     [openRunById]
   );
 
+  const openInBlink = useCallback((index: number) => {
+    setBlinkIndex(index);
+    setTab("blink");
+  }, []);
+
   const deleteRun = useCallback(
     (node: RunNode) => {
       const next = openAfterDelete(nodes, node, openNode);
@@ -210,7 +225,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
     <div
       ref={pageRef}
       style={{ minWidth: MIN_PAGE_WIDTH }}
-      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+      className="flex h-full flex-col overflow-hidden text-[14px] leading-[1.4]"
     >
       <RunBand
         images={images}
@@ -233,7 +248,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
               start={startNode}
               notice={notice}
               onStartFromSetup={() => openRunById(null)}
-              form={form}
+              form={shownForm}
               onFormChange={updateForm}
               check={check}
               runNumber={runNumber}
@@ -249,6 +264,8 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
             tab={tab}
             onTabChange={setTab}
             contrast={contrast}
+            blinkIndex={blinkIndex}
+            onBlinkIndexChange={setBlinkIndex}
             onDelete={deleteRun}
           />
           <div style={{ width: sizes.modes }} className="relative flex shrink-0 flex-col pl-px">
@@ -270,6 +287,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
               config={config}
               contrast={contrast}
               onContrastChange={setContrast}
+              onOpenImage={openInBlink}
             />
             <PixelResizeHandle
               label="Resize images"

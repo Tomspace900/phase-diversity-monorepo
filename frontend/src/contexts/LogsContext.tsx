@@ -1,5 +1,13 @@
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { connectLogsWebSocket } from "../api";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { connectLogsWebSocket, isAppAnswering } from "../api";
 import { LogCapture } from "../lib/logCapture";
 
 interface LogsContextType {
@@ -7,7 +15,14 @@ interface LogsContextType {
   capture: LogCapture;
   /** Lines of the preview of Configure, stored with it */
   previewCapture: LogCapture;
+  /** The log stays open on every page, until it is hidden: remembered in the browser */
+  logPinned: boolean;
+  setLogPinned: (pinned: boolean) => void;
+  /** False once phase-diversity-app is stopped, until it runs again */
+  isAnswering: boolean;
 }
+
+const PINNED_KEY = "log_pinned";
 
 const LogsContext = createContext<LogsContextType | undefined>(undefined);
 
@@ -19,6 +34,7 @@ export const useLogs = (): LogsContextType => {
 };
 
 const MAX_RETRY_MS = 30000;
+const DOWN_RETRY_MS = 2000;
 
 /** Format of the backend: "2026-12-22 10:27:38,618|message" */
 const messageOf = (raw: string): string =>
@@ -30,10 +46,22 @@ const messageOf = (raw: string): string =>
     .replace(/\x1b\[[0-9;]*m/g, "");
 
 export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [value] = useState(() => ({
+  const [captures] = useState(() => ({
     capture: new LogCapture(),
     previewCapture: new LogCapture(),
   }));
+  const [logPinned, setPinned] = useState(() => localStorage.getItem(PINNED_KEY) === "true");
+
+  const [isAnswering, setIsAnswering] = useState(true);
+
+  const setLogPinned = useCallback((pinned: boolean) => {
+    setPinned(pinned);
+    try {
+      localStorage.setItem(PINNED_KEY, String(pinned));
+    } catch {
+      // Not remembered, that is all
+    }
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.VITE_NO_BACKEND) return;
@@ -46,15 +74,26 @@ export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       socket = connectLogsWebSocket((raw) => {
         const message = messageOf(raw);
         if (!message.trim()) return;
-        value.capture.push(message);
-        value.previewCapture.push(message);
+        captures.capture.push(message);
+        captures.previewCapture.push(message);
       });
       socket.addEventListener("open", () => (attempts = 0));
-      socket.addEventListener("close", () => {
-        if (isStopped) return;
-        timer = setTimeout(connect, Math.min(1000 * 2 ** attempts, MAX_RETRY_MS));
-        attempts++;
-      });
+      socket.addEventListener("close", () => void reconnect());
+    };
+
+    // The websocket may be refused while the app runs: only /api/health tells that it is stopped
+    const reconnect = async () => {
+      if (isStopped) return;
+      const answers = await isAppAnswering();
+      if (isStopped) return;
+      setIsAnswering(answers);
+      if (!answers) {
+        attempts = 0;
+        timer = setTimeout(() => void reconnect(), DOWN_RETRY_MS);
+        return;
+      }
+      timer = setTimeout(connect, Math.min(1000 * 2 ** attempts, MAX_RETRY_MS));
+      attempts++;
     };
     connect();
 
@@ -63,7 +102,12 @@ export const LogsProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       clearTimeout(timer);
       socket.close();
     };
-  }, [value]);
+  }, [captures]);
+
+  const value = useMemo(
+    () => ({ ...captures, logPinned, setLogPinned, isAnswering }),
+    [captures, logPinned, setLogPinned, isAnswering]
+  );
 
   return <LogsContext.Provider value={value}>{children}</LogsContext.Provider>;
 };

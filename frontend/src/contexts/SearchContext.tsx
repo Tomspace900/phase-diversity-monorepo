@@ -8,8 +8,8 @@ import React, {
   type ReactNode,
 } from "react";
 import { describeFailure, type Failure } from "../lib/failure";
-import { DEFAULT_FORM, type NewRunForm } from "../lib/newRun";
-import type { OpticalConfig, SearchFlags } from "../types/session";
+import { DEFAULT_FORM, formOfRun, type NewRunForm } from "../lib/newRun";
+import type { AnalysisRun, OpticalConfig, SearchFlags } from "../types/session";
 import { useLogs } from "./LogsContext";
 import { useSession } from "./SessionContext";
 
@@ -29,18 +29,30 @@ export interface Outcome extends Failure {
   log: string[];
 }
 
-/** Displayed run, which is also the start of the next one */
-export type OpenRun = { kind: "latest" } | { kind: "initial" } | { kind: "run"; id: string };
+type OpenRun = { kind: "latest" } | { kind: "initial" } | { kind: "run"; id: string };
 
 interface SearchState {
   openRun: OpenRun;
-  form: NewRunForm;
+  /** Settings changed since this run was opened, null = none */
+  editedForm: { startRunId: string | null; form: NewRunForm } | null;
   outcome: Outcome | null;
 }
 
-const NEW_STATE: SearchState = { openRun: { kind: "latest" }, form: DEFAULT_FORM, outcome: null };
+const NEW_STATE: SearchState = { openRun: { kind: "latest" }, editedForm: null, outcome: null };
 
-interface SearchContextType extends SearchState {
+/** A run that was deleted gives way to the latest */
+const findOpenRun = (openRun: OpenRun, runs: AnalysisRun[]): AnalysisRun | null => {
+  if (openRun.kind === "initial") return null;
+  const chosen = openRun.kind === "run" && runs.find((run) => run.id === openRun.id);
+  return chosen || (runs[runs.length - 1] ?? null);
+};
+
+interface SearchContextType {
+  /** Displayed run, which is also the start of the next one. Null = initial setup. */
+  openRun: AnalysisRun | null;
+  /** Settings of the next run: those of the opened run, or the default ones, until changed */
+  form: NewRunForm;
+  outcome: Outcome | null;
   /** null = initial setup */
   openRunById: (id: string | null) => void;
   updateForm: (change: (form: NewRunForm) => NewRunForm) => void;
@@ -80,17 +92,33 @@ export const SearchProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const openRunById = useCallback(
     (id: string | null) =>
-      patch(sessionId, () => ({
+      patch(sessionId, ({ editedForm }) => ({
         openRun: id === null ? { kind: "initial" } : { kind: "run", id },
+        editedForm: editedForm?.startRunId === id ? editedForm : null,
         outcome: null,
       })),
     [patch, sessionId]
   );
 
+  const state = states[sessionId] ?? NEW_STATE;
+  const runs = currentSession?.runs;
+  const openRun = useMemo(() => findOpenRun(state.openRun, runs ?? []), [state.openRun, runs]);
+  const startRunId = openRun?.id ?? null;
+  const initialForm = useMemo(() => (openRun ? formOfRun(openRun) : DEFAULT_FORM), [openRun]);
+  const formFrom = useCallback(
+    ({ editedForm }: SearchState) =>
+      editedForm?.startRunId === startRunId ? editedForm.form : initialForm,
+    [startRunId, initialForm]
+  );
+  const form = formFrom(state);
+
   const updateForm = useCallback(
     (change: (form: NewRunForm) => NewRunForm) =>
-      patch(sessionId, ({ form }) => ({ form: change(form), outcome: null })),
-    [patch, sessionId]
+      patch(sessionId, (current) => ({
+        editedForm: { startRunId, form: change(formFrom(current)) },
+        outcome: null,
+      })),
+    [patch, sessionId, startRunId, formFrom]
   );
 
   const dismissOutcome = useCallback(
@@ -112,7 +140,10 @@ export const SearchProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           force,
           collectLog: capture.finish,
         });
-        patch(launch.sessionId, () => ({ openRun: { kind: "run", id: run.id } }));
+        patch(launch.sessionId, () => ({
+          openRun: { kind: "run", id: run.id },
+          editedForm: null,
+        }));
         // Without a result it stays open: it holds the message
         setLogOpen(false);
       } catch (error) {
@@ -132,10 +163,12 @@ export const SearchProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     cancelAnalysis().catch((error) => console.error("Cancel failed:", error));
   }, [cancelAnalysis]);
 
-  const state = states[sessionId] ?? NEW_STATE;
+  const { outcome } = state;
   const value = useMemo(
     () => ({
-      ...state,
+      openRun,
+      form,
+      outcome,
       openRunById,
       updateForm,
       running,
@@ -145,7 +178,18 @@ export const SearchProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       logOpen,
       setLogOpen,
     }),
-    [state, openRunById, updateForm, running, start, cancel, dismissOutcome, logOpen]
+    [
+      openRun,
+      form,
+      outcome,
+      openRunById,
+      updateForm,
+      running,
+      start,
+      cancel,
+      dismissOutcome,
+      logOpen,
+    ]
   );
 
   return <SearchContext.Provider value={value}>{children}</SearchContext.Provider>;

@@ -11,6 +11,7 @@ import {
 import { DatasetPanel } from "@/components/upload/DatasetPanel";
 import { DropZone } from "@/components/upload/DropZone";
 import { ImageGrid } from "@/components/upload/ImageGrid";
+import { useLogs } from "@/contexts/LogsContext";
 import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useUpload } from "@/contexts/UploadContext";
@@ -26,6 +27,8 @@ const MIN_SIDE = 260;
 const MAX_SIDE = 560;
 
 const isOffline = !!import.meta.env.VITE_NO_BACKEND;
+const OFFLINE_TEXT =
+  "Not available online: the files are read by the app installed on your machine.";
 
 const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const navigate = useNavigate();
@@ -33,6 +36,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const { running } = useSearch();
   const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
   const [logOpen, setLogOpen] = useState(false);
+  const { logPinned, setLogPinned } = useLogs();
   const { upload, read, setProblems } = useUpload();
   const { isReading, problems } = upload;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,14 +58,14 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
     <div
       ref={pageRef}
       style={{ minWidth: MIN_PAGE_WIDTH }}
-      className="flex h-full min-h-[520px] flex-col overflow-hidden text-[14px] leading-[1.4]"
+      className="flex h-full flex-col overflow-hidden text-[14px] leading-[1.4]"
     >
       <input
         ref={inputRef}
         type="file"
         multiple
         accept={ACCEPTED_FILES}
-        aria-label="Image files"
+        aria-label="Files"
         className="hidden"
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
@@ -97,14 +101,37 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
             <>
               <section
                 aria-label="Images"
-                className={cn("min-w-0 flex-1 overflow-y-auto p-6", isOver && "bg-drop")}
+                className={cn("flex min-w-0 flex-1 flex-col", isOver && "bg-drop")}
               >
-                {isReading && (
-                  <p role="status" className="pb-4 text-[13px]">
-                    Reading the files…
-                  </p>
-                )}
-                <ImageGrid dataset={dataset} />
+                <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                  <ImageGrid dataset={dataset}>
+                    {fixedBy === null && (
+                      <div
+                        className={cn(
+                          "flex aspect-square flex-col items-center justify-center gap-3 p-6 text-center",
+                          !isOver && "bg-muted"
+                        )}
+                      >
+                        <strong
+                          role="status"
+                          className="font-display text-[26px] leading-8 font-medium tracking-[-0.02em]"
+                        >
+                          {isReading ? "Reading the files…" : "Drop more files here"}
+                        </strong>
+                        <span className="text-[13px]">
+                          {isOffline
+                            ? OFFLINE_TEXT
+                            : `Images of ${dataset.stats.shape[1]} × ${dataset.stats.shape[2]} px, as the others, FITS (.fits, .fit) or NumPy (.npy)`}
+                        </span>
+                        {!isOffline && (
+                          <Button onClick={choose} disabled={isBusy} className="mt-2">
+                            Choose files
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </ImageGrid>
+                </div>
               </section>
               <aside
                 aria-label="Dataset"
@@ -123,7 +150,6 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
                         ])
                       )
                     }
-                    onAdd={choose}
                     onRemove={(id) => {
                       setProblems(session.id, []);
                       void updateSessionImages(session.id, (images) =>
@@ -151,13 +177,11 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
               )}
             >
               <strong className="font-display text-[42px] leading-[48px] font-medium tracking-[-0.02em]">
-                {isReading ? "Reading the files…" : "Drop your images here"}
+                {isReading ? "Reading the files…" : "Drop your files here"}
               </strong>
               <span>2 images or more, of the same size, FITS (.fits, .fit) or NumPy (.npy)</span>
               {isOffline ? (
-                <span className="text-muted-foreground text-[13px]">
-                  Not available online: the files are read by the app installed on your machine.
-                </span>
+                <span className="text-muted-foreground text-[13px]">{OFFLINE_TEXT}</span>
               ) : (
                 <Button onClick={choose} disabled={isBusy} className="mt-3">
                   Choose files
@@ -184,6 +208,8 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
         logTitle="Images read"
         logOpen={logOpen}
         onLogOpenChange={setLogOpen}
+        logPinned={logPinned}
+        onLogPinnedChange={setLogPinned}
         logHeight={sizes.log}
         onLogHeightChange={(height) => setSize("log", height)}
         defaultLogHeight={DEFAULT_SIZES.log}

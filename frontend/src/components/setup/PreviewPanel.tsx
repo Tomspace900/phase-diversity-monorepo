@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { KeyValue, Segmented, StatusTag, TextButton } from "@/components/kit";
+import { KeyValue, MapTag, Segmented, StatusTag, TextButton } from "@/components/kit";
 import { integer } from "@/lib/format";
 import { pupilCropSide } from "@/lib/pupilCrop";
 import { checkSampling, toCorrect } from "@/lib/setupFields";
@@ -45,7 +45,7 @@ const STATUS_TEXT: Record<PreviewState["status"], string | null> = {
   computing: "Computing the preview…",
   run: "A run is being computed: the preview refreshes when it ends",
   failed: "No preview for this setup",
-  offline: "No preview online: this copy has no server to compute",
+  offline: "No preview online: this copy cannot compute",
 };
 
 interface PreviewPanelProps extends PreviewState {
@@ -92,15 +92,12 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               <PupilImage cached={cached} map={map} isOutdated={isOutdated} />
             )}
           </div>
-          <p
+          <MapTag
             role="status"
-            className={cn(
-              "bg-image text-image-foreground absolute top-2.5 left-2.5 px-1.5 py-0.5 text-[12px]",
-              !statusText && "hidden"
-            )}
+            className={cn("right-2 w-fit whitespace-normal", !statusText && "hidden")}
           >
             {statusText}
-          </p>
+          </MapTag>
         </div>
 
         {failure && (

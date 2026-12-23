@@ -1,8 +1,8 @@
 import React, { useDeferredValue, useMemo } from "react";
 import { useSetup } from "@/contexts/SetupContext";
 import { defocusText, fieldUnit } from "@/lib/setupFields";
-import { Colorbar } from "@/components/kit";
-import { focusRing } from "@/components/kit/styles";
+import { Colorbar, MapTag } from "@/components/kit";
+import { focusRing, focusRingInset } from "@/components/kit/styles";
 import { compact } from "@/lib/format";
 import { DIVERGING_COLORSCALE, toDisplay } from "@/lib/plotUtils";
 import { differenceBound, greyRange, mapStats, psfDisplay } from "@/lib/runMaps";
@@ -10,26 +10,15 @@ import type { AnalysisRun, OpticalConfig, ParsedImages } from "@/types/session";
 import { cn } from "@/lib/utils";
 import { MapCanvas } from "@/components/maps/MapCanvas";
 
-const Tag: React.FC<{ children: React.ReactNode; className?: string }> = ({
-  children,
-  className,
-}) => (
-  <span
-    className={cn(
-      "bg-image text-image-foreground absolute left-2 px-1.5 py-0.5 font-mono text-[12px] leading-4 whitespace-nowrap",
-      className
-    )}
-  >
-    {children}
-  </span>
-);
+const cellClass = cn("relative block cursor-pointer text-left", focusRingInset);
 
 const RunRow: React.FC<{
   run: AnalysisRun;
   index: number;
   contrast: number;
   bound: number;
-}> = React.memo(({ run, index, contrast, bound }) => {
+  onOpen: (index: number) => void;
+}> = React.memo(({ run, index, contrast, bound, onOpen }) => {
   const { units } = useSetup();
   const { origin_images, model_images, image_differences, background, defoc_z } =
     run.response.results;
@@ -50,10 +39,11 @@ const RunRow: React.FC<{
   );
   const name = `${defocusText(defoc_z[index], units)} ${fieldUnit("defoc_z.0", units)}`;
   const { rms, peak } = mapStats(difference);
+  const open = { onClick: () => onOpen(index), title: `Open ${name} in Blink` };
 
   return (
     <>
-      <div className="bg-image relative">
+      <button type="button" {...open} className={cn("bg-image", cellClass)}>
         <MapCanvas
           z={maps.observed}
           range={maps.grey}
@@ -61,9 +51,9 @@ const RunRow: React.FC<{
           contrast={contrast}
           label={`Observed, defocus ${name}`}
         />
-        <Tag className="top-2">{name}</Tag>
-      </div>
-      <div className="bg-image relative">
+        <MapTag>{name}</MapTag>
+      </button>
+      <button type="button" {...open} className={cn("bg-image", cellClass)}>
         <MapCanvas
           z={maps.model}
           range={maps.grey}
@@ -71,10 +61,12 @@ const RunRow: React.FC<{
           contrast={contrast}
           label={`Model, defocus ${name}`}
         />
-      </div>
-      <div
-        title={`Observed − model over the whole image: rms ${compact(rms)}, max ${compact(peak)} ADU`}
-        className="bg-muted @container relative"
+      </button>
+      <button
+        type="button"
+        onClick={open.onClick}
+        title={`${open.title}. Observed − model over the whole image: rms ${compact(rms)}, max ${compact(peak)} ADU`}
+        className={cn("bg-muted @container", cellClass)}
       >
         <MapCanvas
           z={maps.difference}
@@ -83,12 +75,10 @@ const RunRow: React.FC<{
           label={`Difference, defocus ${name}`}
         />
         {/* Small cells: only on hover, and in Parameters */}
-        <Tag className="bottom-2 hidden text-[11px] leading-[14px] @min-[132px]:block">
-          rms {compact(rms)}
-          <br />
-          max {compact(peak)}
-        </Tag>
-      </div>
+        <MapTag className="hidden @min-[132px]:block">
+          {`rms ${compact(rms)}\nmax ${compact(peak)}`}
+        </MapTag>
+      </button>
     </>
   );
 });
@@ -108,7 +98,7 @@ const RawRow: React.FC<{ image: number[][]; name: string; contrast: number }> = 
             contrast={contrast}
             label={`Observed, ${name}`}
           />
-          <Tag className="top-2">{name}</Tag>
+          <MapTag>{name}</MapTag>
         </div>
         <div className="bg-muted" />
         <div className="bg-muted" />
@@ -124,13 +114,15 @@ interface ImagesPanelProps {
   config: OpticalConfig | null;
   contrast: number;
   onContrastChange: (contrast: number) => void;
+  /** Click on an image of a run */
+  onOpenImage: (index: number) => void;
 }
 
 /** Rows visible without scrolling, as in the mockup */
 const VISIBLE_ROWS = 3;
 
 export const ImagesPanel: React.FC<ImagesPanelProps> = React.memo(
-  ({ run, images, config, contrast, onContrastChange }) => {
+  ({ run, images, config, contrast, onContrastChange, onOpenImage }) => {
     const { units } = useSetup();
     const deferredContrast = useDeferredValue(contrast);
     const count = images.images.length;
@@ -160,6 +152,7 @@ export const ImagesPanel: React.FC<ImagesPanelProps> = React.memo(
                   index={index}
                   contrast={deferredContrast}
                   bound={bound}
+                  onOpen={onOpenImage}
                 />
               ) : (
                 <RawRow

@@ -38,7 +38,9 @@ type Answer = VersionInfo | "checking" | "no answer" | null;
 const UpdateAnswer: React.FC<{ answer: Answer }> = ({ answer }) => {
   if (answer === null || answer === "checking") return null;
   if (answer === "no answer")
-    return <>No answer from the server. Check that phase-diversity-app is still running.</>;
+    return (
+      <>phase-diversity-app does not answer. Check that it is still running in the terminal.</>
+    );
   if (answer.update_check === "disabled")
     return <>Not checked: the app was started with --no-update-check.</>;
   if (answer.update_check === "unreachable" || !answer.latest_app)
@@ -87,27 +89,30 @@ const Versions: React.FC = () => {
 };
 
 const AboutPage: React.FC = () => (
-  <div className="px-8 pt-12 pb-8 text-[14px] leading-[1.4]">
-    <h2 className="font-display mb-10 max-w-[24em] text-[42px] leading-[50px] font-medium tracking-[-0.02em] text-balance">
+  <div className="flex h-full flex-col px-8 pt-7 pb-5 text-[14px] leading-[1.4]">
+    <h2 className="font-display mb-6 shrink-0 text-[clamp(26px,4.4vh,42px)] leading-[1.2] font-medium tracking-[-0.02em] text-balance">
       Recover the wavefront aberrations of an optical system from a few defocused images
     </h2>
 
-    <div className="mb-12 grid grid-cols-4 gap-8">
+    {/* The figures take the height left by the texts, so that the page fits the window */}
+    <div className="mb-7 grid min-h-[130px] grid-cols-4 grid-rows-[minmax(0,1fr)] gap-8">
       {FIGURES.map(({ file, kind, caption }) => (
-        <div key={file} className="min-w-0">
-          <MapFrame kind={kind}>
-            <img
-              src={`/about/${file}.png`}
-              alt=""
-              className="size-full [image-rendering:pixelated]"
-            />
-          </MapFrame>
-          <p className="pt-2 text-[13px]">{caption}</p>
+        <div key={file} className="flex min-h-0 min-w-0 flex-col">
+          <div className="[container-type:size] aspect-square min-h-0 w-full">
+            <MapFrame kind={kind} className="w-[min(100cqw,100cqh)]">
+              <img
+                src={`/about/${file}.png`}
+                alt=""
+                className="size-full [image-rendering:pixelated]"
+              />
+            </MapFrame>
+          </div>
+          <p className="shrink-0 pt-2 text-[13px]">{caption}</p>
         </div>
       ))}
     </div>
 
-    <div className="grid grid-cols-4 gap-8">
+    <div className="grid shrink-0 grid-cols-4 gap-8">
       <Section title="Method">
         <p>
           The phase coefficients are adjusted until the computed images match the observed ones, in

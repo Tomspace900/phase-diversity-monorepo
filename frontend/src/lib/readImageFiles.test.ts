@@ -54,9 +54,9 @@ it("names the bad files and keeps the good ones", async () => {
   ]);
 });
 
-it("says once that no server answers", async () => {
+it("says once that the app does not answer", async () => {
   vi.mocked(parseImages).mockRejectedValue(new TypeError("Failed to fetch"));
   const { problems } = await read("one.fits", "three.fits");
   expect(problems).toHaveLength(1);
-  expect(problems[0]).toContain("No answer from the server");
+  expect(problems[0]).toContain("phase-diversity-app does not answer");
 });

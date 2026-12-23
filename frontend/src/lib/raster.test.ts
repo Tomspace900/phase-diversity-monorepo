@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/orientation.json";
 import { applyFFTShift, DIVERGING_COLORSCALE, toDisplay } from "./plotUtils";
-import { colorTable, GREY_COLORSCALE, paintMap, type DisplayMap } from "./raster";
+import { colorTable, GREY_COLORSCALE, paintMap, pixelAt, type DisplayMap } from "./raster";
 
 const pattern = fixture.pattern as number[][];
 const values = [...new Set(pattern.flat())].sort((a, b) => a - b);
@@ -55,5 +55,37 @@ describe("paintMap", () => {
     const grey = colorTable(GREY_COLORSCALE);
     const direct = paintMap(applyFFTShift(image, 0.5), [0, 3], grey);
     expect(paintMap(applyFFTShift(image, 1), [0, 9], grey, 0.5).data).toEqual(direct.data);
+  });
+});
+
+describe("pixelAt", () => {
+  // 3 columns, 2 rows: 10 px per pixel in a square of 30, with 5 px free above and below
+  const z = [
+    [1, 2, 3],
+    [4, 5, 6],
+  ];
+  const at = (left: number, top: number) => pixelAt(z, { left, top }, { width: 30, height: 30 });
+
+  it("counts y from the bottom", () => {
+    expect(at(1, 24)).toEqual({ x: 0, y: 0, value: 1 });
+    expect(at(29, 6)).toEqual({ x: 2, y: 1, value: 6 });
+    expect(at(15, 16)).toEqual({ x: 1, y: 0, value: 2 });
+  });
+
+  it("gives nothing beside the image", () => {
+    expect(at(15, 4)).toBeNull();
+    expect(at(15, 26)).toBeNull();
+  });
+
+  it("reads the pixel drawn there by paintMap", () => {
+    const [low, high] = [values[0], values[values.length - 1]];
+    const map = toDisplay(pattern);
+    const { width, height, data } = paintMap(map, [low, high], colorTable(GREY_COLORSCALE));
+    for (let row = 0; row < height; row++)
+      for (let column = 0; column < width; column++) {
+        const pixel = pixelAt(map, { left: column + 0.5, top: row + 0.5 }, { width, height });
+        const grey = Math.round((((pixel?.value ?? NaN) - low) / (high - low)) * 255);
+        expect(data[(row * width + column) * 4]).toBe(grey);
+      }
   });
 });

@@ -10,7 +10,7 @@ export interface Failure {
   message: string;
 }
 
-const NO_ANSWER = "No answer from the server";
+const NO_ANSWER = "phase-diversity-app does not answer";
 const isNoAnswer = (error: unknown): boolean =>
   // fetch() rejects with a TypeError when no server answers; 5xx: a proxy without a backend behind it
   error instanceof TypeError ||
@@ -19,7 +19,7 @@ const isNoAnswer = (error: unknown): boolean =>
 
 export const describePreviewFailure = (error: unknown): Omit<Failure, "kind"> => {
   if (isNoAnswer(error))
-    return { title: NO_ANSWER, message: "Check that phase-diversity-app is still running." };
+    return { title: NO_ANSWER, message: "Check that it is still running in the terminal." };
   const message = error instanceof ApiError ? error.detail || error.message : String(error);
   const code = error instanceof ApiError ? error.code : undefined;
   return {
@@ -38,7 +38,7 @@ export const describeFailure = (error: unknown, runNumber: number): Failure => {
   if (isNoAnswer(error))
     return failed(
       NO_ANSWER,
-      "Check that phase-diversity-app is still running, then start the run again."
+      "Check that it is still running in the terminal, then start the run again."
     );
   if (!(error instanceof ApiError))
     return failed(`${run} failed`, error instanceof Error ? error.message : String(error));
@@ -56,7 +56,7 @@ export const describeFailure = (error: unknown, runNumber: number): Failure => {
     return { kind: "cancelled", title: `${run} cancelled`, message: "" };
   if (error.code === "memory_limit" || error.code === "out_of_memory")
     return failed("Not enough memory", message);
-  if (error.status === 422) return failed("Value refused by the server", message);
+  if (error.status === 422) return failed("Value refused", message);
   if (error.status === 400) return failed(`${run} refused`, message);
   return failed(`${run} failed`, message);
 };

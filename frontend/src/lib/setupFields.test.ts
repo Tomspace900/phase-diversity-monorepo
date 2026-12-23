@@ -9,6 +9,7 @@ import {
   defocusText,
   editField,
   fieldProps,
+  fillDefocus,
   lengthText,
   parseField,
   withArmCount,
@@ -150,6 +151,13 @@ describe("changes without typing", () => {
     const next = changeSetup({ config: withArmCount(config, 2), texts }, (c) => withArmCount(c, 1));
     expect(next.texts).toEqual({ "spiderArms.0": "1e-", wvl: "bad" });
     expect(next.config.spiderArms).toEqual([0.035]);
+  });
+
+  it("fills every defocus and drops their texts, even refused with the same value", () => {
+    const typed = { config, texts: { "defoc_z.1": "abc", wvl: "-1" } };
+    const filled = fillDefocus(typed, [-0.02, config.defoc_z[1], 0.02]);
+    expect(filled.config.defoc_z).toEqual([-0.02, config.defoc_z[1], 0.02]);
+    expect(filled.texts).toEqual({ wvl: "-1" });
   });
 
   it("gives 6 edges to a new polygon, none to the other shapes", () => {

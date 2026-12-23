@@ -28,15 +28,15 @@ describe("describeFailure", () => {
       title: "Run 6 refused",
       message: "nb_modes=99 exceeds",
     });
-    expect(withDetail(422, "config.wvl: too small").title).toBe("Value refused by the server");
+    expect(withDetail(422, "config.wvl: too small").title).toBe("Value refused");
     expect(withDetail(400, "9 GB", "memory_limit").title).toBe("Not enough memory");
     expect(withDetail(500, "Computation failed: LinAlgError").title).toBe("Run 6 failed");
   });
 
-  it("recognises a server that does not answer", () => {
+  it("recognises an app that does not answer", () => {
     expect(describeFailure(new TypeError("Failed to fetch"), 6).title).toBe(
-      "No answer from the server"
+      "phase-diversity-app does not answer"
     );
-    expect(api(502, "").title).toBe("No answer from the server");
+    expect(api(502, "").title).toBe("phase-diversity-app does not answer");
   });
 });

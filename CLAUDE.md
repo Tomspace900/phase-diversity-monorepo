@@ -120,7 +120,7 @@ phase-diversity/
 │   │   │   ├── SetupContext.tsx    # Texts being typed in Configure (memory only), units of the lengths
 │   │   │   ├── UploadContext.tsx   # Files being read, problems of Upload (memory only)
 │   │   │   ├── SearchContext.tsx   # Opened run, form, running or failed run (memory only)
-│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer
+│   │   │   └── LogsContext.tsx     # Websocket of the core output, one capture per consumer; log kept open
 │   │   ├── lib/
 │   │   │   ├── indexedDB.ts   # Browser storage: schema, one record per run and image
 │   │   │   ├── sessionStore.ts  # Open sessions in memory, queued writes of what changed
@@ -153,7 +153,9 @@ phase-diversity/
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
-└── docs/audit-2026-12/        # December 2026 revival audit, plan and decisions (00-synthese.md)
+└── docs/
+    ├── design-system/         # Visual reference of the interface: foundations, components, light and dark
+    └── audit-2026-12/         # December 2026 revival audit, plan and decisions (00-synthese.md)
 ```
 
 ## Technology Stack
@@ -379,6 +381,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Sessions and Upload pages
 
 - The Sessions page closes the open session: the other steps are then disabled in the header.
+- Adding files is the first cell of the grid of images (`UploadPage`), the whole left side takes dropped files.
+  "Files" = what the user adds, "images" = what the files contain.
 - Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
   hide the good ones. `UploadContext` keeps the reading above the routes: leaving Upload loses no file.
 - Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
@@ -389,12 +393,15 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
 
 - **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
-  meters. A choice of display (switch in the top bar), global, kept in localStorage (`length_units`),
+  meters. A choice of display ("Units" in the header, shown when a session is open), global, kept in localStorage (`length_units`),
   read with `useSetup().units`; it
   applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
   are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
   switching never changes a value. Label, units and bounds of each field are in **one table**, `FIELDS` in
   `lib/setupFields.ts`.
+- **Defocus** (`DefocusSection`, `lib/defocusSeries.ts`): by a step (0 on the middle image, one more image at the end of
+  an even series), between the first and the last image, or one by one. The images are filled while typing; changing
+  the entry changes no value.
 - Widths and offsets of the spider arms are fractions of the pupil diameter ("/ D"), as the core reads them.
 - Three levels: `refused` (the server would refuse it: never written to the setup, blocks Search), `error` (red,
   but the core accepts it: never blocking), `note`.
@@ -402,8 +409,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   computed 500 ms after a change listed in `lib/configUtils.ts`; a request for an older setup is aborted, which
   also stops its computation. None is sent during a run: its lines would be mixed into the log of the run.
 - The `Opticsetup(...)` call (`lib/pythonCall.ts`) is checked by a test against `compute.build_opticsetup`.
-- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil, phase basis,
-  spider arms, illumination.
+- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil,
+  spider arms, illumination (the three describe the pupil), phase basis.
 - **Favorites exist only in its top bar.** The one shown is found by comparing values (`lib/favorites.ts`).
 
 ### Search page (`pages/SearchPage.tsx`, `components/search/`)
@@ -416,18 +423,22 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   `Session.currentConfig` is the setup alone, it never holds `initial_*` values.
 - The fitted values of the opened run **replace** defocus, illumination and object size typed in
   Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
+- **Settings of New run** (flags, tolerance, saturation) are those of the opened run, or the default ones for the
+  initial setup (`formOfRun`). Changes are kept until another run is opened; during a run, its own settings are shown.
 - **Cards of the band**: χ²/nfree large, then the number of modes, and the mark. The wavefront error (nm rms) is
   only in Phase and Parameters: it hardly differs between runs.
 - **Runs**: `run.number` is given once (`Session.next_run_number`) and never given again; use `node.index` for a
   position. Good / bad marks are in the session record (`Session.marks`), so that marking a run does not write
   its maps again. Deleting a run (bottom of Parameters) deletes every run started from it; never during a run.
 - **Tree** (`lib/runTree.ts`): one column per generation. A click selects the run, "Open detail" opens it.
-- **Log**: it opens when a run starts and closes with the results; it stays open when there are none.
+- **Log**: it opens when a run starts and closes with the results; it stays open when there are none, or with "Keep open".
   The lines received during a run are stored with it (`AnalysisRun.log`, optional).
   `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
   websocket has no job id: another tab running meanwhile mixes its lines in.
 - **Python call** of the ActionBar = what `compute.run_search` really executes; change
   `lib/pythonCall.ts` with it.
+- **Text over a map** (name, state, pixel under the pointer): always `MapTag` of the kit, in the top left corner, one
+  text per line. No Plotly tooltip on a map.
 - **Maps**: `PlotArea` (Plotly: hover, zoom) for the large viewer, `MapCanvas` for the small ones. Both
   only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
@@ -436,25 +447,34 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 ### Styling
 
-- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
+- **Visual reference**: `docs/design-system/` (`foundations.html`, `components.html`, and their captures). Look at it
+  before any new page or component: it also gives the text sizes and the dimensions. The app is right when they
+  differ; update the page and its capture when a token or a component of the kit changes.
+- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours. Theme: auto
+  (system, nothing stored), light or dark, `ThemeSwitcher` and the script of `index.html`.
   Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
   state, never decoration, always with a word or a number. Text on violet, green and blue is
   `primary-foreground` (black). As text or link colour, use `ring`: `primary` and `success` are
   unreadable on white.
 - **Two line levels**, both 1 px: `border-rule` between panels and big sections, `border-border` inside
   them.
-- Square shapes, no shadow, no gradient (except data scales), **no icon**: a word, or a typographic
+- Square shapes, no shadow, no gradient (except data scales), **no icon** (only the logo, `public/icon.svg`, in the header): a word, or a typographic
   sign (‹ › − +).
 - **Fonts** bundled in `src/fonts.css` (the app runs offline, no font CDN): `font-sans` (default),
   `font-display` (titles, main figures), `font-mono` (values, units, code, logs). They have no Greek
   letters: χ, λ, α, Σ come from system fallbacks.
 - **Components**: `frontend/src/components/kit/` (import from `@/components/kit`). They are presentational: no
   scientific decision, no context. Use them before writing new markup; a pattern written twice goes there.
-- **Pages that fill the window** (Upload, Configure, Search): `h-full` flex column with an `ActionBar` at the
-  bottom (a click elsewhere closes its log), never `calc(100vh…)` (notices take room above).
+- **The window never scrolls**: every page is an `h-full` flex column whose panels or lists scroll inside. No minimum
+  height on a page, never `calc(100vh…)` (notices take room above). About fits its figures to the height left; it only
+  scrolls in a very low window.
+- **`ActionBar`** at the bottom of Upload, Configure and Search: a click elsewhere closes its log, unless "Keep open"
+  was chosen (`logPinned` of `LogsContext`, for every page, kept in localStorage).
   Widths of the panels: `usePanelSizes`.
 - **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
 - Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.
+- Never "server", "backend" or "connection" in a UI text: the app runs on the user's machine. What can be stopped is
+  `phase-diversity-app`, named as the command they started.
 - UI texts in English, short, nothing implicit: say what is outdated, ignored, adapted or refused.
 
 ## Code Style
