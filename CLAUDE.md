@@ -130,10 +130,10 @@ phase-diversity/
 │   │   │   ├── dataset.ts, readImageFiles.ts  # Upload: files, statistics, defocus of the kept images
 │   │   │   ├── setupFields.ts # Table of the fields of Configure: label, units, bounds
 │   │   │   ├── favorites.ts   # Favorite in use, favorite made for another number of images
-│   │   │   ├── runMetrics.ts  # WFE (nm), χ², mode / Zernike names
+│   │   │   ├── runMetrics.ts  # χ² and its wording, mode / Zernike names
 │   │   │   ├── runStart.ts    # Start of a run: seed from a run, what the setup changed since
-│   │   │   ├── runUtils.ts    # Run nodes: number, parent, χ² change
-│   │   │   ├── runLanes.ts    # Lanes of the Tree view
+│   │   │   ├── runUtils.ts    # Run nodes: number, parent, mark, lineage, deletion
+│   │   │   ├── runTree.ts     # Places of the runs in the Tree view
 │   │   │   └── newRun.ts, pythonCall.ts, failure.ts…  # Pure logic of the Search page, tested
 │   │   ├── hooks/             # usePanelSizes (remembered widths), useVersionInfo
 │   │   ├── pages/             # Sessions, Upload, Setup (Configure), Search, About
@@ -186,7 +186,7 @@ MPLBACKEND=Agg python backend/tests/test_core_integration.py  # bases, confirmat
 MPLBACKEND=Agg python backend/tests/test_zernike_modes.py
 MPLBACKEND=Agg python backend/tests/test_fit_criterion.py   # χ² returned == lmfit's
 python backend/tests/test_updates.py   # update check, without network
-python backend/tests/test_parse_images.py  # reading files, 2 to 10 images to compute
+python backend/tests/test_parse_images.py  # reading files, at least 2 images to compute
 python scripts/api_smoke_test.py --data <dir>  # images from gen_synthetic_data.py, against a running backend
 ```
 
@@ -248,7 +248,8 @@ Error contract: 400 invalid input (NaN, geometry, `memory_limit` from `PD_MAX_ME
 **POST /api/parse-images**
 
 - Accepts: FITS files (single with multiple HDUs or multiple files), NumPy `.npy` (2D or 3D cube). A single image is
-  enough: the 2 to 10 images of a set are checked by preview and search (`compute.validate_geometry`)
+  enough: the minimum of 2 images is checked by preview and search (`compute.validate_geometry`), there is no
+  maximum but the memory
 - Returns: Images as nested JSON arrays, metadata (source file, HDU index or null for `.npy`, header)
 - Stateless: Does NOT store anything - frontend receives data and stores in IndexedDB
 
@@ -322,9 +323,9 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   χ² = Σ w·(data − model)² over all pixels, w = `opt.weight` after the search (None → 1,
   1/variance with `estimate_snr`, 0 above `saturation_limit`); the UI shows the reduced χ² =
   χ² / nfree, nfree = count(w ≠ 0) − nfit (what lmfit prints). `results.fit_criterion`, read
-  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. Runs are
-  only compared (Δ%, improved/degraded) with the same weighting; otherwise "n/a" —
-  never substitute another metric.
+  from the core (`opt.chi2`, `opt.nfree`) in **one place**, `compute.search_criterion`. χ² only
+  compares with the same weighting: a run with `estimate_snr` is labelled "SNR" next to its value
+  (`chi2Label`, `chi2Unit`). No change from the parent run is shown (Thomas Gendron's decision).
 - Fitted modes: 10 by default (`nb_modes`), mode 1-3 = tip, tilt, defocus; in the `zernike`
   basis fitted mode k is Noll Z(k+1) (the basis starts at Z2)
 
@@ -340,15 +341,16 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   memory (about 20 MB per run of 10 images of 256 × 256), read when it is opened
 - Only `current_session_id` stored in localStorage for quick access
 - Provides hooks: `useSession()` for all pages
-- A session is `untitled` until its first file gives it its name; "New session" opens again the one that
-  still has no images
+- The name of a session is typed when it is created (`is_named`), and then never changes. Left empty, the
+  session is `untitled` until its first file gives it its name (`nameAfterChange`)
 - All state update methods are async (await pattern)
 - `isUnsaved`: the browser refused to store the last changes (quota). They stay in memory and are tried
   again with the next change
 
 **Browser storage** (`lib/indexedDB.ts`):
 
-- `sessions`: one light record (setup, preview, information about the images, and `summary` = the card of
+- `sessions`: one light record (setup, preview, marks of the runs, information about the images, and
+  `summary` = the card of
   the Sessions page with its two small maps: the list never reads a run or an image); `images`: one record per
   uploaded image; `runs`: one record per run, key `[session_id, id]` (deleting a session
   deletes a range of keys), ordered by timestamp. Chromium refuses a record above about 130 MB: never put
@@ -382,7 +384,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
 
 - **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
-  metres. A choice of display, global, kept in localStorage (`length_units`), read with `useSetup().units`; it
+  meters. A choice of display (switch in the top bar), global, kept in localStorage (`length_units`),
+  read with `useSetup().units`; it
   applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
   are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
   switching never changes a value. Label, units and bounds of each field are in **one table**, `FIELDS` in
@@ -394,19 +397,28 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   computed 500 ms after a change listed in `lib/configUtils.ts`; a request for an older setup is aborted, which
   also stops its computation. None is sent during a run: its lines would be mixed into the log of the run.
 - The `Opticsetup(...)` call (`lib/pythonCall.ts`) is checked by a test against `compute.build_opticsetup`.
+- Order of the form: crop first (it is about the images), then defocus, optics, object; pupil, phase basis,
+  spider arms, illumination.
 - **Favorites exist only in its top bar.** The one shown is found by comparing values (`lib/favorites.ts`).
 
 ### Search page (`pages/SearchPage.tsx`, `components/search/`)
 
-- **One opened run**: displaying a run AND starting the next one from it is the same thing (band, run
-  tree, Compare, Tree). Default: the latest; "Initial setup" = no run opened. It lives in
+- **One opened run**: displaying a run AND starting the next one from it is the same thing (band,
+  Compare, Tree). Default: the latest; "Initial setup", first card of the band = no run opened. It lives in
   `SearchContext`, in memory: opening a run never writes the session.
 - **Start of a run**: `runAnalysis(flags, { startRunId })` seeds the config **at launch**
   (`seedFromRun`: the `initial_*` fields, basis fingerprint included) and sets `parent_run_id`.
   `Session.currentConfig` is the setup alone, it never holds `initial_*` values.
 - The fitted values of the opened run **replace** defocus, illumination and object size typed in
   Configure: `checkStart` finds it and New run says it. Never let a typed value be ignored silently.
-- **Log**: the lines received during a run are stored with it (`AnalysisRun.log`, optional).
+- **Cards of the band**: χ²/nfree large, then the number of modes, and the mark. The wavefront error (nm rms) is
+  only in Phase and Parameters: it hardly differs between runs.
+- **Runs**: `run.number` is given once (`Session.next_run_number`) and never given again; use `node.index` for a
+  position. Good / bad marks are in the session record (`Session.marks`), so that marking a run does not write
+  its maps again. Deleting a run (bottom of Parameters) deletes every run started from it; never during a run.
+- **Tree** (`lib/runTree.ts`): one column per generation. A click selects the run, "Open detail" opens it.
+- **Log**: it opens when a run starts and closes with the results; it stays open when there are none.
+  The lines received during a run are stored with it (`AnalysisRun.log`, optional).
   `LogCapture` waits for a quiet moment after the response so that the last ones are not lost. The
   websocket has no job id: another tab running meanwhile mixes its lines in.
 - **Python call** of the ActionBar = what `compute.run_search` really executes; change
@@ -415,7 +427,6 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model
   share one grey scale.
-- **Tag of χ²**: `runUtils` decides (parent only, same weighting, 5 % threshold), `Chi2Tag` draws.
 - When the browser has no space left for the session, every page says "Session not saved" (`UnsavedNotice`).
 
 ### Styling
@@ -435,7 +446,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - **Components**: `frontend/src/components/kit/` (import from `@/components/kit`). They are presentational: no
   scientific decision, no context. Use them before writing new markup; a pattern written twice goes there.
 - **Pages that fill the window** (Upload, Configure, Search): `h-full` flex column with an `ActionBar` at the
-  bottom, never `calc(100vh…)` (notices take room above). Widths of the panels: `usePanelSizes`.
+  bottom (a click elsewhere closes its log), never `calc(100vh…)` (notices take room above).
+  Widths of the panels: `usePanelSizes`.
 - **Small maps**: `components/maps/MapCanvas`, with arrays prepared by `plotUtils`.
 - Deletions are confirmed inline ("Delete for good?"), no dialog, no `alert`.
 - UI texts in English, short, nothing implicit: say what is outdated, ignored, adapted or refused.

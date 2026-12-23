@@ -1,64 +1,64 @@
-import React, { useLayoutEffect, useMemo, useRef } from "react";
-import { Colorbar, Segmented, TextButton } from "@/components/kit";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Colorbar, Segmented, StatusTag, TextButton } from "@/components/kit";
 import { focusRing } from "@/components/kit/styles";
 import { compact } from "@/lib/format";
 import { DIVERGING_COLORSCALE } from "@/lib/plotUtils";
-import { describeRun } from "@/lib/runChanges";
-import { laneLabels, layoutLanes, type RunPlace } from "@/lib/runLanes";
+import { describeRun, modesText } from "@/lib/runChanges";
 import { phaseBound } from "@/lib/runMaps";
-import { runWfeNm } from "@/lib/runMetrics";
-import { originText, type RunNode } from "@/lib/runUtils";
+import { chi2Label, showsPhase } from "@/lib/runMetrics";
+import { entriesAt, layoutTree, type RunPlace } from "@/lib/runTree";
+import { lineageOf, originText, type RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
-import { Chi2Tag } from "./Chi2Tag";
 import { PhaseThumbnail } from "./RunMaps";
 import { SCALE_OPTIONS, type ScaleMode } from "./scale";
-import { VISIBLE_RUNS, type RunColumns } from "./useRunColumns";
 
-const LANE_HEIGHT = 292;
-const CARD_TOP = 24;
-const CARD_LEFT = 16;
-const CARD_SIZE = 172;
-/** Lines, from the top of the lane */
-const LINE_TOP = 110;
-/** Vertical lines, from the right side of the column of the parent */
-const GUTTER = 9;
+/** Of a generation */
+const COLUMN_WIDTH = { min: 208, max: 280 };
+const ROW_HEIGHT = 194;
+const MAP_SIZE = 104;
+/** Of a map in its row, and in its column: aligned with the text of the cards */
+const TOP = 24;
+const LEFT = 16;
+/** Vertical lines, from the left side of the maps of the next column */
+const GUTTER = 20;
 
-const lineAt = (lane: number): number => lane * LANE_HEIGHT + LINE_TOP;
+const xOf = (column: number, columnWidth: number): number => column * columnWidth + LEFT;
+const lineAt = (row: number): number => row * ROW_HEIGHT + TOP + MAP_SIZE / 2 - 1;
 
-const Line: React.FC<{ left: number; top: number; width?: number; height?: number }> = ({
-  left,
-  top,
-  width = 2,
-  height = 2,
-}) => (
+const Line: React.FC<{
+  left: number;
+  top: number;
+  width?: number;
+  height?: number;
+  isDimmed: boolean;
+}> = ({ left, top, width = 2, height = 2, isDimmed }) => (
   <span
     aria-hidden
-    className="bg-foreground pointer-events-none absolute"
+    className={cn("bg-foreground pointer-events-none absolute", isDimmed && "opacity-20")}
     style={{ left, top, width, height }}
   />
 );
 
-/** From the parent to the run: along its lane, or down the gutter to a lower lane */
-const Link: React.FC<{ place: RunPlace; parent: RunPlace | null; columnWidth: number }> = ({
-  place,
-  parent,
-  columnWidth,
-}) => {
-  const end = place.column * columnWidth + CARD_LEFT;
-  const y = lineAt(place.lane);
-  if (place.node.origin === "deleted") return null;
-  if (!parent) return <Line left={0} top={y} width={end} />;
-
-  const start = parent.column * columnWidth + CARD_LEFT + CARD_SIZE;
-  if (parent.lane === place.lane) return <Line left={start} top={y} width={end - start} />;
-
-  const gutter = Math.max(start, (parent.column + 1) * columnWidth - GUTTER);
-  const parentY = lineAt(parent.lane);
+/** Along the row, or down to a lower one right after the column of the parent */
+const Link: React.FC<{
+  parent: RunPlace | null;
+  place: RunPlace;
+  columnWidth: number;
+  isDimmed: boolean;
+}> = ({ parent, place, columnWidth, isDimmed }) => {
+  const end = xOf(place.column, columnWidth);
+  const y = lineAt(place.row);
+  if (!parent) return <Line left={0} top={y} width={end} isDimmed={isDimmed} />;
+  const start = xOf(parent.column, columnWidth) + MAP_SIZE;
+  if (parent.row === place.row)
+    return <Line left={start} top={y} width={end - start} isDimmed={isDimmed} />;
+  const gutter = xOf(parent.column + 1, columnWidth) - GUTTER;
+  const top = lineAt(parent.row);
   return (
     <>
-      <Line left={start} top={parentY} width={gutter - start} />
-      <Line left={gutter} top={parentY} height={y - parentY} />
-      <Line left={gutter} top={y} width={end - gutter} />
+      <Line left={start} top={top} width={gutter - start} isDimmed={isDimmed} />
+      <Line left={gutter} top={top} height={y - top} isDimmed={isDimmed} />
+      <Line left={gutter} top={y} width={end - gutter} isDimmed={isDimmed} />
     </>
   );
 };
@@ -69,80 +69,80 @@ const RunItem: React.FC<{
   bound: number;
   showsScale: boolean;
   isOpen: boolean;
-  /** Number of the run that starts from this one: the next one, or the one being computed */
-  startedRun: number | null;
+  isDimmed: boolean;
+  onHover: (node: RunNode | null) => void;
   onOpen: (id: string) => void;
   onOpenDetail: (id: string) => void;
 }> = React.memo(
-  ({ place, columnWidth, bound, showsScale, isOpen, startedRun, onOpen, onOpenDetail }) => {
-    const { node, column, lane } = place;
-    const { title, detail } = describeRun(node);
+  ({ place, columnWidth, bound, showsScale, isOpen, isDimmed, onHover, onOpen, onOpenDetail }) => {
+    const { node, row } = place;
+    const { run, runNumber, mark } = node;
+    const title = describeRun(node);
+    const detail = `${modesText(run)}, ${chi2Label(run)}`;
 
     return (
       <div
-        className="absolute"
+        onMouseEnter={() => onHover(node)}
+        onMouseLeave={() => onHover(null)}
+        onFocus={(e) => e.target.matches(":focus-visible") && onHover(node)}
+        onBlur={() => onHover(null)}
         style={{
-          left: column * columnWidth,
-          width: columnWidth,
-          top: lane * LANE_HEIGHT + CARD_TOP,
-          height: LANE_HEIGHT - CARD_TOP,
+          left: xOf(place.column, columnWidth),
+          top: row * ROW_HEIGHT + TOP,
+          width: columnWidth - GUTTER - 8,
         }}
+        className={cn(
+          "group absolute text-[13px] leading-[18px]",
+          "transition-opacity duration-150 motion-reduce:transition-none",
+          isDimmed && "opacity-30"
+        )}
       >
         <button
           type="button"
           aria-pressed={isOpen}
-          aria-label={`Open run ${node.runNumber}`}
-          onClick={() => onOpen(node.run.id)}
-          style={{ left: CARD_LEFT, width: CARD_SIZE, height: CARD_SIZE }}
-          className={cn(
-            "bg-muted absolute top-0 flex cursor-pointer items-center justify-center",
-            focusRing,
-            isOpen
-              ? "shadow-[inset_0_0_0_4px_var(--primary)]"
-              : "shadow-[inset_0_0_0_1px_var(--rule)] hover:shadow-[inset_0_0_0_3px_var(--rule)]"
-          )}
-        >
-          <PhaseThumbnail node={node} bound={bound} className="w-36" />
-        </button>
-        {startedRun !== null && (
-          <span
-            className="absolute flex items-center"
-            style={{ left: CARD_LEFT + CARD_SIZE, top: 144 }}
-          >
-            <span aria-hidden className="border-foreground w-5 border-t-2 border-dashed" />
+          aria-label={`Open run ${runNumber}, ${originText(node)}: ${title}, ${detail}${mark ? `, ${mark}` : ""}`}
+          onClick={() => onOpen(run.id)}
+          className={cn("absolute inset-0 cursor-pointer", focusRing)}
+        />
+        <div className="pointer-events-none relative">
+          <div className="flex gap-2.5">
             <span
-              title={`Run ${startedRun} starts from run ${node.runNumber}`}
-              className="bg-foreground text-background px-2 py-1 text-[13px] leading-[18px] font-semibold whitespace-nowrap"
+              style={{ width: MAP_SIZE, height: MAP_SIZE }}
+              className={cn(
+                "bg-muted relative flex shrink-0 items-center justify-center text-center",
+                isOpen
+                  ? "shadow-[inset_0_0_0_4px_var(--primary)]"
+                  : "shadow-[inset_0_0_0_1px_var(--rule)] group-hover:shadow-[inset_0_0_0_3px_var(--rule)]"
+              )}
             >
-              Run {startedRun}
+              <PhaseThumbnail node={node} bound={bound} className="w-[84px]" />
             </span>
-          </span>
-        )}
-        <div
-          style={{ left: CARD_LEFT, right: GUTTER + 5, top: 180 }}
-          className="absolute text-[13px] leading-[19px]"
-        >
-          <strong className="line-clamp-2 font-semibold" title={title}>
+            {/* On both sides of the line that goes on to the next run */}
+            <div className="min-w-0 whitespace-nowrap">
+              <strong className="block pt-[26px] font-semibold">Run {runNumber}</strong>
+              <div className="h-8 pt-[14px]">
+                {mark && (
+                  <StatusTag tone={mark === "good" ? "success" : "error"} className="font-mono">
+                    {mark}
+                  </StatusTag>
+                )}
+              </div>
+              <TextButton
+                aria-label={`Open detail of run ${runNumber}`}
+                onClick={() => onOpenDetail(run.id)}
+                className="pointer-events-auto mt-1.5 block text-[12px] font-medium opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100"
+              >
+                Open detail
+              </TextButton>
+            </div>
+          </div>
+          <strong className="mt-2 line-clamp-2 font-semibold" title={title}>
             {title}
           </strong>
-          <p>
+          <span className="text-muted-foreground block truncate text-[12px]" title={detail}>
             {detail}
-            {showsScale && runWfeNm(node.run) !== null && (
-              <span className="text-muted-foreground font-mono text-[12px]">
-                , ±{compact(bound)} nm
-              </span>
-            )}
-          </p>
-          <p className="text-muted-foreground flex items-center gap-1.5 text-[12px] whitespace-nowrap">
-            <Chi2Tag node={node} />
-            {node.parent ? `vs run ${node.parent.runNumber}` : originText(node)}
-          </p>
-          <TextButton
-            aria-label={`Open detail of run ${node.runNumber}`}
-            onClick={() => onOpenDetail(node.run.id)}
-          >
-            Open detail
-          </TextButton>
+            {showsScale && showsPhase(run) && `, ±${compact(bound)} nm`}
+          </span>
         </div>
       </div>
     );
@@ -150,19 +150,13 @@ const RunItem: React.FC<{
 );
 RunItem.displayName = "RunItem";
 
-const labelClass =
-  "border-rule cursor-pointer border px-2.5 py-[3px] text-[13px] leading-5 font-semibold whitespace-nowrap";
-
 interface TreeViewProps {
   nodes: RunNode[];
   /** Displayed run, null = initial setup */
   openId: string | null;
-  /** Start of the next run, or of the one being computed: null = initial setup */
-  startId: string | null;
-  nextRunNumber: number;
   leftWidth: number;
-  columnWidth: number;
-  columns: RunColumns;
+  /** Of the page without its left column */
+  boardWidth: number;
   scale: ScaleMode;
   onScaleChange: (scale: ScaleMode) => void;
   /** null = initial setup */
@@ -171,146 +165,111 @@ interface TreeViewProps {
   leftHandle: React.ReactNode;
 }
 
-/** Each run under its cell of the band, linked to the run it started from */
+/** One column per generation: each run is right of the one it started from */
 export const TreeView: React.FC<TreeViewProps> = ({
   nodes,
   openId,
-  startId,
-  nextRunNumber,
   leftWidth,
-  columnWidth,
-  columns,
+  boardWidth,
   scale,
   onScaleChange,
   onOpen,
   onOpenDetail,
   leftHandle,
 }) => {
-  const lanes = useMemo(() => layoutLanes(nodes), [nodes]);
-  const labels = laneLabels(lanes, columns.first);
+  const tree = useMemo(() => layoutTree(nodes), [nodes]);
+  const { places, columnCount, rowCount } = tree;
   const shared = useMemo(
-    () => phaseBound(nodes.filter((node) => runWfeNm(node.run) !== null).map((node) => node.run)),
+    () => phaseBound(nodes.filter((node) => showsPhase(node.run)).map((node) => node.run)),
     [nodes]
   );
-  const height = lanes.laneCount * LANE_HEIGHT + CARD_TOP;
+  const [hovered, setHovered] = useState<RunNode | null>(null);
+  const lineage = useMemo(() => hovered && new Set(lineageOf(hovered)), [hovered]);
 
+  const columnWidth = Math.max(
+    COLUMN_WIDTH.min,
+    Math.min(COLUMN_WIDTH.max, (boardWidth - LEFT) / columnCount)
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
-  const showLane = (lane: number) => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const top = lane * LANE_HEIGHT;
-    const bottom = top + LANE_HEIGHT + CARD_TOP;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (bottom > element.scrollTop + element.clientHeight)
-      element.scrollTop = Math.min(top, bottom - element.clientHeight);
-  };
+  /** Leftmost visible generation */
+  const [first, setFirst] = useState(0);
 
-  const openLane = lanes.places.find((place) => place.node.run.id === openId)?.lane ?? 0;
-  useLayoutEffect(() => showLane(openLane), [openLane]);
-
-  // Other columns: never leave the user in front of lines alone
-  const { first } = columns;
+  const open = places.find((place) => place.node.run.id === openId);
+  const [openLeft, openTop] = open
+    ? [open.column * columnWidth, open.row * ROW_HEIGHT]
+    : [null, null];
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    const shown = lanes.places.slice(first, first + VISIBLE_RUNS).map((place) => place.lane);
-    if (!element || shown.length === 0) return;
-    const isVisible = (lane: number) => {
-      const card = lane * LANE_HEIGHT + CARD_TOP;
-      return (
-        card + CARD_SIZE > element.scrollTop && card < element.scrollTop + element.clientHeight
-      );
-    };
-    if (!shown.some(isVisible)) showLane(Math.min(...shown));
-  }, [first, lanes]);
+    if (!element || openLeft === null) return;
+    const into = (at: number, size: number, from: number, visible: number) =>
+      at < from ? at : at + size > from + visible ? at + size - visible : from;
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = element;
+    element.scrollLeft = into(openLeft, columnWidth, scrollLeft, clientWidth - leftWidth);
+    element.scrollTop = into(openTop, ROW_HEIGHT, scrollTop, clientHeight);
+    setFirst(Math.round(element.scrollLeft / columnWidth));
+  }, [openLeft, openTop, columnWidth, leftWidth]);
 
-  // The initial setup is written once, on its first line; its other lines come down from it
-  const fromSetup = labels.filter((label) => label.source === null).map((label) => label.lane);
-  const setupLane = fromSetup[0];
-  const isSetupOpen = openId === null;
+  // The initial setup is written once, on its first row; its other lines come down from it
+  const entries = entriesAt(tree, first);
+  const setupRow = entries.find((entry) => entry.source === null)?.row;
+  const isDimmed = (node: RunNode) => !!lineage && !lineage.has(node);
 
-  const setupButton = (
-    <button
-      type="button"
-      aria-pressed={isSetupOpen}
-      onClick={() => onOpen(null)}
-      className={cn(
-        labelClass,
-        focusRing,
-        isSetupOpen ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
-      )}
-    >
-      Initial setup
-    </button>
-  );
-  const setupTag = startId === null && (
-    <span className="bg-foreground text-background px-2 py-1 text-[13px] leading-[18px] font-semibold whitespace-nowrap">
-      Run {nextRunNumber} starts here
-    </span>
-  );
+  const sourceButton = (node: RunNode | null, top: number) => {
+    const id = node?.run.id ?? null;
+    return (
+      <button
+        type="button"
+        aria-pressed={id === openId}
+        onClick={() => onOpen(id)}
+        style={{ top }}
+        className={cn(
+          "border-rule absolute left-4 cursor-pointer border px-2.5 py-[3px] text-[13px] leading-5 font-semibold whitespace-nowrap",
+          focusRing,
+          id === openId ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
+        )}
+      >
+        {node ? `Run ${node.runNumber}` : "Initial setup"}
+      </button>
+    );
+  };
 
   return (
     <div className="relative min-h-0 flex-1">
       <div
         ref={scrollRef}
-        className="absolute inset-0 [scrollbar-width:none] overflow-x-hidden overflow-y-auto"
+        onScroll={(e) => setFirst(Math.round(e.currentTarget.scrollLeft / columnWidth))}
+        className="scroll-line absolute inset-0 overflow-auto"
       >
-        <div className="flex min-h-full">
+        <div
+          className="flex min-h-full"
+          style={{ width: leftWidth + columnCount * columnWidth, minWidth: "100%" }}
+        >
           <div
             style={{ width: leftWidth }}
-            className="border-rule relative flex shrink-0 flex-col justify-end border-r"
+            className="border-rule bg-background sticky left-0 z-10 flex shrink-0 flex-col justify-end border-r"
           >
-            {setupLane === undefined && (
-              <div className="absolute top-6 left-4 flex flex-col items-start gap-2">
-                {setupButton}
-                {setupTag}
-              </div>
-            )}
-            {labels.map(({ lane, source }) => (
-              <React.Fragment key={lane}>
-                {(source || lane === setupLane) && (
-                  <div
-                    className="absolute right-0 left-4 flex h-7 items-center"
-                    style={{ top: lineAt(lane) - 13 }}
-                  >
-                    {source ? (
-                      <button
-                        type="button"
-                        aria-pressed={source.run.id === openId}
-                        onClick={() => onOpen(source.run.id)}
-                        className={cn(
-                          labelClass,
-                          focusRing,
-                          source.run.id === openId
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-background hover:bg-muted"
-                        )}
-                      >
-                        Run {source.runNumber}
-                      </button>
-                    ) : (
-                      setupButton
-                    )}
-                    <span aria-hidden className="bg-foreground h-0.5 flex-1" />
-                  </div>
-                )}
-                {lane === setupLane && (
-                  <span className="absolute left-4" style={{ top: lineAt(lane) + 22 }}>
-                    {setupTag}
-                  </span>
-                )}
-                {!source && lane !== setupLane && (
+            {setupRow === undefined && sourceButton(null, TOP)}
+            {entries.map(({ row, source }) => (
+              <React.Fragment key={row}>
+                {source === null && setupRow !== undefined && row !== setupRow ? (
                   <>
                     <Line
                       left={leftWidth - 24}
-                      top={lineAt(setupLane)}
-                      height={lineAt(lane) - lineAt(setupLane)}
+                      top={lineAt(setupRow)}
+                      height={lineAt(row) - lineAt(setupRow)}
+                      isDimmed={false}
                     />
-                    <Line left={leftWidth - 24} top={lineAt(lane)} width={24} />
+                    <Line left={leftWidth - 24} top={lineAt(row)} width={24} isDimmed={false} />
+                  </>
+                ) : (
+                  <>
+                    <Line left={LEFT} top={lineAt(row)} width={leftWidth - LEFT} isDimmed={false} />
+                    {sourceButton(source, lineAt(row) - 13)}
                   </>
                 )}
               </React.Fragment>
             ))}
-            <div className="bg-background border-border sticky bottom-0 z-10 flex flex-col gap-2 border-t px-4 py-3 text-[13px]">
+            <div className="bg-background border-border sticky bottom-0 z-10 flex flex-col gap-3 border-t px-4 py-3 text-[13px]">
               <p className="text-muted-foreground text-[12px] leading-[17px]">
                 Phase without tip, tilt, defocus
               </p>
@@ -322,61 +281,52 @@ export const TreeView: React.FC<TreeViewProps> = ({
                 />
               )}
               <div>
-                <span className="text-muted-foreground text-[12px]">Colour scale</span>
+                <p className="text-muted-foreground pb-1 text-[12px]">Colour scale</p>
                 <Segmented
                   label="Colour scale"
                   options={SCALE_OPTIONS}
                   value={scale}
                   onChange={onScaleChange}
-                  className="mt-1 h-7"
+                  className="h-7"
                 />
               </div>
             </div>
           </div>
 
           <div
-            ref={columns.boardRef}
-            onScroll={columns.onBoardScroll}
-            className="min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-hidden"
+            className="relative shrink-0"
+            style={{ width: columnCount * columnWidth, height: rowCount * ROW_HEIGHT + LEFT }}
           >
-            <div
-              className="relative min-h-full"
-              style={{ width: columnWidth * nodes.length, height }}
-            >
-              {nodes.map((node, index) => (
-                <span
-                  key={node.run.id}
-                  aria-hidden
-                  className="bg-border absolute inset-y-0 w-px"
-                  style={{ left: (index + 1) * columnWidth - 1 }}
-                />
-              ))}
-              {lanes.places.map((place) => (
-                <Link
-                  key={place.node.run.id}
-                  place={place}
-                  parent={place.node.parent ? lanes.places[place.node.parent.runNumber - 1] : null}
-                  columnWidth={columnWidth}
-                />
-              ))}
-              {lanes.places.map((place) => (
-                <RunItem
-                  key={place.node.run.id}
-                  place={place}
-                  columnWidth={columnWidth}
-                  bound={scale === "all" ? shared : phaseBound([place.node.run])}
-                  showsScale={scale === "each"}
-                  isOpen={place.node.run.id === openId}
-                  startedRun={place.node.run.id === startId ? nextRunNumber : null}
-                  onOpen={onOpen}
-                  onOpenDetail={onOpenDetail}
-                />
-              ))}
-            </div>
+            {places.map((place) => (
+              <Link
+                key={place.node.run.id}
+                place={place}
+                parent={place.node.parent && places[place.node.parent.index]}
+                columnWidth={columnWidth}
+                isDimmed={isDimmed(place.node)}
+              />
+            ))}
+            {places.map((place) => (
+              <RunItem
+                key={place.node.run.id}
+                place={place}
+                columnWidth={columnWidth}
+                bound={scale === "all" ? shared : phaseBound([place.node.run])}
+                showsScale={scale === "each"}
+                isOpen={place.node.run.id === openId}
+                isDimmed={isDimmed(place.node)}
+                onHover={setHovered}
+                onOpen={onOpen}
+                onOpenDetail={onOpenDetail}
+              />
+            ))}
           </div>
         </div>
       </div>
-      <div style={{ width: leftWidth }} className="pointer-events-none absolute inset-y-0 left-0">
+      <div
+        style={{ width: leftWidth }}
+        className="pointer-events-none absolute inset-y-0 left-0 z-20"
+      >
         <div className="pointer-events-auto">{leftHandle}</div>
       </div>
     </div>

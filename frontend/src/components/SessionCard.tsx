@@ -3,7 +3,8 @@ import { TextButton } from "@/components/kit";
 import { focusRing } from "@/components/kit/styles";
 import { MapCanvas } from "@/components/maps/MapCanvas";
 import { MIN_IMAGES } from "@/lib/dataset";
-import { compact, plural } from "@/lib/format";
+import { chi2Text, compact, plural } from "@/lib/format";
+import { CHI2_TOOLTIP, chi2Unit } from "@/lib/runMetrics";
 import { unpackArray } from "@/lib/storedArrays";
 import { cn } from "@/lib/utils";
 import type { SessionSummary, Thumbnail } from "@/types/session";
@@ -67,7 +68,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
 }) => {
   const [isAsking, setIsAsking] = useState(false);
   const [error, setError] = useState(false);
-  const { name, imageCount, runCount, wfe, observed, phase, updated_at } = session;
+  const { name, imageCount, runCount, chi2, isSnrWeighted, observed, phase, updated_at } = session;
   const { path, verb } = nextStep(session);
   const open = () => onOpen(path);
 
@@ -126,13 +127,10 @@ export const SessionCard: React.FC<SessionCardProps> = ({
         <h3 className="truncate font-bold" title={name}>
           {name}
         </h3>
-        {wfe !== null && (
-          <span
-            title="Last run. Weighted rms wavefront error, without tip, tilt and defocus"
-            className="font-medium whitespace-nowrap"
-          >
-            {wfe.toFixed(1)}
-            <span className="text-[14px]"> nm rms WFE</span>
+        {chi2 !== null && (
+          <span title={`Last run. ${CHI2_TOOLTIP}`} className="font-medium whitespace-nowrap">
+            {chi2Text(chi2)}
+            <span className="text-[14px]"> {chi2Unit(isSnrWeighted)}, last run</span>
           </span>
         )}
       </div>

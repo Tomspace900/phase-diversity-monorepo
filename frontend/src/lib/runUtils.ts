@@ -1,69 +1,68 @@
-import type { AnalysisRun } from "../types/session";
-import { chi2Weighting, runChi2 } from "./runMetrics";
-
-export type RunStatus = "improved" | "degraded" | "neutral";
-
-/** Where a run started: the initial setup, its parent, or a run deleted since */
-export type RunOrigin = "initial" | "run" | "deleted";
+import type { AnalysisRun, RunMark } from "../types/session";
 
 export interface RunNode {
   run: AnalysisRun;
-  children: RunNode[]; // chronological
+  /** Given once: a deleted run leaves a hole. Never a position, see `index`. */
+  runNumber: number;
+  /** Position among the runs of the session, chronological */
+  index: number;
+  /** Run it started from, null = initial setup */
   parent: RunNode | null;
-  origin: RunOrigin;
-  runNumber: number; // 1-based, chronological (order of session.runs)
-  chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same weighting only)
-  status: RunStatus | null; // from chi2DeltaPct, null for root runs and non-comparable runs
+  children: RunNode[]; // chronological
+  mark: RunMark | null;
 }
 
-/** Relative χ² change (%) beyond which a run counts as improved/degraded */
-const STATUS_THRESHOLD_PCT = 5;
-
-const statusOf = (deltaPct: number): RunStatus =>
-  deltaPct < -STATUS_THRESHOLD_PCT
-    ? "improved"
-    : deltaPct > STATUS_THRESHOLD_PCT
-      ? "degraded"
-      : "neutral";
-
-/** One node per run, in the order of session.runs. Runs whose parent was deleted are roots. */
-export function buildRunNodes(runs: AnalysisRun[]): RunNode[] {
+/** One node per run, in the order of session.runs */
+export const buildRunNodes = (
+  runs: AnalysisRun[],
+  marks: Record<string, RunMark> = {}
+): RunNode[] => {
   const nodes = runs.map(
     (run, index): RunNode => ({
       run,
-      children: [],
+      runNumber: run.number,
+      index,
       parent: null,
-      origin: run.parent_run_id ? "deleted" : "initial",
-      runNumber: index + 1,
-      chi2DeltaPct: null,
-      status: null,
+      children: [],
+      mark: marks[run.id] ?? null,
     })
   );
   const byId = new Map(nodes.map((node) => [node.run.id, node]));
-
   for (const node of nodes) {
-    const parent = node.run.parent_run_id ? byId.get(node.run.parent_run_id) : undefined;
-    if (!parent) continue;
-    node.parent = parent;
-    node.origin = "run";
-    parent.children.push(node);
-
-    // χ² of the fit, only between runs fitted with the same weighting
-    const parentChi2 = runChi2(parent.run);
-    const chi2 = runChi2(node.run);
-    if (parentChi2 > 0 && chi2Weighting(parent.run) === chi2Weighting(node.run)) {
-      node.chi2DeltaPct = ((chi2 - parentChi2) / parentChi2) * 100;
-      node.status = statusOf(node.chi2DeltaPct);
-    }
+    node.parent = byId.get(node.run.parent_run_id ?? "") ?? null;
+    node.parent?.children.push(node);
   }
-
   return nodes;
-}
+};
 
-/** "from run 3", "from initial setup", "parent deleted" */
-export const originText = (node: RunNode): string =>
-  node.parent
-    ? `from run ${node.parent.runNumber}`
-    : node.origin === "deleted"
-      ? "parent deleted"
-      : "from initial setup";
+/** Every run started from this one, directly or not, in the order of the runs */
+export const descendantsOf = (node: RunNode): RunNode[] =>
+  node.children
+    .flatMap((child) => [child, ...descendantsOf(child)])
+    .sort((a, b) => a.index - b.index);
+
+/** From the initial setup to this run, then every run started from it */
+export const lineageOf = (node: RunNode): RunNode[] => {
+  const ancestors: RunNode[] = [];
+  for (let at = node.parent; at; at = at.parent) ancestors.unshift(at);
+  return [...ancestors, node, ...descendantsOf(node)];
+};
+
+/**
+ * Run to open once `deleted` and the runs started from it are gone: the open one if it stays, else
+ * the run the deleted one started from, else the latest. Null when no run is left.
+ */
+export const openAfterDelete = (
+  nodes: RunNode[],
+  deleted: RunNode,
+  open: RunNode | null
+): RunNode | null => {
+  const gone = new Set([deleted, ...descendantsOf(deleted)]);
+  if (!open || !gone.has(open)) return open;
+  const left = nodes.filter((node) => !gone.has(node));
+  return deleted.parent ?? left[left.length - 1] ?? null;
+};
+
+/** "from run 3", "from initial setup" */
+export const originText = ({ parent }: RunNode): string =>
+  parent ? `from run ${parent.runNumber}` : "from initial setup";

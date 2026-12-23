@@ -1,18 +1,14 @@
 import type { AnalysisRun, ConfigInfo, PhaseResults } from "../types/session";
-import { signed } from "./format";
+import { chi2Text, signed } from "./format";
 
 const MODE_NAMES: Record<number, string> = { 1: "tip", 2: "tilt", 3: "defocus" };
 
 /** Name of the first modes of the phase basis (1-based), empty for higher modes */
 export const modeLabel = (mode: number): string => MODE_NAMES[mode] ?? "";
 
-/** Headline wavefront error used to compare runs: weighted RMS without tip/tilt/defocus (nm) */
-export const runWfeNm = (run: AnalysisRun): number | null => {
-  const v = run.response.results.rms_stats.weighted_notiltdef;
-  // Phase not fitted (and no inherited phase): 0 nm would be misleading
-  if (v === 0 && !run.flags.phase_flag) return null;
-  return v;
-};
+/** False without a phase, fitted or kept from the run it started from: a flat map would mislead */
+export const showsPhase = (run: AnalysisRun): boolean =>
+  run.flags.phase_flag || run.response.results.rms_stats.weighted_notiltdef !== 0;
 
 /**
  * Reduced χ² of the fit: the criterion minimised by search_phase (Σ w·(observed − model)² /
@@ -20,6 +16,16 @@ export const runWfeNm = (run: AnalysisRun): number | null => {
  */
 export const runChi2 = (run: AnalysisRun): number =>
   run.response.results.fit_criterion.reduced_chi2;
+
+/** The SNR puts χ² on another scale: said next to each value */
+export const isSnrWeighted = (run: AnalysisRun): boolean =>
+  !run.response.results.fit_criterion.uniform_weights;
+
+export const chi2Unit = (snr: boolean): string => (snr ? "χ²/nfree, SNR" : "χ²/nfree");
+
+/** "χ²/nfree 526.2", "χ²/nfree 2.828, SNR" */
+export const chi2Label = (run: AnalysisRun): string =>
+  `χ²/nfree ${chi2Text(runChi2(run))}${isSnrWeighted(run) ? ", SNR" : ""}`;
 
 /** Fit weighting of a run (uniform or SNR weights, pixels excluded): χ² only compare within one */
 export const chi2Weighting = (run: AnalysisRun): string => {

@@ -1,42 +1,71 @@
 import { describe, expect, it } from "vitest";
 import { makeRun } from "./__fixtures__/runs";
-import { buildRunNodes } from "./runUtils";
+import { buildRunNodes, descendantsOf, lineageOf, openAfterDelete, originText } from "./runUtils";
+
+/** Runs 1, 2, 4, 5, 7, 8: 3 and 6 were deleted */
+const nodes = buildRunNodes(
+  [
+    makeRun("a", { number: 1 }),
+    makeRun("b", { number: 2, parent: "a" }),
+    makeRun("c", { number: 4, parent: "b" }),
+    makeRun("d", { number: 5 }),
+    makeRun("e", { number: 7, parent: "b" }),
+    makeRun("f", { number: 8, parent: "c" }),
+  ],
+  { b: "good", d: "bad" }
+);
+const [a, b, c, d, e, f] = nodes;
+const numbers = (list: typeof nodes) => list.map((node) => node.runNumber);
 
 describe("buildRunNodes", () => {
-  it("numbers the runs and compares each with its parent only", () => {
-    const nodes = buildRunNodes([
-      makeRun("a", { chi2: 4 }),
-      makeRun("b", { chi2: 9 }),
-      makeRun("c", { parent: "a", chi2: 2 }),
-      makeRun("d", { parent: "c", chi2: 2.04 }),
-      makeRun("e", { parent: "a", chi2: 5 }),
-    ]);
-    expect(nodes.map((n) => n.runNumber)).toEqual([1, 2, 3, 4, 5]);
-    expect(nodes.map((n) => n.status)).toEqual([null, null, "improved", "neutral", "degraded"]);
-    expect(nodes[3].parent?.runNumber).toBe(3);
-    expect(nodes[2].chi2DeltaPct).toBeCloseTo(-50);
+  it("keeps the number given to each run, holes included", () => {
+    expect(numbers(nodes)).toEqual([1, 2, 4, 5, 7, 8]);
+    expect(nodes.map((node) => node.index)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it("calls neutral a change below 5 %", () => {
-    const [, a, b] = buildRunNodes([
-      makeRun("r", { chi2: 100 }),
-      makeRun("a", { parent: "r", chi2: 95 }),
-      makeRun("b", { parent: "r", chi2: 94.9 }),
+  it("links each run to the one it started from", () => {
+    expect(nodes.map(originText)).toEqual([
+      "from initial setup",
+      "from run 1",
+      "from run 2",
+      "from initial setup",
+      "from run 2",
+      "from run 4",
     ]);
-    expect([a.status, b.status]).toEqual(["neutral", "improved"]);
+    expect(numbers(b.children)).toEqual([4, 7]);
   });
 
-  it("never compares runs fitted with another weighting", () => {
-    const nodes = buildRunNodes([
-      makeRun("new", { chi2: 3 }),
-      makeRun("snr", { parent: "new", chi2: 1, snr: true }),
-      makeRun("snr2", { parent: "snr", chi2: 0.5, snr: true }),
-    ]);
-    expect(nodes.map((n) => n.status)).toEqual([null, null, "improved"]);
+  it("gives its mark to each run, none by default", () => {
+    expect(nodes.map((node) => node.mark)).toEqual([null, "good", null, "bad", null, null]);
+  });
+});
+
+describe("runs started from a run", () => {
+  it("finds them all, directly or not, in order", () => {
+    expect(numbers(descendantsOf(b))).toEqual([4, 7, 8]);
+    expect(descendantsOf(d)).toEqual([]);
   });
 
-  it("tells a deleted parent from the initial setup", () => {
-    const nodes = buildRunNodes([makeRun("a"), makeRun("b", { parent: "gone" })]);
-    expect(nodes.map((n) => n.origin)).toEqual(["initial", "deleted"]);
+  it("gives the lineage: what led to the run, and what came from it", () => {
+    expect(numbers(lineageOf(c))).toEqual([1, 2, 4, 8]);
+    expect(numbers(lineageOf(d))).toEqual([5]);
+  });
+});
+
+describe("openAfterDelete", () => {
+  it("keeps the open run when it stays, or the initial setup", () => {
+    expect(openAfterDelete(nodes, c, e)).toBe(e);
+    expect(openAfterDelete(nodes, c, null)).toBeNull();
+  });
+
+  it("opens the run it started from", () => {
+    expect(openAfterDelete(nodes, c, c)).toBe(b);
+    expect(openAfterDelete(nodes, c, f)).toBe(b);
+  });
+
+  it("opens the latest run left when it started from the initial setup", () => {
+    expect(openAfterDelete(nodes, a, b)).toBe(d);
+    const alone = buildRunNodes([makeRun("a")]);
+    expect(openAfterDelete(alone, alone[0], alone[0])).toBeNull();
   });
 });

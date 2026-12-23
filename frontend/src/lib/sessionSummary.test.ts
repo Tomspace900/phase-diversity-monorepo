@@ -37,7 +37,7 @@ describe("summarizeSession", () => {
   it("has what the card shows, and reduces an image or a run only once", () => {
     const session = makeSession("a", ["r1", "r2"]);
     const summary = summarizeSession(session);
-    expect(summary).toMatchObject({ name: "Session a", imageCount: 2, runCount: 2, wfe: 80 });
+    expect(summary).toMatchObject({ name: "Session a", imageCount: 2, runCount: 2, chi2: 1 });
     expect(summary.observed?.shape).toEqual([4, 4]);
     const renamed = summarizeSession({ ...session, name: "b" });
     expect(renamed.observed).toBe(summary.observed);
@@ -49,7 +49,7 @@ describe("summarizeSession", () => {
     const [run] = session.runs;
     run.flags.phase_flag = false;
     run.response.results.rms_stats.weighted_notiltdef = 0;
-    expect(summarizeSession(session)).toMatchObject({ runCount: 1, wfe: null, phase: null });
+    expect(summarizeSession(session)).toMatchObject({ runCount: 1, chi2: 1, phase: null });
     expect(summarizeSession({ ...session, images: null, runs: [] })).toMatchObject({
       imageCount: 0,
       runCount: 0,

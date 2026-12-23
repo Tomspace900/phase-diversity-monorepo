@@ -13,7 +13,7 @@ import { summarizeSession } from "./sessionSummary";
 import { packArray, packRun, unpackArray, unpackRun, type PackedArray } from "./storedArrays";
 
 const DB_NAME = "phase-diversity-db";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 const STORE_SESSIONS = "sessions";
 const STORE_IMAGES = "images";
@@ -104,7 +104,7 @@ function openDB(): Promise<IDBDatabase> {
       db.createObjectStore(STORE_SESSIONS, { keyPath: "id" });
       db.createObjectStore(STORE_FAVORITES, { keyPath: "id" });
       db.createObjectStore(STORE_IMAGES, { keyPath: ["session_id", "index"] });
-      // The order of the runs (their numbers) is the one of their timestamps
+      // The order of the runs is the one of their timestamps
       db.createObjectStore(STORE_RUNS, { keyPath: ["session_id", "id"] }).createIndex(
         INDEX_TIMESTAMP,
         ["session_id", "timestamp"]

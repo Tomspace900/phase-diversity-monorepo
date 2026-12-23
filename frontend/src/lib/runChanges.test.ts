@@ -16,45 +16,33 @@ const describeFrom = (parent: Options | null, options: Options) => {
 
 describe("describeRun", () => {
   it("lists the parameters of a run from the initial setup", () => {
-    expect(describeFrom(null, { modes: 30, flags: { background_flag: true } })).toEqual({
-      title: "Phase, optical axis, amplitude, background",
-      detail: "30 modes",
-    });
+    expect(describeFrom(null, { modes: 30, flags: { background_flag: true } })).toBe(
+      "Phase, optical axis, amplitude, background"
+    );
     expect(
       describeFrom(null, { flags: { phase_flag: false, tolerance: 1e-7, saturation_limit: 6e4 } })
-    ).toEqual({
-      title: "Optical axis, amplitude, saturation 60000 ADU, tolerance 1e-7",
-      detail: "phase not fitted",
-    });
+    ).toBe("Optical axis, amplitude, saturation 60000 ADU, tolerance 1e-7");
   });
 
   it("says what was added or removed", () => {
-    expect(describeFrom({ flags: { phase_flag: false } }, {})).toEqual({
-      title: "+ Phase aberrations",
-      detail: "10 modes",
-    });
+    expect(describeFrom({ flags: { phase_flag: false } }, {})).toBe("+ Phase aberrations");
     expect(
-      describeFrom({}, { snr: true, flags: { amplitude_flag: false, estimate_snr: true } }).title
+      describeFrom({}, { snr: true, flags: { amplitude_flag: false, estimate_snr: true } })
     ).toBe("− Amplitude scaling, + Estimate SNR");
   });
 
   it("says when only the modes changed", () => {
-    expect(describeFrom({}, { modes: 30 })).toEqual({
-      title: "10 → 30 modes",
-      detail: "same fitted parameters",
-    });
+    expect(describeFrom({}, { modes: 30 })).toBe("10 → 30 modes");
   });
 
   it("says that the setup, the tolerance or the saturation changed", () => {
-    expect(describeFrom({}, { config: { xc: 60 }, flags: { tolerance: 1e-7 } }).title).toBe(
+    expect(describeFrom({}, { config: { xc: 60 }, flags: { tolerance: 1e-7 } })).toBe(
       "Tolerance 1e-5 → 1e-7, setup: centre x"
     );
-    expect(describeFrom({ flags: { saturation_limit: 100 } }, {}).title).toBe(
-      "No saturation limit"
-    );
+    expect(describeFrom({ flags: { saturation_limit: 100 } }, {})).toBe("No saturation limit");
   });
 
   it("says when nothing changed", () => {
-    expect(describeFrom({}, {})).toEqual({ title: "Same settings", detail: "10 modes" });
+    expect(describeFrom({}, {})).toBe("Same settings");
   });
 });

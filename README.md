@@ -43,7 +43,9 @@ stop the app.
    algorithm. Lengths are typed in nm, µm, mm or all in metres, as you prefer. A setup can be kept
    as a favorite
 4. **Search**: run the phase retrieval, follow the algorithm's logs live, and read the results:
-   phase map, modal coefficients, model vs data; compare the runs
+   phase map, modal coefficients, model vs data; compare the runs, mark them good or bad, and see
+   in the Tree which run each one started from. Deleting a run also deletes the runs started from it;
+   the others keep their number
 
 Sessions are kept by your browser, for this address (same browser, same port).
 

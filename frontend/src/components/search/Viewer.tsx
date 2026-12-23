@@ -1,7 +1,8 @@
 import React from "react";
-import { Segmented, StatusTag, TextButton } from "@/components/kit";
+import { Segmented } from "@/components/kit";
 import { plural } from "@/lib/format";
 import type { RunNode } from "@/lib/runUtils";
+import { cn } from "@/lib/utils";
 import { BlinkTab } from "./BlinkTab";
 import { ParametersTab } from "./ParametersTab";
 import { PhaseTab } from "./PhaseTab";
@@ -25,11 +26,36 @@ interface ViewerProps {
   tab: ViewerTab;
   onTabChange: (tab: ViewerTab) => void;
   contrast: number;
+  onDelete: (node: RunNode) => void;
 }
 
 export const Viewer: React.FC<ViewerProps> = React.memo(
-  ({ node, runCount, nextRunNumber, isRunning, tab, onTabChange, contrast }) => {
+  ({ node, runCount, nextRunNumber, isRunning, tab, onTabChange, contrast, onDelete }) => {
     const warnings = node?.run.response.warnings.length ?? 0;
+    const options = TABS.map((option) =>
+      option.value === "parameters" && warnings > 0
+        ? {
+            ...option,
+            label: (
+              <>
+                {option.label}
+                <span
+                  title={plural(warnings, "core warning")}
+                  className={cn(
+                    "ml-1.5 inline-block px-1.5 font-mono text-[12px] leading-[17px]",
+                    tab === "parameters"
+                      ? "bg-background text-foreground"
+                      : "bg-foreground text-background"
+                  )}
+                >
+                  {warnings}
+                  <span className="sr-only"> core warnings</span>
+                </span>
+              </>
+            ),
+          }
+        : option
+    );
 
     return (
       <section aria-label="Result" className="flex min-w-0 flex-1 flex-col">
@@ -37,18 +63,12 @@ export const Viewer: React.FC<ViewerProps> = React.memo(
           <Segmented
             label="Result shown"
             bordered={false}
-            options={TABS}
+            options={options}
             value={tab}
             onChange={onTabChange}
             className="h-[35px]"
           />
         </div>
-        {node && warnings > 0 && tab !== "parameters" && (
-          <p className="border-border flex shrink-0 items-center gap-3 border-b px-4 py-1.5 text-[13px]">
-            <StatusTag tone="neutral">{plural(warnings, "core warning")}</StatusTag>
-            <TextButton onClick={() => onTabChange("parameters")}>Read</TextButton>
-          </p>
-        )}
         {!node ? (
           <ViewerMessage>
             {runCount === 0 ? "No run yet." : "No run selected."} Run {nextRunNumber}{" "}
@@ -61,7 +81,7 @@ export const Viewer: React.FC<ViewerProps> = React.memo(
         ) : tab === "blink" ? (
           <BlinkTab run={node.run} contrast={contrast} />
         ) : (
-          <ParametersTab key={node.run.id} node={node} runCount={runCount} isRunning={isRunning} />
+          <ParametersTab key={node.run.id} node={node} isRunning={isRunning} onDelete={onDelete} />
         )}
       </section>
     );

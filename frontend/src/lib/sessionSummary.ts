@@ -3,7 +3,7 @@ import type { AnalysisRun, Session, SessionSummary, Thumbnail } from "../types/s
 import { toDisplay } from "./plotUtils";
 import type { DisplayMap } from "./raster";
 import { cropToPupil, greyRange, phaseBound, phaseDisplay } from "./runMaps";
-import { runWfeNm } from "./runMetrics";
+import { isSnrWeighted, runChi2, showsPhase } from "./runMetrics";
 
 const MAX_PIXELS = 128;
 
@@ -47,7 +47,6 @@ const phaseOf = once(phaseThumbnail);
 export const summarizeSession = (session: Session): SessionSummary => {
   const { id, name, created_at, updated_at, images, runs } = session;
   const lastRun = runs[runs.length - 1];
-  const wfe = lastRun ? runWfeNm(lastRun) : null;
   return {
     id,
     name,
@@ -55,8 +54,9 @@ export const summarizeSession = (session: Session): SessionSummary => {
     updated_at,
     imageCount: images?.images.length ?? 0,
     runCount: runs.length,
-    wfe,
+    chi2: lastRun ? runChi2(lastRun) : null,
+    isSnrWeighted: !!lastRun && isSnrWeighted(lastRun),
     observed: images ? observedOf(images.images[0]) : null,
-    phase: lastRun && wfe !== null ? phaseOf(lastRun) : null,
+    phase: lastRun && showsPhase(lastRun) ? phaseOf(lastRun) : null,
   };
 };

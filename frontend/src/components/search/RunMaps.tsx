@@ -3,7 +3,7 @@ import { useSetup } from "@/contexts/SetupContext";
 import { defocusText, fieldUnit } from "@/lib/setupFields";
 import { compact } from "@/lib/format";
 import { cropToPupil, phaseDisplay, psfDisplay } from "@/lib/runMaps";
-import { runWfeNm } from "@/lib/runMetrics";
+import { showsPhase } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
 import { LazyMap } from "@/components/maps/LazyMap";
 import { MapCanvas } from "@/components/maps/MapCanvas";
@@ -30,7 +30,7 @@ export const PhaseThumbnail: React.FC<{ node: RunNode; bound: number; className?
   bound,
   className,
 }) =>
-  runWfeNm(node.run) === null ? (
+  !showsPhase(node.run) ? (
     <span className="text-muted-foreground text-[13px]">phase not fitted</span>
   ) : (
     <LazyMap className={className}>{() => <PhaseCanvas node={node} bound={bound} />}</LazyMap>

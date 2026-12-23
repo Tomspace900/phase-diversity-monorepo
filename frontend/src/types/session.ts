@@ -187,14 +187,17 @@ export interface CachedPreview {
   log: string[]; // Lines printed by the core
 }
 
+/** What the user thinks of a run */
+export type RunMark = "good" | "bad";
+
 export interface AnalysisRun {
   id: string; // UUID
+  number: number; // "Run 7": given when it is computed, never changed nor given again
   timestamp: string; // ISO timestamp
   parent_run_id?: string; // ID of parent run if this is a continuation
   config: OpticalConfig; // snapshot of config used
   flags: SearchFlags;
   response: SearchPhaseResponse; // full response from backend
-  notes?: string; // User notes about this run
   log?: string[]; // lines printed by the core during the run (absent if none was received)
 }
 
@@ -216,6 +219,9 @@ export interface Session {
 
   // History of all analysis runs
   runs: AnalysisRun[];
+  next_run_number: number;
+  // By run id, no entry = neutral. Not in the runs: marking one must not write its maps again
+  marks: Record<string, RunMark>;
 }
 
 export type RunArrayKey =
@@ -239,9 +245,10 @@ export interface Thumbnail {
 export interface SessionSummary extends Pick<Session, "id" | "name" | "created_at" | "updated_at"> {
   imageCount: number;
   runCount: number;
-  wfe: number | null; // of the last run, null = no run, or phase not fitted
+  chi2: number | null; // of the last run, reduced
+  isSnrWeighted: boolean; // last run: its χ² has another scale
   observed: Thumbnail | null; // first image
-  phase: Thumbnail | null; // last run
+  phase: Thumbnail | null; // last run, null if not fitted
 }
 
 export interface FavoriteConfig {

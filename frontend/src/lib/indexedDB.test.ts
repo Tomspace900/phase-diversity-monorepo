@@ -69,12 +69,25 @@ describe("saveSession", () => {
   it("keeps a changed run at its place", async () => {
     const session = makeSession("a", ["r1", "r2"]);
     await saveSession(null, session);
-    const noted = { ...session, runs: [{ ...session.runs[0], notes: "good" }, session.runs[1]] };
-    await saveSession(session, noted);
-    expect((await getSession("a"))?.runs.map((r) => [r.id, r.notes])).toEqual([
-      ["r1", "good"],
+    const changed = { ...session, runs: [{ ...session.runs[0], log: ["end"] }, session.runs[1]] };
+    await saveSession(session, changed);
+    expect((await getSession("a"))?.runs.map((r) => [r.id, r.log])).toEqual([
+      ["r1", ["end"]],
       ["r2", undefined],
     ]);
+  });
+
+  it("marks a run without writing its maps again, and keeps the numbers after a deletion", async () => {
+    const session = makeSession("a", ["r1", "r2", "r3"]);
+    await saveSession(null, session);
+    const { writes } = spyOnWrites();
+    const marked: Session = { ...session, marks: { r3: "good" } };
+    await saveSession(session, marked);
+    expect(writes).toEqual(["sessions"]);
+    await saveSession(marked, { ...marked, runs: [session.runs[0], session.runs[2]] });
+    const read = await getSession("a");
+    expect(read?.runs.map((run) => run.number)).toEqual([1, 3]);
+    expect([read?.next_run_number, read?.marks]).toEqual([4, { r3: "good" }]);
   });
 
   it("replaces all the images", async () => {

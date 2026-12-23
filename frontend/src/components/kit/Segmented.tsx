@@ -4,7 +4,7 @@ import { focusRingInset } from "./styles";
 export interface SegmentedProps<T extends string> {
   /** Accessible name of the group */
   label: string;
-  options: { value: T; label: string; disabled?: boolean }[];
+  options: { value: T; label: React.ReactNode; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   /** Outer line; false when the group fills a panel that already has its lines */

@@ -10,16 +10,17 @@ import { RunBand, type SearchView } from "@/components/search/RunBand";
 import { SearchActionBar, type Blocked } from "@/components/search/SearchActionBar";
 import type { ScaleMode } from "@/components/search/scale";
 import { TreeView } from "@/components/search/TreeView";
-import { useRunColumns, VISIBLE_RUNS } from "@/components/search/useRunColumns";
+import { SETUP_CELL_WIDTH, useRunColumns, VISIBLE_RUNS } from "@/components/search/useRunColumns";
 import { Viewer, type ViewerTab } from "@/components/search/Viewer";
 import { useSearch, type Launch } from "@/contexts/SearchContext";
+import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
 import { hasPupilChanged } from "@/lib/configUtils";
 import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
 import { searchCall } from "@/lib/pythonCall";
 import { checkStart, startNotice } from "@/lib/runStart";
-import { buildRunNodes } from "@/lib/runUtils";
+import { buildRunNodes, descendantsOf, openAfterDelete, type RunNode } from "@/lib/runUtils";
 import { DEFAULT_SIZES, fitSizes, MIN_SIZES } from "@/lib/searchLayout";
 import type { ParsedImages, Session } from "@/types/session";
 
@@ -56,8 +57,9 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   const [scale, setScale] = useState<ScaleMode>("all");
   const [contrast, setContrast] = useState(0.5);
 
-  const { runs, currentConfig: config, lastPreview } = session;
-  const nodes = useMemo(() => buildRunNodes(runs), [runs]);
+  const { markRun, deleteRuns } = useSession();
+  const { runs, marks, currentConfig: config, lastPreview } = session;
+  const nodes = useMemo(() => buildRunNodes(runs, marks), [runs, marks]);
   const latest = nodes[nodes.length - 1] ?? null;
   const openNode =
     openRun.kind === "initial"
@@ -71,7 +73,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   const startNode = isRunning
     ? (nodes.find((node) => node.run.id === running.startRunId) ?? null)
     : openNode;
-  const runNumber = isRunning ? running.runNumber : nodes.length + 1;
+  const runNumber = isRunning ? running.runNumber : session.next_run_number;
 
   const pixels = useMemo(() => countPixels(images.images), [images]);
   const previewInfo = lastPreview?.preview.config_info;
@@ -161,12 +163,16 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
   };
 
   const columnWidth = (width - sizes.left) / VISIBLE_RUNS;
-  const columns = useRunColumns(nodes.length, columnWidth);
+  const columns = useRunColumns(
+    nodes.length,
+    columnWidth,
+    view === "compare" ? 0 : SETUP_CELL_WIDTH
+  );
   const { reveal } = columns;
-  const openIndex = openNode ? openNode.runNumber - 1 : null;
+  const openIndex = openNode ? openNode.index : -1;
   const openId = openNode?.run.id ?? null;
   useEffect(() => {
-    if (openIndex !== null) reveal(openIndex);
+    reveal(openIndex);
     // Only when another run is opened, not on each scroll or resize
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
@@ -177,6 +183,15 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
       setView("detail");
     },
     [openRunById]
+  );
+
+  const deleteRun = useCallback(
+    (node: RunNode) => {
+      const next = openAfterDelete(nodes, node, openNode);
+      deleteRuns([node, ...descendantsOf(node)].map(({ run }) => run.id));
+      if (next !== openNode) openRunById(next?.run.id ?? null);
+    },
+    [nodes, openNode, deleteRuns, openRunById]
   );
 
   const leftHandle = (
@@ -203,6 +218,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
         nodes={nodes}
         openId={openId}
         onOpen={openRunById}
+        onMark={markRun}
         view={view}
         onViewChange={setView}
         leftWidth={sizes.left}
@@ -233,6 +249,7 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
             tab={tab}
             onTabChange={setTab}
             contrast={contrast}
+            onDelete={deleteRun}
           />
           <div style={{ width: sizes.modes }} className="relative flex shrink-0 flex-col pl-px">
             <ModesPanel run={openNode?.run ?? null} />
@@ -284,11 +301,8 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
         <TreeView
           nodes={nodes}
           openId={openId}
-          startId={startNode?.run.id ?? null}
-          nextRunNumber={runNumber}
           leftWidth={sizes.left}
-          columnWidth={columnWidth}
-          columns={columns}
+          boardWidth={width - sizes.left}
           scale={scale}
           onScaleChange={setScale}
           onOpen={openRunById}

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /** A longer movement is a drag: resizing a panel, zooming a map */
 const CLICK_TOLERANCE_PX = 4;
@@ -13,6 +13,11 @@ export const useOutsideClick = (
   isActive: boolean,
   onOutside: () => void
 ): void => {
+  const latest = useRef(onOutside);
+  useEffect(() => {
+    latest.current = onOutside;
+  });
+
   useEffect(() => {
     if (!isActive) return;
     let press: { x: number; y: number } | null = null;
@@ -24,7 +29,7 @@ export const useOutsideClick = (
       const from = press;
       press = null;
       if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= CLICK_TOLERANCE_PX)
-        onOutside();
+        latest.current();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("click", onClick, true);
@@ -32,5 +37,5 @@ export const useOutsideClick = (
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("click", onClick, true);
     };
-  }, [ref, isActive, onOutside]);
+  }, [ref, isActive]);
 };

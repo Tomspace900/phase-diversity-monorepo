@@ -53,7 +53,9 @@ export const makeSession = (id: string, runIds: string[] = []): Session => ({
   },
   currentConfig: makeRun("config").config,
   lastPreview: null,
-  runs: runIds.map((runId, i) => makeFullRun(runId, i + 1)),
+  runs: runIds.map((runId, i) => ({ ...makeFullRun(runId, i + 1), number: i + 1 })),
+  next_run_number: runIds.length + 1,
+  marks: {},
 });
 
 const toFloat32 = (value: unknown): unknown =>

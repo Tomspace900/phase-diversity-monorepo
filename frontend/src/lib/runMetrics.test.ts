@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ConfigInfo, PhaseResults } from "../types/session";
+import { makeRun } from "./__fixtures__/runs";
 import {
+  chi2Label,
   modeNmRms,
   nollIndexOfMode,
   pairSplitWarning,
@@ -33,6 +35,13 @@ describe("Zernike naming (Noll, as the core's zernike.zer)", () => {
     expect(nollIndexOfMode(1, "zernike")).toBe(2);
     expect(nollIndexOfMode(3, "zernike")).toBe(4);
     expect(nollIndexOfMode(1, "eigen")).toBeNull();
+  });
+});
+
+describe("χ² in a sentence", () => {
+  it("says when the SNR puts it on another scale", () => {
+    expect(chi2Label(makeRun("a", { chi2: 526.23 }))).toBe("χ²/nfree 526.2");
+    expect(chi2Label(makeRun("a", { chi2: 2.8283, snr: true }))).toBe("χ²/nfree 2.828, SNR");
   });
 });
 

@@ -25,6 +25,7 @@ import {
   type CachedPreview,
   type FavoriteConfig,
   type OpticalConfig,
+  type RunMark,
   type SearchFlags,
   type Session,
   type SessionSummary,
@@ -74,7 +75,10 @@ interface SessionContextType {
   // Analysis
   runAnalysis: (flags: SearchFlags, options: RunOptions) => Promise<AnalysisRun>;
   cancelAnalysis: () => Promise<void>;
-  deleteRun: (runId: string) => Promise<void>;
+  /** Delete runs: a run always goes with every run started from it. Refused during a run. */
+  deleteRuns: (runIds: string[]) => void;
+  /** null = neutral */
+  markRun: (runId: string, mark: RunMark | null) => void;
 
   // Favorites
   /** Returns the id of the new favorite */
@@ -201,6 +205,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         currentConfig: null,
         lastPreview: null,
         runs: [],
+        next_run_number: 1,
+        marks: {},
       };
       await store.add(session);
       setSessions((prev) => [...prev, summarizeSession(session)]);
@@ -305,6 +311,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
         const run: AnalysisRun = {
           id: newId(),
+          number: session.next_run_number,
           timestamp: new Date().toISOString(),
           parent_run_id: parent?.id,
           config,
@@ -316,7 +323,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         // Added to the latest state of the session: edits made during the run are kept
         updateSession(
           session.id,
-          (latest) => ({ ...latest, runs: [...latest.runs, run] }),
+          (latest) => ({
+            ...latest,
+            runs: [...latest.runs, run],
+            next_run_number: run.number + 1,
+          }),
           "Failed to save analysis run:"
         );
 
@@ -334,13 +345,28 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (jobId) await cancelJob(jobId);
   }, []);
 
-  const deleteRun = useCallback(
-    async (runId: string): Promise<void> => {
+  const deleteRuns = useCallback(
+    (runIds: string[]): void => {
+      if (analysisSessionIdRef.current === currentIdRef.current) return;
+      const gone = new Set(runIds);
       updateCurrentSession(
-        (current) => ({ ...current, runs: current.runs.filter((r) => r.id !== runId) }),
-        "Failed to save after deleting run:"
+        (current) => ({
+          ...current,
+          runs: current.runs.filter((run) => !gone.has(run.id)),
+          marks: Object.fromEntries(Object.entries(current.marks).filter(([id]) => !gone.has(id))),
+        }),
+        "Failed to save after deleting runs:"
       );
     },
+    [updateCurrentSession]
+  );
+
+  const markRun = useCallback(
+    (runId: string, mark: RunMark | null): void =>
+      updateCurrentSession((current) => {
+        const { [runId]: _before, ...marks } = current.marks;
+        return { ...current, marks: mark ? { ...marks, [runId]: mark } : marks };
+      }, "Failed to save the mark of a run:"),
     [updateCurrentSession]
   );
 
@@ -382,7 +408,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     // Analysis
     runAnalysis,
     cancelAnalysis,
-    deleteRun,
+    deleteRuns,
+    markRun,
 
     // Favorites
     saveFavoriteConfig,

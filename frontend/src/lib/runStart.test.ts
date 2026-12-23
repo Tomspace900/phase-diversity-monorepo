@@ -27,7 +27,8 @@ describe("seedFromRun", () => {
 });
 
 /** The node of the last run */
-const nodeOf = (...runs: AnalysisRun[]) => buildRunNodes(runs)[runs.length - 1];
+const nodeOf = (...runs: AnalysisRun[]) =>
+  buildRunNodes(runs.map((run, i) => ({ ...run, number: i + 1 })))[runs.length - 1];
 
 /** Said about a new run started from the last one */
 const noticeOf = (config: OpticalConfig, ...runs: AnalysisRun[]) => {
@@ -49,7 +50,7 @@ describe("start from a run with the current setup", () => {
   it("names the typed values that the run replaces", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02], object_fwhm_pix: 1 };
     expect(noticeOf(typed, makeRun("a"))).toBe(
-      "Defocus and object size changed in Configure since run 1. " +
+      "Defocus and object size changed in Configure. " +
         "Run 2 starts with the values of run 1, not the new ones."
     );
   });
@@ -57,26 +58,18 @@ describe("start from a run with the current setup", () => {
   it("gives the fitted focal scale apart: it was not typed", () => {
     const scaled = makeRun("a", { focscale: 0.982 });
     expect(noticeOf({ ...config, defoc_z: [0, 0.01] }, scaled)).toBe(
-      "Defocus changed in Configure since run 1. " +
+      "Defocus changed in Configure. " +
         "Run 2 starts with the values of run 1 (focal scale 0.982 included), not the new ones."
     );
     expect(checkStart(nodeOf(scaled), { ...config, object_fwhm_pix: 1 }).focscale).toBeNull();
   });
 
-  it("dates the change from the first run of the chain: the next ones ignored the typed value", () => {
+  it("still says it after a run that ignored the typed value, and names only the run it starts from", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02] };
     const runs = [makeRun("a"), makeRun("b", { parent: "a", config: typed })];
     expect(noticeOf(typed, ...runs)).toBe(
-      "Defocus changed in Configure since run 1. " +
-        "Run 3 starts with the values of run 2, not the new ones."
+      "Defocus changed in Configure. " + "Run 3 starts with the values of run 2, not the new ones."
     );
-  });
-
-  it("still says it once the first run is deleted", () => {
-    const typed = { ...config, defoc_z: [-0.02, 0.02] };
-    const second = makeRun("b", { parent: "gone", config: seedFromRun(typed, makeRun("a")) });
-    expect(checkStart(nodeOf(second), typed).replaced).toEqual(["defocus"]);
-    expect(checkStart(nodeOf(second), config).replaced).toEqual([]);
   });
 
   it("says only that the start is impossible when the modes changed", () => {

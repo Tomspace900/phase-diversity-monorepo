@@ -20,7 +20,7 @@ import { ACCEPTED_FILES, readImageFiles } from "@/lib/readImageFiles";
 import { cn } from "@/lib/utils";
 import type { Session } from "@/types/session";
 
-const DEFAULT_SIZES = { side: 320, log: 130, logOpen: 0 };
+const DEFAULT_SIZES = { side: 320, log: 130 };
 const MIN_SIDE = 260;
 const MAX_SIDE = 560;
 
@@ -31,6 +31,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
   const { updateSessionImages, createSession } = useSession();
   const { running } = useSearch();
   const { pageRef, sizes, setSize } = usePanelSizes("upload_sizes", DEFAULT_SIZES);
+  const [logOpen, setLogOpen] = useState(false);
   const [isReading, setIsReading] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -190,8 +191,8 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
         }}
         log={dataset ? loadingLog(dataset).join("\n") : "No image loaded."}
         logTitle="Images read"
-        logOpen={sizes.logOpen === 1}
-        onLogOpenChange={(open) => setSize("logOpen", open ? 1 : 0)}
+        logOpen={logOpen}
+        onLogOpenChange={setLogOpen}
         logHeight={sizes.log}
         onLogHeightChange={(height) => setSize("log", height)}
         defaultLogHeight={DEFAULT_SIZES.log}

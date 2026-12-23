@@ -1,7 +1,7 @@
 import React from "react";
 import { Checkbox, Field, PanelHeader, TextButton } from "@/components/kit";
 import { FIT_FLAGS, INITIAL_START, type NewRunCheck, type NewRunForm } from "@/lib/newRun";
-import { runWfeNm } from "@/lib/runMetrics";
+import { chi2Label } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
 
 const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -31,7 +31,6 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
   runNumber,
   isRunning,
 }) => {
-  const wfe = start && runWfeNm(start.run);
   const startKey = start?.run.id ?? INITIAL_START;
   const { errors, notes } = check;
 
@@ -51,7 +50,7 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
             {start ? `Run ${start.runNumber}` : "Initial setup"}
           </strong>
           <span className="font-mono text-[12px]">
-            {!start ? "zero phase" : wfe === null ? "phase not fitted" : `${wfe.toFixed(1)} nm rms`}
+            {start ? chi2Label(start.run) : "zero phase"}
           </span>
         </div>
         {start && !isRunning && (

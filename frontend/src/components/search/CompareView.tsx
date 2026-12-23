@@ -7,7 +7,7 @@ import { FIT_FLAGS, formatTolerance } from "@/lib/newRun";
 import { DIVERGING_COLORSCALE } from "@/lib/plotUtils";
 import { fittedModes } from "@/lib/runChanges";
 import { differenceBound, phaseBound, scaleBound } from "@/lib/runMaps";
-import { chi2Weighting, modeValues, runWfeNm } from "@/lib/runMetrics";
+import { chi2Weighting, modeValues, showsPhase } from "@/lib/runMetrics";
 import type { RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
 import { LazyMap } from "@/components/maps/LazyMap";
@@ -117,7 +117,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
 }) => {
   const isShared = scale === "all";
 
-  const withPhase = useMemo(() => nodes.filter((node) => runWfeNm(node.run) !== null), [nodes]);
+  const withPhase = useMemo(() => nodes.filter((node) => showsPhase(node.run)), [nodes]);
   const modes = useMemo(
     () =>
       new Map(
@@ -212,7 +212,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
                       bound={bound}
                       className="max-w-[184px] min-w-0 flex-1"
                     />
-                    {!isShared && runWfeNm(node.run) !== null && (
+                    {!isShared && showsPhase(node.run) && (
                       <span className="self-end pb-3">
                         <OwnScale bound={bound} unit="nm" />
                       </span>
@@ -237,7 +237,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
                 if (!shown)
                   return (
                     <Muted>
-                      {runWfeNm(node.run) === null ? "phase not fitted" : "zonal basis, no modes"}
+                      {showsPhase(node.run) ? "zonal basis, no modes" : "phase not fitted"}
                     </Muted>
                   );
                 // Raw coefficients have no unit: never on the scale of the others

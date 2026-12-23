@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { useOutsideClick } from "@/hooks/useOutsideClick";
 import { cn } from "@/lib/utils";
 import { ResizeGrip } from "./ResizeHandle";
 
@@ -37,8 +38,6 @@ export interface ActionBarProps {
   logHeight: number;
   onLogHeightChange: (height: number) => void;
   defaultLogHeight?: number;
-  /** The whole bar, log included */
-  barRef?: React.Ref<HTMLElement>;
   /** Scrolling element of the log */
   logRef?: React.Ref<HTMLDivElement>;
   /** 65 px, 92 for a call on several lines */
@@ -47,7 +46,10 @@ export interface ActionBarProps {
   actionWidth?: number;
 }
 
-/** Black bar at the bottom of a page: main action, Python call, and the log it opens */
+/**
+ * Black bar at the bottom of a page: main action, Python call, and the log it opens. A click
+ * anywhere else closes the log, on every page.
+ */
 export const ActionBar: React.FC<ActionBarProps> = ({
   action,
   children,
@@ -59,11 +61,12 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   logHeight,
   onLogHeightChange,
   defaultLogHeight = 235,
-  barRef,
   logRef,
   barHeight = 65,
   actionWidth = 264,
 }) => {
+  const barRef = useRef<HTMLElement>(null);
+  useOutsideClick(barRef, logOpen, () => onLogOpenChange(false));
   const drag = useRef<{ y: number; height: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 

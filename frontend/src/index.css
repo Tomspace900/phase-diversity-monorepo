@@ -141,3 +141,28 @@
     background: var(--primary);
   }
 }
+
+/* Always visible, unlike the scrollbars of macOS: the only sign that more runs are on the side */
+@utility scroll-line {
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: var(--background);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--disabled);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--field);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+  }
+}

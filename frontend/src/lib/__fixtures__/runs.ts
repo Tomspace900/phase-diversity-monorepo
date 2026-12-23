@@ -7,6 +7,7 @@ import {
 } from "../../types/session";
 
 interface RunOptions {
+  number?: number;
   parent?: string;
   modes?: number;
   chi2?: number;
@@ -26,6 +27,7 @@ export const makeRun = (id: string, options: RunOptions = {}): AnalysisRun => {
   const config = { ...generateDefaultConfig(2), ...options.config };
   return {
     id,
+    number: options.number ?? 1,
     timestamp: "2026-12-22T10:00:00.000Z",
     parent_run_id: options.parent,
     config,

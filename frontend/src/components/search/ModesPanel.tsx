@@ -9,7 +9,7 @@ import {
   modeName,
   modeValues,
   nollIndexOfMode,
-  runWfeNm,
+  showsPhase,
 } from "@/lib/runMetrics";
 import type { AnalysisRun } from "@/types/session";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,7 @@ export const ModesPanel: React.FC<{ run: AnalysisRun | null }> = React.memo(({ r
     [run]
   );
   const bound = scaleBound(values.map(Math.abs));
-  const notFitted = run !== null && runWfeNm(run) === null && values.every((v) => v === 0);
+  const notFitted = run !== null && !showsPhase(run) && values.every((v) => v === 0);
   const empty = !run
     ? "No run selected."
     : notFitted

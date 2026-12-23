@@ -86,28 +86,12 @@ export const setupChanges = (parent: AnalysisRun, run: AnalysisRun): string[] =>
     )
   );
 
-/** First known run of the chain: the others ignored the defocus, illumination and object size typed */
+/** First run of the chain: the others ignored the defocus, illumination and object size typed */
 const firstOfChain = (node: RunNode): RunNode => (node.parent ? firstOfChain(node.parent) : node);
-
-/**
- * Values the chain really started from. If the first run had a parent, deleted since, they are the
- * ones it received from it, maybe fitted, and not those typed at that time.
- */
-const startValues = ({ config }: AnalysisRun): OpticalConfig =>
-  config.initial_phase === undefined
-    ? config
-    : {
-        ...config,
-        defoc_z: config.initial_defoc_z ?? config.defoc_z,
-        illum: config.initial_illum ?? config.illum,
-        object_fwhm_pix: config.initial_object_fwhm_pix ?? config.object_fwhm_pix,
-      };
 
 export interface StartCheck {
   /** Values typed in Configure that the run would replace by its own */
   replaced: string[];
-  /** Number of the run made with the previous typed values: the first of the chain */
-  replacedSince: number;
   /** Fitted focal scale of the run, when it applies to the defocus that is kept */
   focscale: number | null;
   /** Changes that put the modes of the run in another basis: the backend refuses such a start */
@@ -123,12 +107,10 @@ export const checkStart = (node: RunNode, config: OpticalConfig): StartCheck => 
   const basisKeys = changedKeys(run.config, config, BASIS_KEYS).filter(
     (key) => key !== "N" || size(run.config) !== size(config)
   );
-  const first = firstOfChain(node);
-  const replaced = changedKeys(startValues(first.run), config, REPLACED_KEYS);
+  const replaced = changedKeys(firstOfChain(node).run.config, config, REPLACED_KEYS);
 
   return {
     replaced: labels(replaced),
-    replacedSince: first.runNumber,
     focscale: replaced.includes("defoc_z") && results.focscale !== 1 ? results.focscale : null,
     basis: labels(basisKeys),
   };
@@ -145,7 +127,7 @@ const sentenceList = (names: string[]): string => {
 
 /** Said before the run. The other settings changed in Configure are used: nothing to say. */
 export const startNotice = (
-  { replaced, replacedSince, focscale, basis }: StartCheck,
+  { replaced, focscale, basis }: StartCheck,
   runNumber: number,
   nextNumber: number
 ): string | null => {
@@ -156,7 +138,7 @@ export const startNotice = (
     );
   if (replaced.length > 0)
     return (
-      `${sentenceList(replaced)} changed in Configure since run ${replacedSince}. ` +
+      `${sentenceList(replaced)} changed in Configure. ` +
       `Run ${nextNumber} starts with the values of run ${runNumber}` +
       (focscale === null ? "" : ` (focal scale ${focscale.toFixed(3)} included)`) +
       ", not the new ones."

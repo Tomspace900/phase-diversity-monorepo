@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ActionBar, EmptyPanel, PixelResizeHandle, PythonCall } from "@/components/kit";
 import { OpenSession } from "@/components/OpenSession";
@@ -20,7 +20,7 @@ import {
 } from "@/types/session";
 
 /** `left` is a share of the width until the user drags the line */
-const DEFAULT_SIZES = { left: 0, log: 130, logOpen: 0 };
+const DEFAULT_SIZES = { left: 0, log: 130 };
 const LEFT_SHARE = 0.64;
 const MIN_LEFT = 640;
 const MIN_PREVIEW = 320;
@@ -47,6 +47,7 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
   const { running } = useSearch();
   const preview = usePreview(session, config);
   const { pageRef, width, sizes, setSize } = usePanelSizes("setup_sizes", DEFAULT_SIZES);
+  const [logOpen, setLogOpen] = useState(false);
   const call = useMemo(() => setupCall(config), [config]);
 
   const refusedCount = check?.refusedCount ?? 0;
@@ -108,8 +109,8 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
         barHeight={barHeightFor(call, width)}
         log={log.join("\n") || "The core has printed nothing yet."}
         logTitle="Output of the core, preview"
-        logOpen={sizes.logOpen === 1}
-        onLogOpenChange={(open) => setSize("logOpen", open ? 1 : 0)}
+        logOpen={logOpen}
+        onLogOpenChange={setLogOpen}
         logHeight={sizes.log}
         onLogHeightChange={(height) => setSize("log", height)}
         defaultLogHeight={DEFAULT_SIZES.log}

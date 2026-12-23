@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { useSetup } from "@/contexts/SetupContext";
 import { defocusText, fieldUnit, lengthText } from "@/lib/setupFields";
 import { KeyValue, TextButton } from "@/components/kit";
-import { useSession } from "@/contexts/SessionContext";
 import { compact, fixed, plural } from "@/lib/format";
 import { FIT_FLAGS, formatTolerance } from "@/lib/newRun";
 import { fittedModes } from "@/lib/runChanges";
@@ -14,7 +13,7 @@ import {
   modeName,
   modeNmRms,
 } from "@/lib/runMetrics";
-import { originText, type RunNode } from "@/lib/runUtils";
+import { descendantsOf, originText, type RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
 
 const Section: React.FC<{ title: string; note?: React.ReactNode; children: React.ReactNode }> = ({
@@ -84,21 +83,59 @@ const Table: React.FC<{ head: string[]; rows: React.ReactNode[][] }> = ({ head, 
 
 const PUPIL_TYPES = ["disk", "polygon", "ELT"];
 
+/** As the deletion of a session: asked on the same line, with the runs that would go too */
+const DeleteLine: React.FC<{
+  node: RunNode;
+  isRunning: boolean;
+  onDelete: (node: RunNode) => void;
+}> = ({ node, isRunning, onDelete }) => {
+  const [isAsking, setIsAsking] = useState(false);
+  const others = descendantsOf(node).map((other) => other.runNumber);
+
+  return (
+    <div className="border-border flex min-h-10 shrink-0 items-center justify-end gap-5 border-t px-4 py-2 text-[13px]">
+      {isAsking && !isRunning ? (
+        <>
+          <span className="flex-1">
+            <strong className="text-error font-semibold">
+              {others.length > 0
+                ? `Delete ${others.length + 1} runs for good?`
+                : "Delete for good?"}
+            </strong>
+            {others.length > 0 &&
+              ` Run ${node.runNumber}, and what started from it: ${others.join(", ")}.`}
+          </span>
+          <TextButton onClick={() => onDelete(node)}>Delete</TextButton>
+          <TextButton onClick={() => setIsAsking(false)}>Keep</TextButton>
+        </>
+      ) : (
+        <TextButton
+          variant="muted"
+          disabled={isRunning}
+          title={isRunning ? "Not during a run" : undefined}
+          onClick={() => setIsAsking(true)}
+        >
+          Delete run {node.runNumber}
+        </TextButton>
+      )}
+    </div>
+  );
+};
+
 interface ParametersTabProps {
   node: RunNode;
-  runCount: number;
   isRunning: boolean;
+  /** With every run started from it */
+  onDelete: (node: RunNode) => void;
 }
 
 /** Everything measured by the run and its settings, in short sections */
-export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, isRunning }) => {
-  const { deleteRun } = useSession();
+export const ParametersTab: React.FC<ParametersTabProps> = ({ node, isRunning, onDelete }) => {
   const { units } = useSetup();
   const defocusHead = `Defocus, ${fieldUnit("defoc_z.0", units)}`;
-  const [isDeleting, setIsDeleting] = useState(false);
   const [showsCoefficients, setShowsCoefficients] = useState(false);
 
-  const { run, runNumber } = node;
+  const { run } = node;
   const { results, config_info: info, warnings = [], duration_ms } = run.response;
   const { rms_stats: rms, tiptilt_defocus_stats: ttd, fit_criterion: fit, saturation } = results;
   const nm = modeNmRms(results);
@@ -109,6 +146,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
 
   return (
     <>
+      {" "}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {warnings.length > 0 && (
           <Section title={`Warnings of the core (${warnings.length})`}>
@@ -340,42 +378,7 @@ export const ParametersTab: React.FC<ParametersTabProps> = ({ node, runCount, is
           </Values>
         </Section>
       </div>
-
-      <div className="border-border flex h-10 shrink-0 items-center gap-5 border-t px-4">
-        {isDeleting ? (
-          <>
-            <span className="min-w-0 flex-1 truncate text-[13px]">
-              Delete run {runNumber} for good?
-              {runNumber < runCount && " The next runs are renumbered."}
-            </span>
-            <TextButton
-              variant="danger"
-              disabled={isRunning}
-              onClick={() => {
-                setIsDeleting(false);
-                deleteRun(run.id);
-              }}
-            >
-              Delete
-            </TextButton>
-            <TextButton variant="muted" onClick={() => setIsDeleting(false)}>
-              Cancel
-            </TextButton>
-          </>
-        ) : (
-          <>
-            <TextButton
-              variant="muted"
-              disabled={isRunning}
-              title={isRunning ? "Not during a run" : undefined}
-              onClick={() => setIsDeleting(true)}
-              className="ml-auto"
-            >
-              Delete run
-            </TextButton>
-          </>
-        )}
-      </div>
+      <DeleteLine node={node} isRunning={isRunning} onDelete={onDelete} />
     </>
   );
 };

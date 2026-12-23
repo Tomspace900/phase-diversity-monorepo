@@ -3,7 +3,7 @@ import { Colorbar, Segmented } from "@/components/kit";
 import { compact } from "@/lib/format";
 import { createPhaseMapLayout, DIVERGING_COLORSCALE } from "@/lib/plotUtils";
 import { mapStats, phaseDisplay, scaleBound, type PhaseKind } from "@/lib/runMaps";
-import { runWfeNm } from "@/lib/runMetrics";
+import { showsPhase } from "@/lib/runMetrics";
 import type { AnalysisRun } from "@/types/session";
 import { PlotArea } from "./PlotArea";
 import { ViewerMessage } from "./ViewerMessage";
@@ -40,7 +40,7 @@ export const PhaseTab: React.FC<{ run: AnalysisRun }> = ({ run }) => {
   );
 
   if (z.length === 0) return <ViewerMessage>No phase map stored for this run.</ViewerMessage>;
-  if (runWfeNm(run) === null) return <ViewerMessage>Phase not fitted.</ViewerMessage>;
+  if (!showsPhase(run)) return <ViewerMessage>Phase not fitted.</ViewerMessage>;
 
   const rms =
     kind === "notiltdef" ? results.rms_stats.weighted_notiltdef : results.rms_stats.weighted_notilt;
