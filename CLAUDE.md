@@ -153,7 +153,9 @@ phase-diversity/
 │   └── generate_zernike_modes.py  # Zernike thumbnails for the modal coefficients chart
 │
 ├── .github/workflows/         # ci.yml (build the wheel, install it, smoke test), release.yml (PyPI)
-└── docs/audit-2026-12/        # December 2026 revival audit, plan and decisions (00-synthese.md)
+└── docs/
+    ├── design-system/         # Visual reference of the interface: foundations, components, light and dark
+    └── audit-2026-12/         # December 2026 revival audit, plan and decisions (00-synthese.md)
 ```
 
 ## Technology Stack
@@ -436,6 +438,9 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 
 ### Styling
 
+- **Visual reference**: `docs/design-system/` (`foundations.html`, `components.html`, and their captures). Look at it
+  before any new page or component: it also gives the text sizes and the dimensions. The app is right when they
+  differ; update the page and its capture when a token or a component of the kit changes.
 - **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
   Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
   state, never decoration, always with a word or a number. Text on violet, green and blue is

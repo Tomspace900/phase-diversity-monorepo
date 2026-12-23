@@ -1,0 +1,1867 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Design system, fondations</title>
+    <!-- Documentation only: the app bundles its fonts, see frontend/src/fonts.css -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;family=Red+Hat+Mono:wght@400;500&amp;display=swap"
+    />
+    <style>
+      body {
+        margin: 0;
+      }
+      [data-theme="light"] {
+        color-scheme: light;
+        --background: #ffffff;
+        --foreground: #0b0b0f;
+        --muted: #e9e9ee;
+        --muted-foreground: #55555f;
+        --rule: #0b0b0f;
+        --border: #d9d9e0;
+        --field: #77777f;
+        --disabled: #b4b4be;
+        --drop: #e9e2ff;
+        --primary: #8d6dff;
+        --primary-hover: #a48bff;
+        --primary-foreground: #0b0b0f;
+        --success: #3df5a0;
+        --running: #35d6ff;
+        --error: #c4210b;
+        --error-foreground: #ffffff;
+        --ring: #5b2be0;
+        --terminal: #0b0b0f;
+        --terminal-foreground: #f4f4f7;
+        --terminal-log: #c4c4ce;
+        --terminal-muted: #a6a6b2;
+        --terminal-accent: #a48bff;
+        --terminal-line: #33333d;
+        --image: #0b0b0f;
+        --image-foreground: #ffffff;
+      }
+      [data-theme="dark"] {
+        color-scheme: dark;
+        --background: #0b0b0f;
+        --foreground: #f4f4f7;
+        --muted: #1c1c23;
+        --muted-foreground: #a6a6b2;
+        --rule: #666672;
+        --border: #2a2a33;
+        --field: #8a8a96;
+        --disabled: #4a4a55;
+        --drop: #2a2144;
+        --primary: #8d6dff;
+        --primary-hover: #a48bff;
+        --primary-foreground: #0b0b0f;
+        --success: #3df5a0;
+        --running: #35d6ff;
+        --error: #ff7a5c;
+        --error-foreground: #0b0b0f;
+        --ring: #a48bff;
+        --terminal: #000000;
+        --terminal-foreground: #f4f4f7;
+        --terminal-log: #c4c4ce;
+        --terminal-muted: #a6a6b2;
+        --terminal-accent: #a48bff;
+        --terminal-line: #33333d;
+        --image: #0b0b0f;
+        --image-foreground: #ffffff;
+      }
+      button {
+        color: inherit;
+      }
+      a {
+        color: var(--ring);
+      }
+      a:hover {
+        color: var(--ring);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        border-radius: 0;
+        margin: 0;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        width: 10px;
+        height: 16px;
+        border-radius: 0;
+        border: 0;
+        background: var(--primary);
+      }
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+      }
+      select {
+        font: inherit;
+        color: inherit;
+        border-radius: 0;
+        margin: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: -2px;
+      }
+      .demo:hover {
+        background: var(--primary-hover) !important;
+      }
+      .lnk:hover {
+        color: var(--ring);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      data-theme="light"
+      style="
+        min-height: 100vh;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: &quot;Red Hat Text&quot;, Helvetica, sans-serif;
+        font-size: 14px;
+        line-height: 1.4;
+        padding: 40px 48px 48px;
+      "
+    >
+      <h1
+        style="
+          margin: 0 0 32px;
+          font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+          font-size: 42px;
+          line-height: 44px;
+          font-weight: 500;
+          letter-spacing: -0.02em;
+        "
+      >
+        Fondations
+      </h1>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Interface
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)">Contraste avec le fond, à droite de chaque code</span>
+        </div>
+        <table style="width: 100%; table-layout: fixed">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 21%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Variable</th>
+              <th scope="col" style="width: 25%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Rôle</th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Clair</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Sombre</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --background
+              </th>
+              <td style="font-size: 13px">Fond de page et des panneaux</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #ffffff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #FFFFFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --foreground
+              </th>
+              <td style="font-size: 13px">Texte, élément sélectionné</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                19.6
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #f4f4f7; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #F4F4F7
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                17.9
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --muted
+              </th>
+              <td style="font-size: 13px">Fond des cartes de phase, zones vides</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #e9e9ee; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #E9E9EE
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #1c1c23; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #1C1C23
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --muted-foreground
+              </th>
+              <td style="font-size: 13px">Texte secondaire</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #55555f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #55555F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.4
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a6a6b2; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A6A6B2
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                8.2
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --rule
+              </th>
+              <td style="font-size: 13px">Ligne principale</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                19.6
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #666672; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #666672
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                3.5
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --border
+              </th>
+              <td style="font-size: 13px">Ligne secondaire</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #d9d9e0; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #D9D9E0
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #2a2a33; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #2A2A33
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --field
+              </th>
+              <td style="font-size: 13px">Soulignement des champs</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #77777f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #77777F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                4.4
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #8a8a96; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #8A8A96
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.8
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --disabled
+              </th>
+              <td style="font-size: 13px">Élément inactif</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #b4b4be; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #B4B4BE
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #4a4a55; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #4A4A55
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --drop
+              </th>
+              <td style="font-size: 13px">Zone de dépôt survolée</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #e9e2ff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #E9E2FF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #2a2144; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #2A2144
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Action et états
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"
+            >Violet : une action, la page active, le run ouvert, les modes ajustés. Vert, bleu et rouge : un état, jamais un décor</span
+          >
+        </div>
+        <table style="width: 100%; table-layout: fixed">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 21%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Variable</th>
+              <th scope="col" style="width: 25%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Rôle</th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Clair</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Sombre</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --primary
+              </th>
+              <td style="font-size: 13px">Action, page active, run ouvert</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #8d6dff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #8D6DFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                3.6
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #8d6dff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #8D6DFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.4
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --primary-hover
+              </th>
+              <td style="font-size: 13px">Survol d’une action</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a48bff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A48BFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a48bff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A48BFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --primary-foreground
+              </th>
+              <td style="font-size: 13px">Texte sur violet, vert ou bleu</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.4
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.4
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --success
+              </th>
+              <td style="font-size: 13px">Run marqué « good », valeur correcte</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #3df5a0; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #3DF5A0
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #3df5a0; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #3DF5A0
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --running
+              </th>
+              <td style="font-size: 13px">Calcul en cours</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #35d6ff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #35D6FF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #35d6ff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #35D6FF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --error
+              </th>
+              <td style="font-size: 13px">Erreur, run marqué « bad », suppression</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #c4210b; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #C4210B
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.9
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #ff7a5c; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #FF7A5C
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.7
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --error-foreground
+              </th>
+              <td style="font-size: 13px">Texte sur fond d’erreur</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #ffffff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #FFFFFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                5.9
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.7
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --ring
+              </th>
+              <td style="font-size: 13px">Focus clavier, texte ou lien violet</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #5b2be0; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #5B2BE0
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.3
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a48bff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A48BFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.2
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Terminal et images
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"
+            >Le terminal et les images restent sombres dans les deux thèmes</span
+          >
+        </div>
+        <table style="width: 100%; table-layout: fixed">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 21%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Variable</th>
+              <th scope="col" style="width: 25%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Rôle</th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Clair</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 13%; height: 28px; text-align: left; font-size: 13px; font-weight: 600">Sombre</th>
+              <th scope="col" style="width: 9%; padding-left: 10px; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+              <th scope="col" style="width: 5%; height: 28px; text-align: left; font-size: 13px; font-weight: 600"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal
+              </th>
+              <td style="font-size: 13px">Fond du terminal</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #000000; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #000000
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal-foreground
+              </th>
+              <td style="font-size: 13px">Commande</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #f4f4f7; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #F4F4F7
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                17.9
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #f4f4f7; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #F4F4F7
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                19.1
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal-log
+              </th>
+              <td style="font-size: 13px">Texte des logs</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #c4c4ce; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #C4C4CE
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                11.4
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #c4c4ce; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #C4C4CE
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                12.1
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal-muted
+              </th>
+              <td style="font-size: 13px">Invite, commentaire</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a6a6b2; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A6A6B2
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                8.2
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a6a6b2; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A6A6B2
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                8.7
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal-accent
+              </th>
+              <td style="font-size: 13px">Nom d’argument Python</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a48bff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A48BFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.2
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #a48bff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #A48BFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                7.7
+              </td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --terminal-line
+              </th>
+              <td style="font-size: 13px">Ligne du terminal</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #33333d; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #33333D
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #33333d; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #33333D
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --image
+              </th>
+              <td style="font-size: 13px">Fond des images observées</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #0b0b0f; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #0B0B0F
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              ></td>
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                style="
+                  height: 34px;
+                  text-align: left;
+                  font-weight: 500;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 13px;
+                "
+              >
+                --image-foreground
+              </th>
+              <td style="font-size: 13px">Étiquette sur image</td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #ffffff; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #ffffff; box-shadow: 0 0 0 1px #d9d9e0"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #FFFFFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                19.6
+              </td>
+              <td style="padding: 0; width: 13%">
+                <span style="display: block; height: 28px; background: #0b0b0f; padding: 4px"
+                  ><span style="display: block; height: 20px; background: #ffffff; box-shadow: 0 0 0 1px #2a2a33"></span
+                ></span>
+              </td>
+              <td style="width: 9%; padding: 0 0 0 10px; font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px">
+                #FFFFFF
+              </td>
+              <td
+                style="
+                  width: 5%;
+                  padding: 0 10px 0 0;
+                  font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                  font-size: 12px;
+                  text-align: right;
+                  color: var(--muted-foreground);
+                "
+              >
+                19.6
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Typographie
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)">Red Hat Display, Red Hat Text et Red Hat Mono</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span
+            style="
+              font-family: &quot;Red Hat Display&quot;, Futura, sans-serif;
+              font-size: 42px;
+              line-height: 44px;
+              font-weight: 500;
+              letter-spacing: -0.02em;
+              white-space: nowrap;
+            "
+            >775<span style="font-size: 18px; letter-spacing: 0"> χ²/nfree</span></span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Display 42/44, 500</span
+          ><span style="font-size: 13px">χ² d’un run (30 px dans une fenêtre de moins de 1280 px), titre de page</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 22px; font-weight: 700; white-space: nowrap"
+            >nominal3</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Display 22, 700</span
+          ><span style="font-size: 13px">Nom de session</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700; white-space: nowrap"
+            >Run analysis</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Display 20, 700</span
+          ><span style="font-size: 13px">Barre d’action, nom de l’app, run de départ</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-size: 14px; font-weight: 500; white-space: nowrap">Configure</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Text 14, 500</span
+          ><span style="font-size: 13px">Navigation, texte courant (400)</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-size: 13px; font-weight: 600; white-space: nowrap">Fitted parameters</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Text 13, 600</span
+          ><span style="font-size: 13px">Titre de panneau, réglages (400)</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-size: 12px; color: var(--muted-foreground); white-space: nowrap">nm rms per mode</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Text 12, 400</span
+          ><span style="font-size: 13px">Légende, note</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 13px; white-space: nowrap"
+            >opt.search_phase(tolerance=1e-5)</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Mono 13/19, 400</span
+          ><span style="font-size: 13px">Commande, valeur saisie</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; white-space: nowrap"
+            >Chi2: 763.9155093655814</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Mono 12/17, 400</span
+          ><span style="font-size: 13px">Log, unité, étiquette good ou bad</span>
+        </div>
+        <div
+          style="display: grid; grid-template-columns: 420px 220px 1fr; align-items: baseline; gap: 24px; min-height: 40px; padding: 5px 0"
+        >
+          <span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 11px; line-height: 14px"
+            >−200 &nbsp; 0 &nbsp; +200 nm</span
+          ><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace; font-size: 12px; color: var(--muted-foreground)"
+            >Mono 11/14, 400</span
+          ><span style="font-size: 13px">Graduation d’une échelle</span>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Lignes et formes
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: 300px 1fr; gap: 32px">
+          <div style="border: 1px solid var(--rule)">
+            <div style="height: 34px; display: flex; align-items: center; padding: 0 16px; font-size: 13px; font-weight: 600">Settings</div>
+            <div
+              style="
+                height: 30px;
+                border-top: 1px solid var(--border);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 16px;
+                font-size: 13px;
+              "
+            >
+              <span>Fitted modes</span><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace">30</span>
+            </div>
+            <div
+              style="
+                height: 30px;
+                border-top: 1px solid var(--border);
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 16px;
+                font-size: 13px;
+              "
+            >
+              <span>Tolerance</span><span style="font-family: &quot;Red Hat Mono&quot;, Menlo, monospace">1e-5</span>
+            </div>
+          </div>
+          <div style="font-size: 13px; line-height: 22px">
+            <strong style="font-weight: 600">Principale</strong>, --rule : sépare deux panneaux ou deux grandes sections.<br /><strong
+              style="font-weight: 600"
+              >Secondaire</strong
+            >, --border : sépare les lignes et les colonnes à l’intérieur.<br />Toutes à 1 px. Aucun arrondi, aucune ombre, aucun dégradé
+            hors échelles de données.<br />Pas d’icône : un mot, ou un signe typographique (‹ › − +).
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Dimensions
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 40px">
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>En-tête</span><span style="color: var(--muted-foreground)">56 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Bandeau des runs</span><span style="color: var(--muted-foreground)">124 px, 4 runs visibles, puis défilement</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Barre d’action repliée</span><span style="color: var(--muted-foreground)">65 px, 92 à 168 dans Configure</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Terminal pendant un calcul</span><span style="color: var(--muted-foreground)">300 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Titre de panneau</span><span style="color: var(--muted-foreground)">36 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Ligne de réglage</span><span style="color: var(--muted-foreground)">26 à 32 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Colonne de gauche</span><span style="color: var(--muted-foreground)">264 px, de 240 à 420</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Colonne des modes</span><span style="color: var(--muted-foreground)">240 px, de 200 à 460</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Images</span><span style="color: var(--muted-foreground)">528 px, à partir de 300</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Marge de panneau</span><span style="color: var(--muted-foreground)">16 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Marge de page</span><span style="color: var(--muted-foreground)">32 px, 24 dans Upload</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Transition du terminal</span><span style="color: var(--muted-foreground)">200 ms, sauf mouvement réduit</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Carte « Initial setup »</span><span style="color: var(--muted-foreground)">150 px</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Vue Tree</span><span style="color: var(--muted-foreground)">lignes de 194 px, colonnes de 208 à 280</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; height: 32px; align-items: center; font-size: 13px">
+            <span>Barre de défilement</span><span style="color: var(--muted-foreground)">6 px, toujours visible</span>
+          </div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid var(--rule); padding: 14px 0 32px; padding-bottom: 0">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: &quot;Red Hat Display&quot;, Futura, sans-serif; font-size: 20px; font-weight: 700">
+            Échelles de données
+          </h2>
+          <span style="font-size: 13px; color: var(--muted-foreground)"></span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px">
+          <div>
+            <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Phase</div>
+            <div style="display: flex">
+              <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0">
+                <div
+                  style="
+                    height: 10px;
+                    background: linear-gradient(
+                      to right,
+                      #053061,
+                      #2166ac,
+                      #4393c3,
+                      #92c5de,
+                      #d1e5f0,
+                      #f7f7f7,
+                      #fddbc7,
+                      #f4a582,
+                      #d6604d,
+                      #b2182b,
+                      #67001f
+                    );
+                    border: 1px solid var(--border);
+                  "
+                ></div>
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 11px;
+                    line-height: 14px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    color: var(--muted-foreground);
+                  "
+                >
+                  <span>−200</span><span>0</span><span>+200 nm</span>
+                </div>
+              </div>
+            </div>
+            <p style="margin: 8px 0 0; font-size: 13px; line-height: 20px">RdBu_r, symétrique autour de 0. Rouge : positif.</p>
+          </div>
+          <div>
+            <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Observé − modèle</div>
+            <div style="display: flex">
+              <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0">
+                <div
+                  style="
+                    height: 10px;
+                    background: linear-gradient(
+                      to right,
+                      #053061,
+                      #2166ac,
+                      #4393c3,
+                      #92c5de,
+                      #d1e5f0,
+                      #f7f7f7,
+                      #fddbc7,
+                      #f4a582,
+                      #d6604d,
+                      #b2182b,
+                      #67001f
+                    );
+                    border: 1px solid var(--border);
+                  "
+                ></div>
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 11px;
+                    line-height: 14px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    color: var(--muted-foreground);
+                  "
+                >
+                  <span>−1000</span><span>0</span><span>+1000 ADU</span>
+                </div>
+              </div>
+            </div>
+            <p style="margin: 8px 0 0; font-size: 13px; line-height: 20px">RdBu_r, même échelle pour toutes les images et tous les runs.</p>
+          </div>
+          <div>
+            <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Image</div>
+            <div style="display: flex">
+              <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0">
+                <div style="height: 10px; background: linear-gradient(to right, #000000, #ffffff); border: 1px solid var(--border)"></div>
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 11px;
+                    line-height: 14px;
+                    font-family: &quot;Red Hat Mono&quot;, Menlo, monospace;
+                    color: var(--muted-foreground);
+                  "
+                >
+                  <span>0</span><span></span><span>max</span>
+                </div>
+              </div>
+            </div>
+            <p style="margin: 8px 0 0; font-size: 13px; line-height: 20px">Gris, même échelle pour l’observé et le modèle.</p>
+          </div>
+        </div>
+        <p style="margin: 18px 0 0; font-size: 13px">
+          Orientation : axe x horizontal, y vers le haut, comme dans diversity.py. Pixels nets, jamais lissés. Ces couleurs ne changent pas
+          avec le thème.
+        </p>
+      </section>
+    </div>
+  </body>
+</html>
