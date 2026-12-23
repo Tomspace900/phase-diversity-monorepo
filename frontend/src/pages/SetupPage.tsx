@@ -7,7 +7,6 @@ import { PreviewPanel } from "@/components/setup/PreviewPanel";
 import { SetupForm } from "@/components/setup/SetupForm";
 import { usePreview } from "@/components/setup/usePreview";
 import { useLogs } from "@/contexts/LogsContext";
-import { useSearch } from "@/contexts/SearchContext";
 import { useSession } from "@/contexts/SessionContext";
 import { useSetup } from "@/contexts/SetupContext";
 import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
@@ -45,7 +44,6 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
 }) => {
   const navigate = useNavigate();
   const { check, units } = useSetup();
-  const { running } = useSearch();
   const preview = usePreview(session, config);
   const { pageRef, width, sizes, setSize } = usePanelSizes("setup_sizes", DEFAULT_SIZES);
   const [logOpen, setLogOpen] = useState(false);
@@ -83,11 +81,7 @@ const Setup: React.FC<{ session: Session; images: ParsedImages; config: OpticalC
             imageCount={images.images.length}
             refusedCount={refusedCount}
           />
-          <SetupForm
-            config={config}
-            images={images}
-            imagesFixed={session.runs.length > 0 || running?.sessionId === session.id}
-          />
+          <SetupForm config={config} images={images} />
           <PixelResizeHandle
             label="Resize setup"
             side="right"

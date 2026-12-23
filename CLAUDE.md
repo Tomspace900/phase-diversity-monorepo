@@ -381,6 +381,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Sessions and Upload pages
 
 - The Sessions page closes the open session: the other steps are then disabled in the header.
+- Adding files is the first cell of the grid of images (`UploadPage`), the whole left side takes dropped files.
+  "Files" = what the user adds, "images" = what the files contain.
 - Files are read one by one by the backend (`lib/readImageFiles.ts`), so that a bad file is named and does not
   hide the good ones. `UploadContext` keeps the reading above the routes: leaving Upload loses no file.
 - Adding and removing files is pure logic (`lib/dataset.ts`): kept images keep their defocus, added ones repeat
@@ -397,6 +399,9 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
   switching never changes a value. Label, units and bounds of each field are in **one table**, `FIELDS` in
   `lib/setupFields.ts`.
+- **Defocus** (`DefocusSection`, `lib/defocusSeries.ts`): by a step (0 on the middle image, one more image at the end of
+  an even series), between the first and the last image, or one by one. The images are filled while typing; changing
+  the entry changes no value.
 - Widths and offsets of the spider arms are fractions of the pupil diameter ("/ D"), as the core reads them.
 - Three levels: `refused` (the server would refuse it: never written to the setup, blocks Search), `error` (red,
   but the core accepts it: never blocking), `note`.

@@ -10,7 +10,6 @@ interface DatasetPanelProps {
   /** Why the images can no longer change, null if they can */
   fixedBy: string | null;
   onNewSession: () => void;
-  onAdd: () => void;
   onRemove: (fileId: string) => void;
 }
 
@@ -19,20 +18,12 @@ export const DatasetPanel: React.FC<DatasetPanelProps> = ({
   disabled,
   fixedBy,
   onNewSession,
-  onAdd,
   onRemove,
 }) => {
   const { shape, original_dtype, min, max, mean, std } = dataset.stats;
   return (
     <>
-      <div className="flex items-baseline justify-between text-[13px]">
-        <h2 className="font-semibold">Files</h2>
-        {fixedBy === null && (
-          <TextButton onClick={onAdd} disabled={disabled}>
-            Add files
-          </TextButton>
-        )}
-      </div>
+      <h2 className="text-[13px] font-semibold">Files</h2>
       <ul className="pt-2">
         {filesOf(dataset).map(({ id, name, imageCount }) => (
           <li key={id} className="flex h-7 items-baseline justify-between gap-3 text-[13px]">

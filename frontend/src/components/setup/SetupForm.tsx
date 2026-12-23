@@ -1,93 +1,10 @@
-import React, { useMemo } from "react";
-import { Link } from "react-router-dom";
-import { Field, PanelHeader, Segmented, SelectField, Stepper } from "@/components/kit";
-import { focusRing } from "@/components/kit/styles";
-import { MapCanvas } from "@/components/maps/MapCanvas";
+import React from "react";
+import { Segmented, SelectField, Stepper } from "@/components/kit";
 import { useSetup } from "@/contexts/SetupContext";
-import { sourceText } from "@/lib/dataset";
-import { toDisplay } from "@/lib/plotUtils";
-import { greyRange } from "@/lib/runMaps";
-import {
-  checkDefocus,
-  fieldLabel,
-  fieldProps,
-  withArmCount,
-  withIllumCount,
-  withPupilType,
-  type FieldId,
-} from "@/lib/setupFields";
-import { cn } from "@/lib/utils";
+import { withArmCount, withIllumCount, withPupilType } from "@/lib/setupFields";
 import type { OpticalConfig, ParsedImages } from "@/types/session";
-
-const Section: React.FC<{ title: string; side?: React.ReactNode; children: React.ReactNode }> = ({
-  title,
-  side,
-  children,
-}) => (
-  <section className="border-border border-t pb-2.5 first:border-t-0">
-    <PanelHeader title={title}>{side}</PanelHeader>
-    <div className="px-4">{children}</div>
-  </section>
-);
-
-const Note: React.FC<{ tone?: "error"; children: React.ReactNode }> = ({ tone, children }) => (
-  <p
-    className={cn(
-      "pb-1.5 text-[12px] leading-[17px]",
-      tone === "error" ? "text-error" : "text-muted-foreground"
-    )}
-  >
-    {children}
-  </p>
-);
-
-/** One value of the setup, with its bounds and its unit: see the table of lib/setupFields */
-const SetupField: React.FC<
-  { id: FieldId } & Partial<
-    Pick<
-      React.ComponentProps<typeof Field>,
-      "label" | "unit" | "title" | "disabled" | "className" | "inputClassName"
-    >
-  >
-> = ({ id, ...props }) => {
-  const { check, edit, units } = useSetup();
-  if (!check) return null;
-  const { text, refused, error, note } = check.field(id);
-  const shown = !props.disabled;
-  return (
-    <>
-      <Field
-        {...fieldProps(id, units)}
-        aria-label={fieldLabel(id)}
-        {...props}
-        value={text}
-        onChange={(value) => edit(id, value)}
-        error={shown ? (refused ?? error) : undefined}
-      />
-      {shown && note && <Note>{note}</Note>}
-    </>
-  );
-};
-
-const ImageLabel: React.FC<{ image: number[][]; index: number }> = React.memo(
-  ({ image, index }) => {
-    const z = useMemo(() => toDisplay(image), [image]);
-    return (
-      <span className="inline-flex items-center gap-2.5">
-        <MapCanvas
-          z={z}
-          range={greyRange([image])}
-          colors="grey"
-          contrast={0.5}
-          label=""
-          className="bg-image size-7 object-contain"
-        />
-        Image {index + 1}
-      </span>
-    );
-  }
-);
-ImageLabel.displayName = "ImageLabel";
+import { DefocusSection } from "./DefocusSection";
+import { Note, Section, SetupField } from "./SetupField";
 
 const PUPIL_TYPES = [
   { value: "0", label: "Disk" },
@@ -110,11 +27,9 @@ const asOptions = (values: string[]) => values.map((value) => ({ value, label: v
 export const SetupForm: React.FC<{
   config: OpticalConfig;
   images: ParsedImages;
-  imagesFixed: boolean;
-}> = ({ config, images, imagesFixed }) => {
-  const { change, units } = useSetup();
+}> = ({ config, images }) => {
+  const { change } = useSetup();
   const isElt = config.pupilType === 2;
-  const defocus = checkDefocus(config.defoc_z, units);
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 overflow-y-auto">
@@ -125,30 +40,7 @@ export const SetupForm: React.FC<{
           <SetupField id="N" />
         </Section>
 
-        <Section
-          title="Defocus"
-          side={
-            <Link
-              to="/upload"
-              className={cn("hover:text-ring underline underline-offset-4", focusRing)}
-            >
-              {imagesFixed ? "See the images" : "Change images"}
-            </Link>
-          }
-        >
-          {images.images.map((image, i) => {
-            return (
-              <SetupField
-                key={i}
-                id={`defoc_z.${i}`}
-                label={<ImageLabel image={image} index={i} />}
-                title={`${sourceText(images.image_info[i])}. ${fieldProps("defoc_z.0", units).title}`}
-              />
-            );
-          })}
-          {defocus.error && <Note tone="error">{defocus.error}</Note>}
-          {defocus.note && <Note>{defocus.note}</Note>}
-        </Section>
+        <DefocusSection key={images.images.length} config={config} images={images} />
 
         <Section title="Optics">
           <SetupField id="wvl" />

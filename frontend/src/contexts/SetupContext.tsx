@@ -13,6 +13,7 @@ import {
   changeUnits,
   checkSetup,
   editField,
+  fillDefocus,
   type CheckedSetup,
   type FieldId,
   type SetupEdit,
@@ -28,6 +29,8 @@ interface SetupContextType {
   edit: (id: FieldId, text: string) => void;
   /** Change the setup without typing: a choice, a number of arms */
   change: (change: (config: OpticalConfig) => OpticalConfig) => void;
+  /** The defocus of every image at once */
+  fillDefocus: (defocus: number[]) => void;
   /** Another setup (favorite, reset): the texts being typed are dropped */
   replace: (config: OpticalConfig) => void;
   /** Units of the lengths, for every session: a choice of display, never stored with a setup */
@@ -83,6 +86,7 @@ export const SetupProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       edit: (id, text) =>
         latest.current && apply(editField(latest.current, id, text, [sizeX, sizeY], units)),
       change: (change) => latest.current && apply(changeSetup(latest.current, change)),
+      fillDefocus: (defocus) => latest.current && apply(fillDefocus(latest.current, defocus)),
       replace: (next) => apply({ config: next, texts: {} }),
       units,
       setUnits: (next) => {

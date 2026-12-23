@@ -76,3 +76,28 @@ export const paintMap = (
   }
   return { width, height, data };
 };
+
+export interface PixelValue {
+  x: number;
+  y: number;
+  value: number;
+}
+
+/**
+ * Pixel under a point of a box in which the map is centred, as large as it fits (object-contain).
+ * The point is measured from the top left corner of the box; y = 0 is at the bottom, as in Blink.
+ */
+export const pixelAt = (
+  z: DisplayMap,
+  point: { left: number; top: number },
+  box: { width: number; height: number }
+): PixelValue | null => {
+  const rows = z.length;
+  const columns = z[0]?.length ?? 0;
+  if (rows === 0 || columns === 0) return null;
+  const size = Math.min(box.width / columns, box.height / rows);
+  const x = Math.floor((point.left - (box.width - columns * size) / 2) / size);
+  const y = rows - 1 - Math.floor((point.top - (box.height - rows * size) / 2) / size);
+  const value = z[y]?.[x];
+  return value === undefined || value === null ? null : { x, y, value };
+};

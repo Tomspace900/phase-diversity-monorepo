@@ -275,7 +275,7 @@ const toSI = (text: string, power: number): number => {
 };
 
 /** "" when the value is left to the core. Reading the text again gives exactly the same value. */
-const toText = (id: FieldId, si: number | null | undefined, units: Units): string => {
+export const toText = (id: FieldId, si: number | null | undefined, units: Units): string => {
   if (si === null || si === undefined) return "";
   const { power } = unitOf(id, units);
   const exact = shift(si.toExponential(), -power);
@@ -449,6 +449,12 @@ export const changeSetup = (
   });
   return { config: next, texts: Object.fromEntries(kept) };
 };
+
+/** Every image at once: the texts typed for them are dropped, even the refused ones */
+export const fillDefocus = ({ config, texts }: SetupEdit, defoc_z: number[]): SetupEdit => ({
+  config: { ...config, defoc_z },
+  texts: Object.fromEntries(Object.entries(texts).filter(([id]) => !id.startsWith("defoc_z."))),
+});
 
 export const toCorrect = (count: number): string => `${plural(count, "value")} to correct`;
 
