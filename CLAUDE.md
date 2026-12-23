@@ -391,7 +391,7 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 ### Configure page (`pages/SetupPage.tsx`, `components/setup/`)
 
 - **Units** (Eric and Thomas Gendron's decision): wavelength in nm, pixel size in µm, defocus in mm, or all in
-  meters. A choice of display (switch in the header, shown when a session is open), global, kept in localStorage (`length_units`),
+  meters. A choice of display ("Units" in the header, shown when a session is open), global, kept in localStorage (`length_units`),
   read with `useSetup().units`; it
   applies to Search too (`lengthText`, `defocusText`). The setup, the favorites, the API and the Python calls
   are **always in SI**. A conversion moves the decimal point in the text (never a multiplication), so that
@@ -443,14 +443,15 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
 - **Visual reference**: `docs/design-system/` (`foundations.html`, `components.html`, and their captures). Look at it
   before any new page or component: it also gives the text sizes and the dimensions. The app is right when they
   differ; update the page and its capture when a token or a component of the kit changes.
-- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours.
+- **Tokens**: `frontend/src/index.css`, light in `:root`, dark in `.dark`, exposed as Tailwind colours. Theme: auto
+  (system, nothing stored), light or dark, `ThemeSwitcher` and the script of `index.html`.
   Violet (`primary`) = an action, the current page, the open run; `success`, `running`, `error` = a
   state, never decoration, always with a word or a number. Text on violet, green and blue is
   `primary-foreground` (black). As text or link colour, use `ring`: `primary` and `success` are
   unreadable on white.
 - **Two line levels**, both 1 px: `border-rule` between panels and big sections, `border-border` inside
   them.
-- Square shapes, no shadow, no gradient (except data scales), **no icon**: a word, or a typographic
+- Square shapes, no shadow, no gradient (except data scales), **no icon** (only the logo, `public/icon.svg`, in the header): a word, or a typographic
   sign (‹ › − +).
 - **Fonts** bundled in `src/fonts.css` (the app runs offline, no font CDN): `font-sans` (default),
   `font-display` (titles, main figures), `font-mono` (values, units, code, logs). They have no Greek

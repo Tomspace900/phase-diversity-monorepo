@@ -43,6 +43,7 @@ export const Header: React.FC = () => {
   return (
     <header className="border-rule bg-background flex h-14 shrink-0 items-stretch border-b text-[14px] leading-[1.4]">
       <h1 className="font-display flex w-[264px] min-w-fit items-center px-4 text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap">
+        <img src="/icon.svg" alt="" className="mr-2.5 size-7" />
         Phase Diversity
       </h1>
 
@@ -74,13 +75,9 @@ export const Header: React.FC = () => {
         })}
       </nav>
 
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-5 px-4">
-        {currentSession && (
-          <span className="text-muted-foreground truncate" title={currentSession.name}>
-            Session: {currentSession.name}
-          </span>
-        )}
+      <div className="flex flex-1 items-center justify-end gap-5 px-4">
         {currentSession && <UnitsSwitcher />}
+        <ThemeSwitcher />
       </div>
 
       <Link
@@ -90,7 +87,6 @@ export const Header: React.FC = () => {
       >
         About
       </Link>
-      <ThemeSwitcher className={itemClass} />
     </header>
   );
 };

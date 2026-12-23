@@ -1,19 +1,55 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { HeaderChoice } from "@/components/HeaderChoice";
 
-/** The initial theme is set before the first paint, by the script in index.html */
-export const ThemeSwitcher: React.FC<{ className?: string }> = ({ className }) => {
-  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
+type Theme = "auto" | "light" | "dark";
 
-  const toggleTheme = () => {
-    const next = !isDark;
-    setIsDark(next);
-    localStorage.setItem("theme", next ? "dark" : "light");
-    document.documentElement.classList.toggle("dark", next);
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+const THEME_KEY = "theme";
+
+/** Nothing stored = auto, as read by the script of index.html before the first paint */
+const storedTheme = (): Theme => {
+  const stored = localStorage.getItem(THEME_KEY);
+  return stored === "light" || stored === "dark" ? stored : "auto";
+};
+
+export const ThemeSwitcher: React.FC = () => {
+  const [theme, setTheme] = useState(storedTheme);
+
+  useEffect(() => {
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () =>
+      document.documentElement.classList.toggle(
+        "dark",
+        theme === "auto" ? system.matches : theme === "dark"
+      );
+    apply();
+    if (theme !== "auto") return;
+    system.addEventListener("change", apply);
+    return () => system.removeEventListener("change", apply);
+  }, [theme]);
+
+  const choose = (next: Theme) => {
+    setTheme(next);
+    try {
+      if (next === "auto") localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Not remembered, that is all
+    }
   };
 
   return (
-    <button type="button" onClick={toggleTheme} className={className}>
-      {isDark ? "Light theme" : "Dark theme"}
-    </button>
+    <HeaderChoice
+      label="Theme"
+      title="Auto: the theme of the system"
+      options={THEMES}
+      value={theme}
+      onChange={choose}
+    />
   );
 };
