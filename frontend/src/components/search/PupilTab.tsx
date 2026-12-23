@@ -31,7 +31,7 @@ export const PupilTab: React.FC<{ run: AnalysisRun }> = ({ run }) => {
         zmin: min,
         zmax: max,
         showscale: false,
-        hovertemplate: "x %{x}, y %{y}<br>%{z:.4f}<extra></extra>",
+        hoverinfo: "none" as const,
       },
     ],
     [z, min, max]
@@ -69,7 +69,15 @@ export const PupilTab: React.FC<{ run: AnalysisRun }> = ({ run }) => {
           </div>
         </div>
       ) : (
-        <PlotArea data={data} layout={layout} label={title} padding={8} className="bg-muted" />
+        <PlotArea
+          data={data}
+          layout={layout}
+          label={title}
+          values={z}
+          valueText={(v) => fixed(v, 4)}
+          padding={8}
+          className="bg-muted"
+        />
       )}
       <div className="border-border shrink-0 border-t">
         <Segmented

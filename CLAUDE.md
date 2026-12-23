@@ -437,6 +437,8 @@ The modules of the `phase-diversity` package contain the phase diversity algorit
   websocket has no job id: another tab running meanwhile mixes its lines in.
 - **Python call** of the ActionBar = what `compute.run_search` really executes; change
   `lib/pythonCall.ts` with it.
+- **Text over a map** (name, state, pixel under the pointer): always `MapTag` of the kit, in the top left corner, one
+  text per line. No Plotly tooltip on a map.
 - **Maps**: `PlotArea` (Plotly: hover, zoom) for the large viewer, `MapCanvas` for the small ones. Both
   only take arrays prepared by `plotUtils` (images of a run: `applyFFTShift`; uploaded images and pupil
   maps: `toDisplay`). Scales are symmetric around 0, with their bounds written; observed and model

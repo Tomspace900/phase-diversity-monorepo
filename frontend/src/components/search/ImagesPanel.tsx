@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useMemo } from "react";
 import { useSetup } from "@/contexts/SetupContext";
 import { defocusText, fieldUnit } from "@/lib/setupFields";
-import { Colorbar } from "@/components/kit";
+import { Colorbar, MapTag } from "@/components/kit";
 import { focusRing, focusRingInset } from "@/components/kit/styles";
 import { compact } from "@/lib/format";
 import { DIVERGING_COLORSCALE, toDisplay } from "@/lib/plotUtils";
@@ -9,20 +9,6 @@ import { differenceBound, greyRange, mapStats, psfDisplay } from "@/lib/runMaps"
 import type { AnalysisRun, OpticalConfig, ParsedImages } from "@/types/session";
 import { cn } from "@/lib/utils";
 import { MapCanvas } from "@/components/maps/MapCanvas";
-
-const Tag: React.FC<{ children: React.ReactNode; className?: string }> = ({
-  children,
-  className,
-}) => (
-  <span
-    className={cn(
-      "bg-image text-image-foreground absolute left-2 px-1.5 py-0.5 font-mono text-[12px] leading-4 whitespace-nowrap",
-      className
-    )}
-  >
-    {children}
-  </span>
-);
 
 const cellClass = cn("relative block cursor-pointer text-left", focusRingInset);
 
@@ -65,7 +51,7 @@ const RunRow: React.FC<{
           contrast={contrast}
           label={`Observed, defocus ${name}`}
         />
-        <Tag className="top-2">{name}</Tag>
+        <MapTag>{name}</MapTag>
       </button>
       <button type="button" {...open} className={cn("bg-image", cellClass)}>
         <MapCanvas
@@ -89,11 +75,9 @@ const RunRow: React.FC<{
           label={`Difference, defocus ${name}`}
         />
         {/* Small cells: only on hover, and in Parameters */}
-        <Tag className="bottom-2 hidden text-[11px] leading-[14px] @min-[132px]:block">
-          rms {compact(rms)}
-          <br />
-          max {compact(peak)}
-        </Tag>
+        <MapTag className="hidden @min-[132px]:block">
+          {`rms ${compact(rms)}\nmax ${compact(peak)}`}
+        </MapTag>
       </button>
     </>
   );
@@ -114,7 +98,7 @@ const RawRow: React.FC<{ image: number[][]; name: string; contrast: number }> = 
             contrast={contrast}
             label={`Observed, ${name}`}
           />
-          <Tag className="top-2">{name}</Tag>
+          <MapTag>{name}</MapTag>
         </div>
         <div className="bg-muted" />
         <div className="bg-muted" />

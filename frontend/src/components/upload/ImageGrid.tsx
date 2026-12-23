@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from "react";
+import { MapTag } from "@/components/kit";
 import { MapCanvas } from "@/components/maps/MapCanvas";
 import { filesOf, sourceText } from "@/lib/dataset";
-import { adu } from "@/lib/format";
+import { adu, pixelText } from "@/lib/format";
 import { toDisplay } from "@/lib/plotUtils";
 import { pixelAt, type PixelValue } from "@/lib/raster";
 import { greyRange } from "@/lib/runMaps";
 import type { ParsedImages } from "@/types/session";
 
-/** Coordinates and value of the pixel under the pointer, as in Blink */
+/** Coordinates and value of the pixel under the pointer */
 const PixelReadout: React.FC<{ z: number[][] }> = ({ z }) => {
   const [pixel, setPixel] = useState<PixelValue | null>(null);
   return (
@@ -19,11 +20,7 @@ const PixelReadout: React.FC<{ z: number[][] }> = ({ z }) => {
       }}
       onPointerLeave={() => setPixel(null)}
     >
-      {pixel && (
-        <span className="bg-image text-image-foreground pointer-events-none absolute bottom-2 left-2 px-1.5 py-0.5 font-mono text-[12px] leading-4 whitespace-nowrap">
-          x {pixel.x}, y {pixel.y}, {adu(pixel.value)} ADU
-        </span>
-      )}
+      {pixel && <MapTag>{pixelText(pixel.x, pixel.y, `${adu(pixel.value)} ADU`)}</MapTag>}
     </div>
   );
 };

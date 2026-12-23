@@ -33,6 +33,20 @@ export const Colorbar: React.FC<ColorbarProps> = ({ label, colorscale, ticks, cl
   </div>
 );
 
+/** What is written over a map, always in its top left corner: one text per line */
+export const MapTag: React.FC<React.HTMLAttributes<HTMLSpanElement>> = ({
+  className,
+  ...props
+}) => (
+  <span
+    className={cn(
+      "bg-image text-image-foreground pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 text-left font-mono text-[12px] leading-4 whitespace-pre",
+      className
+    )}
+    {...props}
+  />
+);
+
 export interface MapFrameProps {
   label?: string;
   /** image: observed or model image, edge to edge on black; map: pupil map, with a margin */
@@ -53,8 +67,8 @@ export const MapFrame: React.FC<MapFrameProps> = ({ label, kind, children, class
   >
     <div className={cn("relative", kind === "image" ? "size-full" : "size-[84%]")}>{children}</div>
     {label && (
-      <figcaption className="bg-image text-image-foreground pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 font-mono text-[12px]">
-        {label}
+      <figcaption>
+        <MapTag>{label}</MapTag>
       </figcaption>
     )}
   </figure>

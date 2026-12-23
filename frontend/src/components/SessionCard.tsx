@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { TextButton } from "@/components/kit";
+import { MapTag, TextButton } from "@/components/kit";
 import { focusRing } from "@/components/kit/styles";
 import { MapCanvas } from "@/components/maps/MapCanvas";
 import { MIN_IMAGES } from "@/lib/dataset";
@@ -28,12 +28,6 @@ const ThumbnailMap: React.FC<{
     />
   );
 };
-
-const Tag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="bg-image text-image-foreground absolute top-2.5 left-2.5 px-1.5 py-0.5 text-[12px]">
-    {children}
-  </span>
-);
 
 const DATE: Intl.DateTimeFormatOptions = {
   day: "numeric",
@@ -99,7 +93,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
                 label="First observed image"
                 className="size-full"
               />
-              <Tag>Observed</Tag>
+              <MapTag>Observed</MapTag>
             </>
           ) : (
             <span className="text-image-foreground">No images</span>
@@ -114,7 +108,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
                 label={`Phase of the last run, scale ±${compact(phase.range[1])} nm`}
                 className="size-[84%]"
               />
-              <Tag>Phase, last run</Tag>
+              <MapTag>Phase, last run</MapTag>
             </>
           ) : runCount > 0 ? (
             "Phase not fitted"

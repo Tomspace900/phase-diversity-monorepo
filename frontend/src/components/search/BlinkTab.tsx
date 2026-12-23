@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSetup } from "@/contexts/SetupContext";
 import { defocusText, fieldUnit } from "@/lib/setupFields";
 import { Segmented } from "@/components/kit";
+import { adu } from "@/lib/format";
 import { createBasicSquareLayout } from "@/lib/plotUtils";
 import { applyContrast } from "@/lib/raster";
 import { greyRange, psfDisplay } from "@/lib/runMaps";
@@ -39,20 +40,20 @@ export const BlinkTab: React.FC<{
     const level = background[index] ?? 0;
     const pair = [origin_images[index], model_images[index]];
     const [low, high] = greyRange(pair, level);
-    return pair.map((image, i) => {
+    return pair.map((image) => {
       const values = psfDisplay(image, level);
-      return [
+      const data = [
         {
           z: values.map((row) => row.map((v) => applyContrast(v, contrast))),
-          customdata: values,
           type: "heatmap" as const,
           colorscale: "Greys",
           zmin: applyContrast(low, contrast),
           zmax: applyContrast(high, contrast),
           showscale: false,
-          hovertemplate: `x %{x}, y %{y}<br>%{customdata:.1f} ADU<extra>${i ? "Model" : "Observed"}</extra>`,
+          hoverinfo: "none" as const,
         },
       ];
+      return { values, data };
     });
   }, [origin_images, model_images, background, index, contrast]);
 
@@ -61,20 +62,19 @@ export const BlinkTab: React.FC<{
     [run.id, index]
   );
   const shown = showsModel ? "model" : "observed";
+  const { values, data } = showsModel ? model : observed;
 
   return (
     <>
-      <div className="relative flex min-h-0 flex-1">
-        <PlotArea
-          data={showsModel ? model : observed}
-          layout={layout}
-          label={`${showsModel ? "Model" : "Observed"} image, defocus ${defocusText(defoc_z[index], units)} ${unit}`}
-          className="bg-image"
-        />
-        <span className="bg-image text-image-foreground pointer-events-none absolute top-3 left-3 px-2.5 py-1 font-mono text-[14px]">
-          {showsModel ? "Model" : "Observed"}
-        </span>
-      </div>
+      <PlotArea
+        data={data}
+        values={values}
+        valueText={(v) => `${adu(v)} ADU`}
+        tag={showsModel ? "Model" : "Observed"}
+        layout={layout}
+        label={`${showsModel ? "Model" : "Observed"} image, defocus ${defocusText(defoc_z[index], units)} ${unit}`}
+        className="bg-image"
+      />
       <div className="border-border flex shrink-0 border-t">
         <Segmented
           label="Image shown"
