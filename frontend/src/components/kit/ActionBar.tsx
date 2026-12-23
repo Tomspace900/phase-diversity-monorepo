@@ -37,6 +37,8 @@ export interface ActionBarProps {
   logHeight: number;
   onLogHeightChange: (height: number) => void;
   defaultLogHeight?: number;
+  /** The whole bar, log included */
+  barRef?: React.Ref<HTMLElement>;
   /** Scrolling element of the log */
   logRef?: React.Ref<HTMLDivElement>;
   /** 65 px, 92 for a call on several lines */
@@ -57,6 +59,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   logHeight,
   onLogHeightChange,
   defaultLogHeight = 235,
+  barRef,
   logRef,
   barHeight = 65,
   actionWidth = 264,
@@ -97,6 +100,7 @@ export const ActionBar: React.FC<ActionBarProps> = ({
 
   return (
     <section
+      ref={barRef}
       aria-label="Action and log"
       className="bg-terminal text-terminal-foreground relative shrink-0 font-sans text-[13px] leading-[19px] shadow-[0_-1px_0_var(--rule)]"
     >

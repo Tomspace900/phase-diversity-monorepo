@@ -18,7 +18,7 @@ import { MIN_PAGE_WIDTH, usePanelSizes } from "@/hooks/usePanelSizes";
 import { hasPupilChanged } from "@/lib/configUtils";
 import { basisSizeOf, checkNewRun, type PixelCounter } from "@/lib/newRun";
 import { searchCall } from "@/lib/pythonCall";
-import { checkStart } from "@/lib/runStart";
+import { checkStart, startNotice } from "@/lib/runStart";
 import { buildRunNodes } from "@/lib/runUtils";
 import { DEFAULT_SIZES, fitSizes, MIN_SIZES } from "@/lib/searchLayout";
 import type { ParsedImages, Session } from "@/types/session";
@@ -91,9 +91,12 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
       }),
     [form, startNode, config, previewInfo, previewIsCurrent, pixels]
   );
-  const startCheck = useMemo(
-    () => (startNode && config ? checkStart(runs, startNode.run, config) : null),
-    [runs, startNode, config]
+  const notice = useMemo(
+    () =>
+      startNode && config
+        ? startNotice(checkStart(startNode, config), startNode.runNumber, runNumber)
+        : null,
+    [startNode, config, runNumber]
   );
 
   const flags = isRunning ? running.flags : check.flags;
@@ -211,11 +214,9 @@ const Search: React.FC<{ session: Session; images: ParsedImages }> = ({ session,
         <div className="flex min-h-0 flex-1">
           <div style={{ width: sizes.left }} className="relative flex shrink-0 flex-col">
             <NewRunPanel
-              nodes={nodes}
               start={startNode}
-              openId={openId}
-              startCheck={startCheck}
-              onOpen={openRunById}
+              notice={notice}
+              onStartFromSetup={() => openRunById(null)}
               form={form}
               onFormChange={updateForm}
               check={check}

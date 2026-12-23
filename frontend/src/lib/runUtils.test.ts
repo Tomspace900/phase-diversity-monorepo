@@ -13,7 +13,6 @@ describe("buildRunNodes", () => {
     ]);
     expect(nodes.map((n) => n.runNumber)).toEqual([1, 2, 3, 4, 5]);
     expect(nodes.map((n) => n.status)).toEqual([null, null, "improved", "neutral", "degraded"]);
-    expect(nodes.map((n) => n.depth)).toEqual([0, 0, 1, 2, 1]);
     expect(nodes[3].parent?.runNumber).toBe(3);
     expect(nodes[2].chi2DeltaPct).toBeCloseTo(-50);
   });

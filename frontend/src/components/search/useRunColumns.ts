@@ -14,8 +14,6 @@ export interface RunColumns {
   onBoardScroll: () => void;
   /** Index of the leftmost visible run */
   first: number;
-  lastFirst: number;
-  scrollTo: (first: number) => void;
   /** Bring a run into view if it is hidden */
   reveal: (index: number) => void;
 }
@@ -94,8 +92,6 @@ export const useRunColumns = (count: number, columnWidth: number): RunColumns =>
     onBandScroll,
     onBoardScroll,
     first,
-    lastFirst,
-    scrollTo,
     reveal,
   };
 };

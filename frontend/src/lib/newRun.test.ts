@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateDefaultConfig, type ConfigInfo } from "../types/session";
 import { makeRun } from "./__fixtures__/runs";
-import {
-  basisSizeOf,
-  checkNewRun,
-  DEFAULT_FORM,
-  INITIAL_START,
-  presetOf,
-  type NewRunForm,
-} from "./newRun";
+import { basisSizeOf, checkNewRun, DEFAULT_FORM, INITIAL_START, type NewRunForm } from "./newRun";
 
 const config = generateDefaultConfig(2);
 const pixels = { max: 5000, total: 1000, above: (limit: number) => (limit < 5000 ? 100 : 0) };
@@ -100,12 +93,6 @@ describe("tolerance, saturation, flags", () => {
     ];
     expect(check({ fitted }).notes.flags).toBeUndefined();
     expect(check({ fitted, estimateSnr: true }).notes.flags).toBeDefined();
-  });
-
-  it("recognises the presets whatever the order", () => {
-    expect(presetOf(["amplitude_flag", "phase_flag", "optax_flag"])).toBe("Basic");
-    expect(presetOf(["phase_flag"])).toBe("Phase only");
-    expect(presetOf([])).toBeNull();
   });
 });
 

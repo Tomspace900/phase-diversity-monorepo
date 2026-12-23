@@ -1,99 +1,19 @@
-import React, { useState } from "react";
-import { Checkbox, Field, PanelHeader, SelectField, TextButton } from "@/components/kit";
-import { focusRingInset } from "@/components/kit/styles";
-import {
-  FIT_FLAGS,
-  INITIAL_START,
-  PRESETS,
-  presetOf,
-  type NewRunCheck,
-  type NewRunForm,
-} from "@/lib/newRun";
+import React from "react";
+import { Checkbox, Field, PanelHeader, TextButton } from "@/components/kit";
+import { FIT_FLAGS, INITIAL_START, type NewRunCheck, type NewRunForm } from "@/lib/newRun";
 import { runWfeNm } from "@/lib/runMetrics";
-import type { StartCheck } from "@/lib/runStart";
-import { flattenRunTree, type RunNode } from "@/lib/runUtils";
-import { cn } from "@/lib/utils";
-
-const wfeText = (node: RunNode): string => {
-  const wfe = runWfeNm(node.run);
-  return wfe === null ? "—" : wfe.toFixed(1);
-};
-
-const rootOf = (node: RunNode): RunNode => (node.parent ? rootOf(node.parent) : node);
-
-const TreeLine: React.FC<{
-  name: string;
-  value: string;
-  depth: number;
-  isOpen: boolean;
-  onOpen: () => void;
-}> = ({ name, value, depth, isOpen, onOpen }) => (
-  <button
-    type="button"
-    aria-pressed={isOpen}
-    onClick={onOpen}
-    style={{ paddingLeft: 16 + Math.min(depth, 9) * 14 }}
-    className={cn(
-      "flex h-6 w-full cursor-pointer items-center justify-between gap-2 pr-4 text-left text-[13px] whitespace-nowrap",
-      focusRingInset,
-      isOpen
-        ? "bg-primary text-primary-foreground focus-visible:outline-primary-foreground font-semibold"
-        : "hover:bg-muted"
-    )}
-  >
-    <span>{name}</span>
-    <span className={cn("font-mono text-[12px] font-normal", !isOpen && "text-muted-foreground")}>
-      {value}
-    </span>
-  </button>
-);
+import type { RunNode } from "@/lib/runUtils";
 
 const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p className="text-muted-foreground pt-0.5 pb-1.5 text-[12px] leading-[17px]">{children}</p>
 );
 
-/** What starting from this run does to the values typed in Configure */
-const StartNotice: React.FC<{
-  check: StartCheck;
-  runNumber: number;
-  nextNumber: number;
-  onStartFromSetup: () => void;
-}> = ({ check, runNumber, nextNumber, onStartFromSetup }) => {
-  const { replaced, basis } = check;
-  const lines: string[] = [];
-  if (basis.length > 0)
-    lines.push(
-      `Setup changed since run ${runNumber}: ${basis.join(", ")}. Its modes belong to another basis: run ${nextNumber} cannot start from it.`
-    );
-  if (replaced.length > 0)
-    lines.push(
-      `Not used from Configure: ${replaced.join(", ")}. Run ${nextNumber} starts with the values of run ${runNumber}.`
-    );
-  if (lines.length === 0) return null;
-
-  return (
-    <div role="status" className="border-error mt-2.5 border-l-2 pl-2.5 text-[12px] leading-[17px]">
-      {lines.map((line) => (
-        <p key={line} className="mb-1.5">
-          {line}
-        </p>
-      ))}
-      <TextButton onClick={onStartFromSetup} className="text-[12px]">
-        Start from the initial setup
-      </TextButton>
-    </div>
-  );
-};
-
 interface NewRunPanelProps {
-  nodes: RunNode[];
   /** Run it starts from, null = initial setup */
   start: RunNode | null;
-  /** Displayed run: the start, except while a run is computed. null = initial setup */
-  openId: string | null;
-  startCheck: StartCheck | null;
-  /** null = initial setup */
-  onOpen: (id: string | null) => void;
+  /** What starting from this run does to the values typed in Configure */
+  notice: string | null;
+  onStartFromSetup: () => void;
   form: NewRunForm;
   onFormChange: (change: (form: NewRunForm) => NewRunForm) => void;
   check: NewRunCheck;
@@ -102,19 +22,16 @@ interface NewRunPanelProps {
 }
 
 export const NewRunPanel: React.FC<NewRunPanelProps> = ({
-  nodes,
   start,
-  openId,
-  startCheck,
-  onOpen,
+  notice,
+  onStartFromSetup,
   form,
   onFormChange,
   check,
   runNumber,
   isRunning,
 }) => {
-  const [treeOpen, setTreeOpen] = useState(false);
-  const preset = presetOf(form.fitted);
+  const wfe = start && runWfeNm(start.run);
   const startKey = start?.run.id ?? INITIAL_START;
   const { errors, notes } = check;
 
@@ -134,69 +51,28 @@ export const NewRunPanel: React.FC<NewRunPanelProps> = ({
             {start ? `Run ${start.runNumber}` : "Initial setup"}
           </strong>
           <span className="font-mono text-[12px]">
-            {!start
-              ? "zero phase"
-              : runWfeNm(start.run) === null
-                ? "phase not fitted"
-                : `${wfeText(start)} nm rms`}
+            {!start ? "zero phase" : wfe === null ? "phase not fitted" : `${wfe.toFixed(1)} nm rms`}
           </span>
         </div>
-        {nodes.length > 0 && (
-          <TextButton
-            aria-expanded={treeOpen}
-            onClick={() => setTreeOpen(!treeOpen)}
-            className="pt-1 text-[12px]"
-          >
-            {treeOpen ? "Hide run tree" : "Choose in run tree"}
-          </TextButton>
-        )}
-        {treeOpen && nodes.length > 0 && (
-          <div role="group" aria-label="Runs" className="-mx-4 mt-2">
-            <TreeLine
-              name="Initial setup"
-              value="nm rms"
-              depth={0}
-              isOpen={openId === null}
-              onOpen={() => onOpen(null)}
-            />
-            {flattenRunTree(nodes).map((node) => (
-              <TreeLine
-                key={node.run.id}
-                name={`Run ${node.runNumber}${node.origin === "deleted" ? ", parent deleted" : ""}`}
-                value={wfeText(node)}
-                depth={node.depth + (rootOf(node).origin === "deleted" ? 0 : 1)}
-                isOpen={node.run.id === openId}
-                onOpen={() => onOpen(node.run.id)}
-              />
-            ))}
-          </div>
-        )}
-        {start && startCheck && !isRunning && (
-          <StartNotice
-            check={startCheck}
-            runNumber={start.runNumber}
-            nextNumber={runNumber}
-            onStartFromSetup={() => onOpen(null)}
-          />
+        {start && !isRunning && (
+          <>
+            {notice && (
+              <p
+                role="status"
+                className="border-error mt-1.5 mb-2 border-l-2 pl-2.5 text-[12px] leading-[17px]"
+              >
+                {notice}
+              </p>
+            )}
+            <TextButton onClick={onStartFromSetup} className="text-[12px]">
+              Start from the initial setup
+            </TextButton>
+          </>
         )}
       </div>
 
       <PanelHeader title="Fitted parameters" />
       <div className="shrink-0 px-4 pb-2">
-        <SelectField
-          label="Preset"
-          value={preset ?? ""}
-          options={[
-            ...(preset ? [] : [{ value: "", label: "Custom" }]),
-            ...PRESETS.map((p) => ({ value: p.name, label: p.name })),
-          ]}
-          onChange={(name) => {
-            const chosen = PRESETS.find((p) => p.name === name);
-            if (chosen) onFormChange((f) => ({ ...f, fitted: chosen.fitted }));
-          }}
-          disabled={isRunning}
-          className="mb-1 min-h-7"
-        />
         {FIT_FLAGS.map(({ key, label }) => (
           <Checkbox
             key={key}

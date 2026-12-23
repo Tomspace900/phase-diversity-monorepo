@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeRun } from "./__fixtures__/runs";
 import { laneLabels, layoutLanes } from "./runLanes";
-import { buildRunNodes, flattenRunTree, originText } from "./runUtils";
+import { buildRunNodes, originText } from "./runUtils";
 
 /** parents[i] = number of the parent of run i + 1, 0 = initial setup, −1 = deleted run */
 const nodesOf = (parents: number[]) =>
@@ -84,13 +84,5 @@ describe("laneLabels", () => {
       [1, "initial"],
     ]);
     expect(at(4)).toEqual([[0, 3]]);
-  });
-});
-
-describe("flattenRunTree", () => {
-  it("keeps every run under its parent", () => {
-    expect(flattenRunTree(nodesOf([0, 1, 2, 0, 3, 5])).map((n) => n.runNumber)).toEqual([
-      1, 2, 3, 5, 6, 4,
-    ]);
   });
 });

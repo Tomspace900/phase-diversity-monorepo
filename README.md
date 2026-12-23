@@ -56,7 +56,7 @@ Sessions are kept by your browser, for this address (same browser, same port).
   over the pupil in **nm rms** (weighted by the pupil illumination, the definition of the
   total RMS values; sign = sign of the coefficient), next to the raw basis coefficient.
 - **The opened run is the start of the next one**: its coefficients and fitted values are
-  re-injected (choose "Initial setup" in the run tree to start again from zero phase). It is
+  re-injected ("Start from the initial setup" starts again from zero phase). It is
   refused (with an explanation) when the modal basis changed since that run (basis type, Jmax,
   pupil, wavelength, f-ratio, pixel size or computation size), and for runs computed
   before reproducible bases existed: start again from the initial setup.

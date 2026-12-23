@@ -12,13 +12,16 @@ const PERIOD_MS = 500;
 
 const prefersStill = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Alternates the observed and the model image, with one grey scale. Never starts by itself. */
+/**
+ * Alternates the observed and the model image, with one grey scale. Starts by itself, except with
+ * reduced motion: one change per click then.
+ */
 export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run, contrast }) => {
   const { origin_images, model_images, background, defoc_z } = run.response.results;
   const { units } = useSetup();
   const unit = fieldUnit("defoc_z.0", units);
   const [index, setIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(() => !prefersStill());
   const [showsModel, setShowsModel] = useState(false);
 
   useEffect(() => {
@@ -88,12 +91,11 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
           options={[
             {
               value: "play",
-              label: isPlaying ? "Stop" : prefersStill() ? "Switch" : "Blink, 500 ms",
+              label: isPlaying ? "Pause" : prefersStill() ? "Switch" : "Play",
             },
           ]}
-          value={isPlaying ? "play" : ("" as "play")}
+          value={"" as "play"}
           onChange={() => {
-            // Reduced motion: one change per click
             if (!isPlaying && prefersStill()) setShowsModel(!showsModel);
             else setIsPlaying(!isPlaying);
           }}

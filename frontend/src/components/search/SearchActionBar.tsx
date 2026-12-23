@@ -1,7 +1,14 @@
-import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { ActionBar, PythonCall, StatusTag } from "@/components/kit";
 import { useLogs } from "@/contexts/LogsContext";
 import type { Outcome } from "@/contexts/SearchContext";
+import { useOutsideClick } from "@/hooks/useOutsideClick";
 import type { SearchCall } from "@/lib/pythonCall";
 import type { RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
@@ -84,7 +91,10 @@ export const SearchActionBar: React.FC<SearchActionBarProps> = ({
 }) => {
   const { capture } = useLogs();
   const live = useSyncExternalStore(capture.subscribe, capture.getLines);
+  const barRef = useRef<HTMLElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const closeLog = useCallback(() => onLogOpenChange(false), [onLogOpenChange]);
+  useOutsideClick(barRef, logOpen, closeLog);
   const followsEnd = useRef(true);
   const wasRunning = useRef(isRunning);
 
@@ -186,6 +196,7 @@ export const SearchActionBar: React.FC<SearchActionBarProps> = ({
           <LogTitle color="bg-terminal-muted" title="No run selected" />
         )
       }
+      barRef={barRef}
       logRef={logRef}
       logOpen={logOpen}
       onLogOpenChange={onLogOpenChange}

@@ -11,7 +11,6 @@ export interface RunNode {
   children: RunNode[]; // chronological
   parent: RunNode | null;
   origin: RunOrigin;
-  depth: number;
   runNumber: number; // 1-based, chronological (order of session.runs)
   chi2DeltaPct: number | null; // % change of the reduced χ² vs the parent run (same weighting only)
   status: RunStatus | null; // from chi2DeltaPct, null for root runs and non-comparable runs
@@ -35,7 +34,6 @@ export function buildRunNodes(runs: AnalysisRun[]): RunNode[] {
       children: [],
       parent: null,
       origin: run.parent_run_id ? "deleted" : "initial",
-      depth: 0,
       runNumber: index + 1,
       chi2DeltaPct: null,
       status: null,
@@ -59,19 +57,7 @@ export function buildRunNodes(runs: AnalysisRun[]): RunNode[] {
     }
   }
 
-  // Depths once all links exist (independent of the order of session.runs)
-  const setDepth = (node: RunNode, depth: number) => {
-    node.depth = depth;
-    node.children.forEach((child) => setDepth(child, depth + 1));
-  };
-  nodes.filter((node) => !node.parent).forEach((root) => setDepth(root, 0));
   return nodes;
-}
-
-/** Depth first: a run is always right under its parent */
-export function flattenRunTree(nodes: RunNode[]): RunNode[] {
-  const visit = (node: RunNode): RunNode[] => [node, ...node.children.flatMap(visit)];
-  return nodes.filter((node) => !node.parent).flatMap(visit);
 }
 
 /** "from run 3", "from initial setup", "parent deleted" */

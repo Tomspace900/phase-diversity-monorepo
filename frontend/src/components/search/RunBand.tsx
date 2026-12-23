@@ -2,14 +2,14 @@ import React from "react";
 import { useSetup } from "@/contexts/SetupContext";
 import { lengthText } from "@/lib/setupFields";
 import { Segmented } from "@/components/kit";
-import { focusRing, focusRingInset } from "@/components/kit/styles";
+import { focusRingInset } from "@/components/kit/styles";
 import { chi2Text, compact, plural } from "@/lib/format";
 import { CHI2_TOOLTIP, runChi2, runWfeNm } from "@/lib/runMetrics";
 import { originText, type RunNode } from "@/lib/runUtils";
 import { cn } from "@/lib/utils";
 import type { OpticalConfig, ParsedImages } from "@/types/session";
 import { Chi2Tag } from "./Chi2Tag";
-import { VISIBLE_RUNS, type RunColumns } from "./useRunColumns";
+import type { RunColumns } from "./useRunColumns";
 
 export type SearchView = "detail" | "compare" | "tree";
 
@@ -35,7 +35,7 @@ const RunCell: React.FC<{
       onClick={() => onOpen(node.run.id)}
       style={{ width }}
       className={cn(
-        "border-border flex shrink-0 cursor-pointer flex-col justify-between border-l px-4 py-3 text-left first:border-l-0 last:border-r",
+        "border-border flex shrink-0 cursor-pointer flex-col justify-between border-l px-4 py-2 text-left first:border-l-0 last:border-r",
         focusRingInset,
         isOpen
           ? "bg-primary text-primary-foreground focus-visible:outline-primary-foreground"
@@ -82,17 +82,6 @@ interface RunBandProps {
   columns: RunColumns;
 }
 
-const rangeText = (first: number, count: number): string => {
-  if (count === 0) return "No run yet";
-  if (count === 1) return "Run 1 of 1";
-  return `Runs ${first + 1}–${Math.min(first + VISIBLE_RUNS, count)} of ${count}`;
-};
-
-const pagerClass = cn(
-  "hover:bg-muted disabled:text-disabled h-6 w-7 cursor-pointer text-[18px] leading-5 disabled:cursor-default disabled:hover:bg-transparent",
-  focusRing
-);
-
 export const RunBand: React.FC<RunBandProps> = ({
   images,
   config,
@@ -106,12 +95,11 @@ export const RunBand: React.FC<RunBandProps> = ({
   columns,
 }) => {
   const { units } = useSetup();
-  const { first, lastFirst, scrollTo, bandRef, onBandScroll } = columns;
   const files = [...new Set(images.image_info.map((info) => info.source_file))];
   const [count, width, height] = images.stats.shape;
 
   return (
-    <section aria-label="Runs" className="border-rule flex h-[140px] shrink-0 border-b">
+    <section aria-label="Runs" className="border-rule flex h-[112px] shrink-0 border-b">
       <div style={{ width: leftWidth }} className="border-rule flex shrink-0 flex-col border-r">
         <div className="min-h-0 flex-1 px-4 pt-[11px]">
           <p className="flex gap-1 text-[14px] leading-5 font-semibold" title={files.join("\n")}>
@@ -128,27 +116,6 @@ export const RunBand: React.FC<RunBandProps> = ({
               : "setup not configured"}
           </p>
         </div>
-        <div className="flex items-center pr-2 pb-1 pl-4 text-[12px]">
-          <span className="flex-1">{rangeText(first, nodes.length)}</span>
-          <button
-            type="button"
-            aria-label="Earlier runs"
-            disabled={first <= 0}
-            onClick={() => scrollTo(first - 1)}
-            className={pagerClass}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            aria-label="Later runs"
-            disabled={first >= lastFirst}
-            onClick={() => scrollTo(first + 1)}
-            className={pagerClass}
-          >
-            ›
-          </button>
-        </div>
         <div className="border-border border-t">
           <Segmented
             label="View"
@@ -161,9 +128,9 @@ export const RunBand: React.FC<RunBandProps> = ({
       </div>
 
       <div
-        ref={bandRef}
-        onScroll={onBandScroll}
-        className="flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-hidden"
+        ref={columns.bandRef}
+        onScroll={columns.onBandScroll}
+        className="flex min-w-0 flex-1 [scrollbar-width:thin] overflow-x-auto overflow-y-hidden"
       >
         {nodes.map((node) => (
           <RunCell

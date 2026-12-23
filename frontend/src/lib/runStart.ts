@@ -1,5 +1,6 @@
 /** Start of a run: from the initial setup, or from the result of a previous run */
 import type { AnalysisRun, OpticalConfig } from "../types/session";
+import type { RunNode } from "./runUtils";
 
 /** The setup, started from the result of a run instead of its own initial values */
 export const seedFromRun = (config: OpticalConfig, run: AnalysisRun): OpticalConfig => {
@@ -86,15 +87,7 @@ export const setupChanges = (parent: AnalysisRun, run: AnalysisRun): string[] =>
   );
 
 /** First known run of the chain: the others ignored the defocus, illumination and object size typed */
-const firstOfChain = (runs: AnalysisRun[], run: AnalysisRun): AnalysisRun => {
-  let first = run;
-  for (;;) {
-    const parentId = first.parent_run_id;
-    const parent = parentId ? runs.find((r) => r.id === parentId) : undefined;
-    if (!parent) return first;
-    first = parent;
-  }
-};
+const firstOfChain = (node: RunNode): RunNode => (node.parent ? firstOfChain(node.parent) : node);
 
 /**
  * Values the chain really started from. If the first run had a parent, deleted since, they are the
@@ -113,30 +106,60 @@ const startValues = ({ config }: AnalysisRun): OpticalConfig =>
 export interface StartCheck {
   /** Values typed in Configure that the run would replace by its own */
   replaced: string[];
+  /** Number of the run made with the previous typed values: the first of the chain */
+  replacedSince: number;
+  /** Fitted focal scale of the run, when it applies to the defocus that is kept */
+  focscale: number | null;
   /** Changes that put the modes of the run in another basis: the backend refuses such a start */
   basis: string[];
 }
 
-/** What starting from `run` means with the current setup */
-export const checkStart = (
-  runs: AnalysisRun[],
-  run: AnalysisRun,
-  config: OpticalConfig
-): StartCheck => {
+/** What starting from this run means with the current setup */
+export const checkStart = (node: RunNode, config: OpticalConfig): StartCheck => {
+  const { run } = node;
   const { config_info, results } = run.response;
   // N empty = size of the data format
   const size = (c: OpticalConfig) => c.N ?? parseInt(config_info.data_format, 10);
   const basisKeys = changedKeys(run.config, config, BASIS_KEYS).filter(
     (key) => key !== "N" || size(run.config) !== size(config)
   );
-  const replaced = changedKeys(startValues(firstOfChain(runs, run)), config, REPLACED_KEYS);
+  const first = firstOfChain(node);
+  const replaced = changedKeys(startValues(first.run), config, REPLACED_KEYS);
 
   return {
-    replaced: replaced.map((key) =>
-      key === "defoc_z" && results.focscale !== 1
-        ? `defocus (and its scale, ${results.focscale.toFixed(3)})`
-        : SETUP_LABELS[key]
-    ),
+    replaced: labels(replaced),
+    replacedSince: first.runNumber,
+    focscale: replaced.includes("defoc_z") && results.focscale !== 1 ? results.focscale : null,
     basis: labels(basisKeys),
   };
+};
+
+/** "Defocus, illumination and object size" */
+const sentenceList = (names: string[]): string => {
+  const text =
+    names.length < 2
+      ? names.join("")
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** Said before the run. The other settings changed in Configure are used: nothing to say. */
+export const startNotice = (
+  { replaced, replacedSince, focscale, basis }: StartCheck,
+  runNumber: number,
+  nextNumber: number
+): string | null => {
+  if (basis.length > 0)
+    return (
+      `${sentenceList(basis)} changed in Configure since run ${runNumber}. ` +
+      `The modes are no longer the same: run ${nextNumber} cannot start from run ${runNumber}.`
+    );
+  if (replaced.length > 0)
+    return (
+      `${sentenceList(replaced)} changed in Configure since run ${replacedSince}. ` +
+      `Run ${nextNumber} starts with the values of run ${runNumber}` +
+      (focscale === null ? "" : ` (focal scale ${focscale.toFixed(3)} included)`) +
+      ", not the new ones."
+    );
+  return null;
 };

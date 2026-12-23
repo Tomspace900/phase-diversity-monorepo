@@ -24,15 +24,6 @@ export const FIT_FLAGS: { key: FitFlag; label: string; short: string }[] = [
   { key: "objsize_flag", label: "Object size", short: "object size" },
 ];
 
-const BASIC: FitFlag[] = ["phase_flag", "optax_flag", "amplitude_flag"];
-
-export const PRESETS: { name: string; fitted: FitFlag[] }[] = [
-  { name: "Basic", fitted: BASIC },
-  { name: "Full", fitted: FIT_FLAGS.map((f) => f.key) },
-  { name: "Phase only", fitted: ["phase_flag"] },
-  { name: "Illumination", fitted: [...BASIC, "illum_flag"] },
-];
-
 export interface NewRunForm {
   fitted: FitFlag[];
   estimateSnr: boolean;
@@ -45,17 +36,12 @@ export interface NewRunForm {
 export const INITIAL_START = "initial";
 
 export const DEFAULT_FORM: NewRunForm = {
-  fitted: BASIC,
+  fitted: ["phase_flag", "optax_flag", "amplitude_flag"],
   estimateSnr: false,
   tolerance: "1e-5",
   saturation: "",
   modes: {},
 };
-
-export const presetOf = (fitted: FitFlag[]): string | null =>
-  PRESETS.find(
-    (p) => p.fitted.length === fitted.length && p.fitted.every((f) => fitted.includes(f))
-  )?.name ?? null;
 
 /** Modes fitted when no number is given: the core's default (10), or the whole basis if smaller */
 const defaultModes = (basisSize?: number): number => Math.min(10, basisSize ?? 10);

@@ -113,6 +113,8 @@ export const SearchProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           collectLog: capture.finish,
         });
         patch(launch.sessionId, () => ({ openRun: { kind: "run", id: run.id } }));
+        // Without a result it stays open: it holds the message
+        setLogOpen(false);
       } catch (error) {
         const log = await capture.finish();
         patch(launch.sessionId, () => ({

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { generateDefaultConfig } from "../types/session";
+import { generateDefaultConfig, type AnalysisRun, type OpticalConfig } from "../types/session";
 import { makeRun } from "./__fixtures__/runs";
-import { checkStart, seedFromRun, setupChanges } from "./runStart";
+import { checkStart, seedFromRun, setupChanges, startNotice } from "./runStart";
+import { buildRunNodes } from "./runUtils";
 
 const config = generateDefaultConfig(2);
 
@@ -25,50 +26,71 @@ describe("seedFromRun", () => {
   });
 });
 
-describe("checkStart", () => {
-  const nothing = { replaced: [], basis: [] };
+/** The node of the last run */
+const nodeOf = (...runs: AnalysisRun[]) => buildRunNodes(runs)[runs.length - 1];
 
+/** Said about a new run started from the last one */
+const noticeOf = (config: OpticalConfig, ...runs: AnalysisRun[]) => {
+  const node = nodeOf(...runs);
+  return startNotice(checkStart(node, config), node.runNumber, runs.length + 1);
+};
+
+describe("start from a run with the current setup", () => {
   it("says nothing when only the fit changed the values", () => {
     const run = makeRun("a", { defocus: [-0.0112, 0.01], focscale: 0.97 });
-    expect(checkStart([run], run, config)).toEqual(nothing);
+    expect(checkStart(nodeOf(run), config)).toMatchObject({ replaced: [], basis: [] });
+    expect(noticeOf(config, run)).toBeNull();
+  });
+
+  it("says nothing of the other settings: the new ones are used", () => {
+    expect(noticeOf({ ...config, xc: 60, object_shape: "airy" }, makeRun("a"))).toBeNull();
   });
 
   it("names the typed values that the run replaces", () => {
-    const run = makeRun("a");
     const typed = { ...config, defoc_z: [-0.02, 0.02], object_fwhm_pix: 1 };
-    expect(checkStart([run], run, typed).replaced).toEqual(["defocus", "object size"]);
-    const scaled = makeRun("a", { focscale: 0.982 });
-    expect(checkStart([scaled], scaled, { ...config, defoc_z: [0, 0.01] }).replaced).toEqual([
-      "defocus (and its scale, 0.982)",
-    ]);
+    expect(noticeOf(typed, makeRun("a"))).toBe(
+      "Defocus and object size changed in Configure since run 1. " +
+        "Run 2 starts with the values of run 1, not the new ones."
+    );
   });
 
-  it("still says it after a run that ignored the typed value", () => {
+  it("gives the fitted focal scale apart: it was not typed", () => {
+    const scaled = makeRun("a", { focscale: 0.982 });
+    expect(noticeOf({ ...config, defoc_z: [0, 0.01] }, scaled)).toBe(
+      "Defocus changed in Configure since run 1. " +
+        "Run 2 starts with the values of run 1 (focal scale 0.982 included), not the new ones."
+    );
+    expect(checkStart(nodeOf(scaled), { ...config, object_fwhm_pix: 1 }).focscale).toBeNull();
+  });
+
+  it("dates the change from the first run of the chain: the next ones ignored the typed value", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02] };
-    const first = makeRun("a");
-    const second = makeRun("b", { parent: "a", config: typed });
-    expect(checkStart([first, second], second, typed).replaced).toEqual(["defocus"]);
+    const runs = [makeRun("a"), makeRun("b", { parent: "a", config: typed })];
+    expect(noticeOf(typed, ...runs)).toBe(
+      "Defocus changed in Configure since run 1. " +
+        "Run 3 starts with the values of run 2, not the new ones."
+    );
   });
 
   it("still says it once the first run is deleted", () => {
     const typed = { ...config, defoc_z: [-0.02, 0.02] };
     const second = makeRun("b", { parent: "gone", config: seedFromRun(typed, makeRun("a")) });
-    expect(checkStart([second], second, typed).replaced).toEqual(["defocus"]);
-    expect(checkStart([second], second, config).replaced).toEqual([]);
+    expect(checkStart(nodeOf(second), typed).replaced).toEqual(["defocus"]);
+    expect(checkStart(nodeOf(second), config).replaced).toEqual([]);
   });
 
-  it("names the changes of the modal basis", () => {
-    const run = makeRun("a");
-    expect(checkStart([run], run, { ...config, obscuration: 0.3, Jmax: 80 }).basis).toEqual([
-      "Jmax",
-      "obscuration",
-    ]);
+  it("says only that the start is impossible when the modes changed", () => {
+    const typed = { ...config, obscuration: 0.3, Jmax: 80, defoc_z: [0, 0.01] };
+    expect(noticeOf(typed, makeRun("a"))).toBe(
+      "Jmax and obscuration changed in Configure since run 1. " +
+        "The modes are no longer the same: run 2 cannot start from run 1."
+    );
   });
 
   it("does not confuse an empty computation size with a changed one", () => {
-    const run = makeRun("a");
-    expect(checkStart([run], run, { ...config, N: 128 }).basis).toEqual([]);
-    expect(checkStart([run], run, { ...config, N: 256 }).basis).toEqual(["computation size"]);
+    const node = nodeOf(makeRun("a"));
+    expect(checkStart(node, { ...config, N: 128 }).basis).toEqual([]);
+    expect(checkStart(node, { ...config, N: 256 }).basis).toEqual(["computation size"]);
   });
 });
 
