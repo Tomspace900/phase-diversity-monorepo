@@ -343,23 +343,19 @@ def source_name(filename: str, hdu_index: Optional[int]) -> str:
 
 async def load_flexible_image_collection(
     files: List[UploadFile],
-) -> Tuple[List[np.ndarray], List[Dict[str, Any]], Optional[str]]:
+) -> Tuple[List[np.ndarray], List[Dict[str, Any]]]:
     """
     Charge les images FITS / .npy de manière flexible.
 
-    Charge de 1 à 10 images 2D à partir de n'importe quelle combinaison de
-    fichiers, HDUs, ou cubes 3D. Le minimum de 2 images concerne le jeu complet :
-    il est vérifié au calcul (compute.validate_geometry).
+    Charge toutes les images 2D de n'importe quelle combinaison de fichiers,
+    HDUs, ou cubes 3D. Le minimum de 2 images concerne le jeu complet : il est
+    vérifié au calcul (compute.validate_geometry).
 
-    Retourne : (liste_images, liste_infos, message_warning)
+    Retourne : (liste_images, liste_infos)
     """
 
     images_list = []
     info_list = []  # Pour stocker le header et la source
-    warning = None
-
-    # Limites
-    MAX_IMAGES = compute.MAX_IMAGES
     MIN_IMAGE_SIZE = 16
 
     # 1. Boucler sur chaque fichier envoyé
@@ -418,10 +414,6 @@ async def load_flexible_image_collection(
             )
 
             for frame in frames:
-                if len(images_list) >= MAX_IMAGES:
-                    warning = f"Limit of {MAX_IMAGES} images reached: the following images were ignored."
-                    break
-
                 images_list.append(frame)
                 info_list.append(
                     {
@@ -430,11 +422,6 @@ async def load_flexible_image_collection(
                         "header": header,
                     }
                 )
-
-            if warning:
-                break  # Sortir de la boucle des HDUs
-        if warning:
-            break  # Sortir de la boucle des Fichiers
 
     if not images_list:
         names = ", ".join(file.filename or "" for file in files)
@@ -447,7 +434,7 @@ async def load_flexible_image_collection(
         )
 
     logger.info(f"Chargement terminé. {len(images_list)} images collectées.")
-    return images_list, info_list, warning
+    return images_list, info_list
 
 
 
@@ -482,13 +469,13 @@ async def version_info(refresh: bool = False):
 )  # response_model=None pour flexibilité
 async def parse_images(files: List[UploadFile] = File(...)):
     """
-    Charge une collection d'images FITS ou .npy (de 1 à 10) pour la diversité de phase.
+    Charge une collection d'images FITS ou .npy pour la diversité de phase.
     Retourne la pile d'images 3D, les statistiques globales, et les métadonnées
     (source_file, source_hdu_index, header) pour chaque image.
     """
     try:
         # 1. Charger la collection
-        images_list, info_list, warning = await load_flexible_image_collection(files)
+        images_list, info_list = await load_flexible_image_collection(files)
 
         # 2. Valider la cohérence des dimensions (H, W)
         # C'est crucial pour la diversité de phase
@@ -558,7 +545,6 @@ async def parse_images(files: List[UploadFile] = File(...)):
             "images": img_collection_float.tolist(),  # Le gros tableau de données
             "stats": stats,
             "image_info": processed_image_info,
-            "warning": warning,
         }
 
     except HTTPException:

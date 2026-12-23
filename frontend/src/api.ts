@@ -104,8 +104,6 @@ export interface ParseImagesResponse {
   images: number[][][];
   stats: DatasetStats;
   image_info: Omit<ImageInfo, "file_id" | "dtype">[];
-  /** Set when the images beyond the 10th are ignored */
-  warning: string | null;
 }
 
 export const parseImages = async (formData: FormData): Promise<ParseImagesResponse> => {

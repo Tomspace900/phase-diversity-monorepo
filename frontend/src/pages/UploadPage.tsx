@@ -161,7 +161,7 @@ const Upload: React.FC<{ session: Session }> = ({ session }) => {
               <strong className="font-display text-[42px] leading-[48px] font-medium tracking-[-0.02em]">
                 {isReading ? "Reading the files…" : "Drop your images here"}
               </strong>
-              <span>2 to 10 images of the same size, FITS (.fits, .fit) or NumPy (.npy)</span>
+              <span>2 images or more, of the same size, FITS (.fits, .fit) or NumPy (.npy)</span>
               {isOffline ? (
                 <span className="text-muted-foreground text-[13px]">
                   Not available online: the files are read by the app installed on your machine.

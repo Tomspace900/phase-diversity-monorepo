@@ -36,14 +36,13 @@ export const readImageFiles = async (chosen: File[]): Promise<ReadFiles> => {
     try {
       const formData = new FormData();
       formData.append("files", file);
-      const { images, image_info, stats, warning } = await parseImages(formData);
+      const { images, image_info, stats } = await parseImages(formData);
       const file_id = newId();
       files.push({
         name: file.name,
         images,
         info: image_info.map((info) => ({ ...info, file_id, dtype: stats.original_dtype })),
       });
-      if (warning) problems.push(`${file.name}: ${warning}`);
     } catch (error) {
       problems.push(problemOf(file, error));
     }

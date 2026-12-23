@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** Draws its content once it comes near the screen: dozens of runs × 10 images are never all drawn */
+/** Draws its content once it comes near the screen: dozens of runs × all their images are never all drawn */
 export const LazyMap: React.FC<{ className?: string; children: () => React.ReactNode }> = ({
   className,
   children,

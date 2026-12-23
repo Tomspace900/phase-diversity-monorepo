@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Checks of POST /api/parse-images (one file is enough) and of the 2 to 10 images needed to compute.
+Checks of POST /api/parse-images (one file is enough) and of the 2 images needed to compute.
 
 Run from the repository root:  python backend/tests/test_parse_images.py
 """
@@ -82,15 +82,24 @@ def test_refusals_name_the_file():
     assert detail.startswith("corrupt.fits could not be read")
 
 
-def test_computing_needs_2_to_10_images():
-    for count in (1, 11):
-        payload = {"images": np.ones((count, 20, 24)), "config": {"defoc_z": [0.0] * count}}
-        try:
-            compute.prepare(payload)
-        except compute.ComputeError as e:
-            assert e.status == 400 and "2 to 10 images are required" in e.detail
-        else:
-            raise AssertionError(f"{count} image(s) accepted")
+def test_reads_every_image():
+    answer = parse(cube_npy=npy_bytes(np.stack([IMAGE] * 13)), one_fits=fits_bytes(IMAGE))
+    assert answer["stats"]["shape"] == [14, 20, 24]
+    assert len(answer["image_info"]) == 14
+
+
+def test_computing_needs_2_images():
+    payload = {"images": np.ones((1, 20, 24)), "config": {"defoc_z": [0.0]}}
+    try:
+        compute.prepare(payload)
+    except compute.ComputeError as e:
+        assert e.status == 400 and "At least 2 images are required" in e.detail
+    else:
+        raise AssertionError("1 image accepted")
+
+
+def test_no_maximum_number_of_images():
+    compute.validate_geometry(np.ones((14, 20, 24)), {"defoc_z": [0.0] * 14})
 
 
 if __name__ == "__main__":

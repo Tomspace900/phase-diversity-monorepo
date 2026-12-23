@@ -76,6 +76,10 @@ const Mono: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="font-mono">{children}</span>
 );
 
+/** Two rows from 6 images on, then as many as needed for 6 images per row at most */
+const imageColumns = (count: number): number =>
+  count <= 5 ? count : Math.ceil(count / Math.max(2, Math.ceil(count / 6)));
+
 const symmetricTicks = (bound: number, unit: string): string[] => [
   `−${compact(bound)}`,
   "0",
@@ -290,7 +294,7 @@ export const CompareView: React.FC<CompareViewProps> = ({
                   <>
                     <div
                       style={{
-                        gridTemplateColumns: `repeat(${count > 5 ? Math.ceil(count / 2) : count}, 1fr)`,
+                        gridTemplateColumns: `repeat(${imageColumns(count)}, 1fr)`,
                       }}
                       className="grid gap-px"
                     >

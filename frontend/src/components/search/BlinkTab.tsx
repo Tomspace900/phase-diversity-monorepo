@@ -100,7 +100,7 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
           className="h-[35px] flex-1"
         />
       </div>
-      <div className="border-border shrink-0 [scrollbar-width:none] overflow-x-auto border-t">
+      <div className="border-border max-h-[142px] shrink-0 overflow-y-auto border-t">
         <Segmented
           label="Defocus"
           bordered={false}
@@ -110,7 +110,8 @@ export const BlinkTab: React.FC<{ run: AnalysisRun; contrast: number }> = ({ run
           }))}
           value={String(index)}
           onChange={(value) => setIndex(Number(value))}
-          className="h-[35px]"
+          // Many images: several lines
+          className="grid h-auto auto-rows-[35px] grid-cols-[repeat(auto-fit,minmax(68px,1fr))]"
         />
       </div>
     </>

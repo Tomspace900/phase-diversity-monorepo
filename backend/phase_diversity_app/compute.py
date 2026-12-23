@@ -181,15 +181,12 @@ def crop_size(shape, cfg: Dict[str, Any]) -> int:
 
 
 MIN_IMAGES = 2
-MAX_IMAGES = 10
 
 
 def validate_geometry(img: np.ndarray, cfg: Dict[str, Any]) -> None:
     nbim, ix, iy = img.shape
-    if not MIN_IMAGES <= nbim <= MAX_IMAGES:
-        raise ComputeError(
-            400, f"{MIN_IMAGES} to {MAX_IMAGES} images are required, got {nbim}."
-        )
+    if nbim < MIN_IMAGES:
+        raise ComputeError(400, f"At least {MIN_IMAGES} images are required, got {nbim}.")
     defoc = cfg.get("defoc_z") or []
     if len(defoc) != nbim:
         raise ComputeError(
@@ -262,11 +259,11 @@ def check_memory(shape, cfg: Dict[str, Any], nb_modes: Optional[int]) -> None:
     raise ComputeError(
         400,
         f"This configuration would need about {gib:,.1f} GB of memory "
-        f"(server limit {cap / 1024**3:g} GB, PD_MAX_MEMORY_GB). With a computation "
-        f"size of {est['N']}x{est['N']} px the pupil holds about {est['nphi']:,} phase "
-        f"points, and the '{cfg.get('basis')}' basis grows with their square. "
+        f"(server limit {cap / 1024**3:g} GB, PD_MAX_MEMORY_GB) for {shape[0]} images. "
+        f"With a computation size of {est['N']}x{est['N']} px the pupil holds about "
+        f"{est['nphi']:,} phase points, and the '{cfg.get('basis')}' basis grows with their square. "
         "Crop the images around the PSF (set N, e.g. 128 or 256 in the setup), "
-        "or use the 'zernike' basis.",
+        "use the 'zernike' basis, or fewer images.",
         code="memory_limit",
         estimated_gb=round(gib, 2),
         limit_gb=cap / 1024**3,

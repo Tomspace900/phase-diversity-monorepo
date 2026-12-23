@@ -36,8 +36,8 @@ The browser opens on http://127.0.0.1:8765. Press `Ctrl+C` in the terminal to
 stop the app.
 
 1. **Sessions**: open a previous session, or start a new one
-2. **Upload** your defocused images (FITS or NPY), 2 to 10 images of the same size. They are fixed
-   from the first run on: use a new session for other images, or delete every run
+2. **Upload** your defocused images (FITS or NPY), 2 or more, of the same size. They are fixed from
+   the first run on: use a new session for other images, or delete every run
 3. **Configure**: the optical setup (defocus, wavelength, pupil...), with a preview of the pupil made by the
    algorithm. Lengths are typed in nm, µm, mm or all in metres, as you prefer. A setup can be kept
    as a favorite

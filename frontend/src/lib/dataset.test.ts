@@ -91,7 +91,7 @@ describe("addFiles", () => {
     expect(problems).toEqual(["b.fits: 4 × 4 px, the other images are 2 × 3 px. Not added."]);
   });
 
-  it("stops at 10 images, and says how many are left out", () => {
+  it("has no maximum number of images", () => {
     const nine = load(
       makeFile(
         "a",
@@ -99,8 +99,8 @@ describe("addFiles", () => {
       )
     );
     const { images, problems } = addFiles(nine, [makeFile("b", [image(2), image(3), image(4)])]);
-    expect(images?.images).toHaveLength(10);
-    expect(problems).toEqual(["b: 2 images not added, 10 is the maximum."]);
+    expect(images?.images).toHaveLength(12);
+    expect(problems).toEqual([]);
   });
 });
 
@@ -157,7 +157,7 @@ describe("files of the set", () => {
     expect(loadingCode(dataset)).toEqual([
       'fits.getdata("multi.fits", 0)',
       'fits.getdata("multi.fits", 1)',
-      '*fits.getdata("cube.fits", 1)[:2]',
+      '*fits.getdata("cube.fits", 1)',
       'np.load("one.npy")',
     ]);
     expect(loadingLog(dataset).slice(2)).toEqual([

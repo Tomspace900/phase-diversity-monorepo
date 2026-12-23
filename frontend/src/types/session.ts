@@ -275,33 +275,17 @@ const DEFAULT_OPTICAL_CONFIG: OpticalConfig = {
   Jmax: 55,
 };
 
-/**
- * Generate default optical configuration based on number of images
- * Returns a config with predefined defocus values for 2-10 images
- */
-export const generateDefaultConfig = (numImages: number): OpticalConfig => {
-  // Predefined defocus values for each image count
-  const defocusPresets: Record<number, number[]> = {
-    2: [-0.01, 0.01],
-    3: [-0.01, 0.0, 0.01],
-    4: [-0.015, -0.005, 0.005, 0.015],
-    5: [-0.02, -0.01, 0.0, 0.01, 0.02],
-    6: [-0.025, -0.015, -0.005, 0.005, 0.015, 0.025],
-    7: [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03],
-    8: [-0.035, -0.025, -0.015, -0.005, 0.005, 0.015, 0.025, 0.035],
-    9: [-0.04, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03, 0.04],
-    10: [-0.045, -0.035, -0.025, -0.015, -0.005, 0.005, 0.015, 0.025, 0.035, 0.045],
-  };
+/** Metres: 10 mm between two images, symmetric around the focus. A pair is at ±10 mm. */
+const defaultDefocus = (count: number): number[] =>
+  count === 2
+    ? [-0.01, 0.01]
+    : Array.from({ length: count }, (_, i) => ((2 * i - (count - 1)) * 5) / 1000);
 
-  // Clamp to valid range and get preset
-  const clampedNum = Math.max(2, Math.min(10, numImages));
-  const defoc_z = defocusPresets[clampedNum];
-
-  return {
-    ...DEFAULT_OPTICAL_CONFIG,
-    defoc_z,
-  };
-};
+/** One defocus per image, at least two */
+export const generateDefaultConfig = (numImages: number): OpticalConfig => ({
+  ...DEFAULT_OPTICAL_CONFIG,
+  defoc_z: defaultDefocus(Math.max(2, numImages)),
+});
 
 export const DEFAULT_SEARCH_FLAGS: SearchFlags = {
   defoc_z_flag: false,

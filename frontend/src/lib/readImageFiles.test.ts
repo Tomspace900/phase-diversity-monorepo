@@ -22,7 +22,6 @@ beforeEach(() => {
       images: sources.map(() => [[1]]),
       image_info: sources.map((source_file) => ({ source_file, source_hdu_index: 0, header: {} })),
       stats: { shape: [1, 1, 1], min: 1, max: 1, mean: 1, std: 0, original_dtype: "uint16" },
-      warning: null,
     };
   });
 });

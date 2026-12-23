@@ -10,7 +10,6 @@ import { fitDefocus } from "./favorites";
 import { plural } from "./format";
 
 export const MIN_IMAGES = 2;
-const MAX_IMAGES = 10;
 
 /** What a file contains */
 export interface LoadedFile {
@@ -55,7 +54,7 @@ export interface DatasetChange {
   images: ParsedImages | null;
   /** Position, in the previous set, of each image kept */
   kept: number[];
-  /** Files or images left out, in plain words */
+  /** Files left out, in plain words */
   problems: string[];
 }
 
@@ -74,13 +73,8 @@ export const addFiles = (current: ParsedImages | null, files: LoadedFile[]): Dat
       );
       continue;
     }
-    const room = MAX_IMAGES - images.length;
-    if (file.images.length > room)
-      problems.push(
-        `${file.name}: ${plural(file.images.length - room, "image")} not added, ${MAX_IMAGES} is the maximum.`
-      );
-    images.push(...file.images.slice(0, room));
-    info.push(...file.info.slice(0, room));
+    images.push(...file.images);
+    info.push(...file.info);
   }
   return { images: toDataset(images, info), kept, problems };
 };
@@ -157,7 +151,7 @@ export const loadingCode = (dataset: ParsedImages): string[] =>
   sourcesOf(dataset).map(({ file, hdu, imageCount }) => {
     const name = JSON.stringify(file);
     const array = hdu === null ? `np.load(${name})` : `fits.getdata(${name}, ${hdu})`;
-    return imageCount > 1 ? `*${array}[:${imageCount}]` : array;
+    return imageCount > 1 ? `*${array}` : array;
   });
 
 export const loadingLog = (dataset: ParsedImages): string[] => {
